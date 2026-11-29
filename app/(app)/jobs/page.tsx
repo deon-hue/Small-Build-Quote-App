@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useMemo, Suspense } from 'react'
 import NumInput from '@/components/NumInput'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useApp } from '@/contexts/AppContext'
@@ -14,6 +14,9 @@ import VariationModal from '@/components/VariationModal'
 import JobDocumentsModal from '@/components/JobDocumentsModal'
 import JobOrdersModal from '@/components/JobOrdersModal'
 import JobSelectionsModal from '@/components/JobSelectionsModal'
+import RoofCutListModal from '@/components/RoofCutListModal'
+import { builderCutListStore } from '@/lib/roof-cut-store'
+import { formFromCalcState } from '@/lib/roof-cut-form'
 import { createClient } from '@/lib/supabase/client'
 import JobNotesModal from '@/components/JobNotesModal'
 import JobAttachmentsModal from '@/components/JobAttachmentsModal'
@@ -31,7 +34,7 @@ const BLANK_JOB: Omit<Job, 'id'> = {
 }
 
 function JobsPageInner() {
-  const { jobs, quotes, clients, jobNotes, jobPayments, variations, invoices, contracts, addJob, updateJob, deleteJob, updateQuote, loading } = useApp()
+  const { jobs, quotes, clients, jobNotes, jobPayments, variations, invoices, contracts, addJob, updateJob, deleteJob, updateQuote, loading, settings } = useApp()
   const searchParams = useSearchParams()
   const router = useRouter()
   const [filter, setFilter] = useState('all')
@@ -47,6 +50,14 @@ function JobsPageInner() {
   const [ordersJob, setOrdersJob] = useState<Job | null>(null)
   // a client's Selections (their ideas board): the window, and how many items the client has added or changed that you have not opened yet, per job
   const [selectionsJob, setSelectionsJob] = useState<Job | null>(null)
+  // Roof cutting list (measured on site once the plates are on): the store for the open job, and the timber sizes from its quote's roof calculator to start a new roof from
+  const [cutJob, setCutJob] = useState<Job | null>(null)
+  const cutStore = useMemo(() => (cutJob ? builderCutListStore(createClient(), cutJob.id, settings.name || '') : null), [cutJob, settings.name])
+  const cutStart = useMemo(() => {
+    const q = cutJob ? findLinkedQuote(cutJob, quotes) : null
+    for (const p of q?.phases ?? []) { const f = formFromCalcState(p.calcState); if (f) return f }
+    return null
+  }, [cutJob, quotes])
   const [newSelections, setNewSelections] = useState<Record<string, number>>({})
   const refreshNewSelections = () => {
     createClient().from('job_selections').select('job_id').is('builder_seen_at', null).then(({ data, error }) => {
@@ -294,6 +305,7 @@ function JobsPageInner() {
             <button className="btn-sm btn-outline jb-costs" onClick={() => setDocsJob(j)} title="Scan/upload supplier docs and track costs">💷 Costs</button>
             <button className="btn-sm btn-outline" onClick={() => setOrdersJob(j)} title="Order a skip, portaloo, plant or materials, send it to the supplier, and track the expected cost">📦 Orders</button>
             <button className="btn-sm btn-outline" onClick={() => setSelectionsJob(j)} title="What your client has chosen for their home (skirting, lights, taps…), from their portal">🎨 Selections{newSelections[j.id] ? <span style={{ marginLeft: 6, background: '#16a34a', color: '#fff', borderRadius: 10, fontSize: 10, fontWeight: 700, padding: '1px 6px' }}>{newSelections[j.id]} new</span> : null}</button>
+            <button className="btn-sm btn-outline" onClick={() => setCutJob(j)} title="Once the wall plates are on: type in the measured sizes and get the rafter cutting list, framing plan and timber to order">📐 Roof cutting list</button>
             <button className="btn-sm btn-outline jb-pay" onClick={() => setRequestsJob(j)} title="Payment requests and received payments">
               💳 Payments{jobPayments.filter(p => p.jobId === j.id).length > 0 ? ` (${jobPayments.filter(p => p.jobId === j.id).length})` : ''}
             </button>
@@ -561,6 +573,17 @@ function JobsPageInner() {
         />
       )}
 
+
+      {cutJob && cutStore && (
+        <RoofCutListModal
+          jobLabel={`${jobDisplayTitle(cutJob)} — ${cutJob.client}`}
+          address={cutJob.address}
+          store={cutStore}
+          startForm={cutStart}
+          by={settings.name}
+          onClose={() => setCutJob(null)}
+        />
+      )}
 
       {selectionsJob && (
         <JobSelectionsModal

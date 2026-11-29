@@ -1,0 +1,189 @@
+'use client'
+
+// The Roof cutting list screen itself: the sizes measured on site, and the cutting list, framing plan and timber order worked out from them as you type.
+// It keeps nothing: the form is handed in and changes are handed back, so the job window and the subcontractor portal can both use it.
+// Rules: lib/roof-cut-form.ts (the form), lib/roof-cutting-list.ts (the maths), lib/roof-cutting-list-html.ts (the plan and the print-out). No prices.
+
+import React, { useMemo } from 'react'
+import { type RoofCutForm, formMissing, toEngineInput } from '@/lib/roof-cut-form'
+import { gableCuttingList, type GableCutList, type GableCutInput } from '@/lib/roof-cutting-list'
+import { framingPlanSvg, orderLine, metres } from '@/lib/roof-cutting-list-html'
+
+export interface CutResult { input: GableCutInput; list: GableCutList }
+
+/** the list for this form, or why there is none yet */
+export function workOut(form: RoofCutForm): { result?: CutResult; missing?: string[]; error?: string } {
+  const missing = formMissing(form)
+  if (missing.length) return { missing }
+  try { const input = toEngineInput(form); return { result: { input, list: gableCuttingList(input) } } }
+  catch (e) { return { error: e instanceof Error ? e.message : 'These sizes do not make a roof.' } }
+}
+
+const box: React.CSSProperties = { border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px', marginBottom: 12, background: 'var(--cream)' }
+const h: React.CSSProperties = { fontSize: 13, fontWeight: 700, margin: '0 0 8px', color: 'var(--ink)' }
+const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '8px 12px' }
+const lab: React.CSSProperties = { display: 'block', fontSize: 11.5, color: 'var(--muted)', marginBottom: 3 }
+const inp: React.CSSProperties = { width: '100%', padding: '8px 9px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 16, background: '#fff', color: '#111827', boxSizing: 'border-box' }
+const hint: React.CSSProperties = { fontSize: 11.5, color: 'var(--muted)', margin: '6px 0 0' }
+const th: React.CSSProperties = { textAlign: 'left', padding: '6px 8px', fontSize: 11, color: 'var(--muted)', borderBottom: '2px solid var(--border)', whiteSpace: 'nowrap' }
+const td: React.CSSProperties = { padding: '6px 8px', fontSize: 13, borderBottom: '1px solid var(--border)', verticalAlign: 'top' }
+const tdn: React.CSSProperties = { ...td, textAlign: 'right', whiteSpace: 'nowrap' }
+
+function Num({ label, value, onChange, unit = 'mm', blank }: { label: string; value: number; onChange: (n: number) => void; unit?: string; blank?: string }) {
+  return (
+    <div>
+      <label style={lab}>{label}{unit ? ` (${unit})` : ''}</label>
+      <input style={inp} type="number" inputMode="decimal" min={0} value={value > 0 ? value : ''} placeholder={blank ?? ''} onChange={e => { const n = parseFloat(e.target.value); onChange(Number.isFinite(n) && n > 0 ? n : 0) }} />
+    </div>
+  )
+}
+
+function Choice<T extends string | number>({ value, options, onChange }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+      {options.map(o => (
+        <button key={String(o.v)} type="button" onClick={() => onChange(o.v)} aria-pressed={value === o.v}
+          style={{ padding: '8px 12px', borderRadius: 6, fontSize: 13, cursor: 'pointer', border: value === o.v ? '2px solid var(--accent-dark)' : '1px solid var(--border)', background: value === o.v ? '#eef6e2' : '#fff', color: '#111827', fontWeight: value === o.v ? 700 : 400 }}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export default function RoofCutListEditor({ form, onChange, readOnly }: { form: RoofCutForm; onChange: (f: RoofCutForm) => void; readOnly?: boolean }) {
+  const set = <K extends keyof RoofCutForm>(k: K, v: RoofCutForm[K]) => { if (!readOnly) onChange({ ...form, [k]: v }) }
+  const out = useMemo(() => workOut(form), [form])
+  const two = form.sides === 2
+  const byHeight = form.setBy === 'height'
+  const res = out.result
+
+  return (
+    <div>
+      <fieldset disabled={readOnly} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
+        <div style={box}>
+          <p style={h}>The roof</p>
+          <Choice value={form.sides} onChange={v => set('sides', v)} options={[{ v: 2, label: 'Two sides to a ridge (gable)' }, { v: 1, label: 'One side (lean-to)' }]} />
+          <Choice value={form.setBy} onChange={v => set('setBy', v)} options={[{ v: 'height', label: 'The ridge is in: I measured its height' }, { v: 'pitch', label: 'I know the pitch' }]} />
+          <div style={grid}>
+            <Num label="Length along the ridge" value={form.lengthMm} onChange={n => set('lengthMm', n)} />
+            {byHeight ? (
+              <Num label="Top of ridge above top of wall plate" value={form.ridgeHeightMm} onChange={n => set('ridgeHeightMm', n)} />
+            ) : (
+              <Num label="Pitch" unit="degrees" value={form.pitchDeg} onChange={n => set('pitchDeg', n)} />
+            )}
+          </div>
+        </div>
+
+        <div style={box}>
+          <p style={h}>Measured from the wall plates</p>
+          {byHeight ? (
+            <>
+              <div style={grid}>
+                <Num label="Side 1: outside of plate to centre of ridge, end A" value={form.run1A} onChange={n => set('run1A', n)} />
+                <Num label="Side 1: the same at end B" value={form.run1B} onChange={n => set('run1B', n)} blank="same as end A" />
+                {two && <Num label="Side 2: outside of plate to centre of ridge, end A" value={form.run2A} onChange={n => set('run2A', n)} blank="same as side 1" />}
+                {two && <Num label="Side 2: the same at end B" value={form.run2B} onChange={n => set('run2B', n)} blank="same as end A" />}
+              </div>
+              <p style={hint}>Measure level, at both ends. If the two ends differ the plate is not parallel with the ridge, and each rafter is given its own length.{two ? ' Leave side 2 empty when the ridge is midway between the plates.' : ''}</p>
+            </>
+          ) : (
+            <>
+              <div style={grid}>
+                <Num label={two ? 'Span, outside of plate to outside of plate, end A' : 'Outside of plate to centre of ridge, end A'} value={form.spanA} onChange={n => set('spanA', n)} />
+                <Num label="The same at end B" value={form.spanB} onChange={n => set('spanB', n)} blank="same as end A" />
+              </div>
+              <p style={hint}>{two ? 'The ridge is taken as midway between the plates. ' : ''}The height of the ridge is worked out for you below.</p>
+            </>
+          )}
+        </div>
+
+        <div style={box}>
+          <p style={h}>Timber</p>
+          <div style={grid}>
+            <Num label="Rafter thickness" value={form.rafterW} onChange={n => set('rafterW', n)} />
+            <Num label="Rafter depth" value={form.rafterD} onChange={n => set('rafterD', n)} />
+            <Num label="Rafter centres" value={form.centresMm} onChange={n => set('centresMm', n)} />
+            <Num label="Overhang past the plate (level)" value={form.overhangMm} onChange={n => set('overhangMm', n)} blank="none" />
+            <Num label="Ridge board thickness" value={form.ridgeThicknessMm} onChange={n => set('ridgeThicknessMm', n)} />
+            <Num label="Wall plate width" value={form.plateWidthMm} onChange={n => set('plateWidthMm', n)} />
+            <Num label="Birdsmouth seat" value={form.seatMm} onChange={n => set('seatMm', n)} blank="worked out" />
+            <Num label="Extra on each piece for trimming" value={form.trimMm} onChange={n => set('trimMm', n)} blank="none" />
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', marginTop: 10 }}>
+            <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', textAlign: 'left' }}><input type="checkbox" style={{ width: 18, height: 18, flex: '0 0 auto', margin: 0 }} checked={form.ridgeIn} onChange={e => set('ridgeIn', e.target.checked)} /> The ridge board is already in (leave it off the list)</label>
+            <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', textAlign: 'left' }}><input type="checkbox" style={{ width: 18, height: 18, flex: '0 0 auto', margin: 0 }} checked={form.ceilingJoists} onChange={e => set('ceilingJoists', e.target.checked)} /> Add ceiling joists, plate to plate</label>
+          </div>
+          {(!form.ridgeIn || form.ceilingJoists) && (
+            <div style={{ ...grid, marginTop: 8 }}>
+              {!form.ridgeIn && <Num label="Ridge board depth" value={form.ridgeDepthMm} onChange={n => set('ridgeDepthMm', n)} />}
+              {form.ceilingJoists && <Num label="Ceiling joist thickness" value={form.joistW} onChange={n => set('joistW', n)} />}
+              {form.ceilingJoists && <Num label="Ceiling joist depth" value={form.joistD} onChange={n => set('joistD', n)} />}
+            </div>
+          )}
+          <div style={{ marginTop: 10 }}>
+            <label style={lab}>Timber lengths your merchant sells (metres)</label>
+            <input style={inp} value={form.stock} onChange={e => set('stock', e.target.value)} />
+          </div>
+        </div>
+      </fieldset>
+
+      {out.missing && <div style={{ ...box, background: '#f8fafc', fontSize: 13 }}>To work out the cutting list, type in {out.missing.join(', and ')}.</div>}
+      {out.error && <div style={{ ...box, background: '#fef2f2', borderColor: '#fca5a5', color: '#991b1b', fontSize: 13 }}>{out.error}</div>}
+
+      {res && (
+        <>
+          <div style={{ ...box, background: '#f8fafc', display: 'flex', flexWrap: 'wrap', gap: '6px 22px', fontSize: 13 }}>
+            <span><b>Pitch:</b> {res.list.pitch1Deg}°{res.list.pitch2Deg !== null && res.list.pitch2Deg !== res.list.pitch1Deg ? ` side 1, ${res.list.pitch2Deg}° side 2` : ''}</span>
+            <span><b>Top of ridge above top of plate:</b> {res.list.ridgeHeightMm}mm</span>
+          </div>
+          {res.list.warnings.length > 0 && (
+            <div style={{ ...box, background: '#fffbeb', borderColor: '#f59e0b', fontSize: 13 }}>
+              <b>Check:</b>
+              <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>{res.list.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+            </div>
+          )}
+
+          <div style={box}>
+            <p style={h}>Framing plan</p>
+            <div style={{ overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: framingPlanSvg(res.input, res.list) }} />
+          </div>
+
+          <div style={box}>
+            <p style={h}>Cutting list (sizes in mm)</p>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 620 }}>
+                <thead><tr><th style={th}>Mark</th><th style={th}>Member</th><th style={th}>Size</th><th style={{ ...th, textAlign: 'right' }}>No.</th><th style={{ ...th, textAlign: 'right' }}>Length</th><th style={{ ...th, textAlign: 'right' }}>Pitch</th><th style={{ ...th, textAlign: 'right' }}>Birdsmouth at</th><th style={{ ...th, textAlign: 'right' }}>Seat</th><th style={{ ...th, textAlign: 'right' }}>Cut from</th></tr></thead>
+                <tbody>
+                  {res.list.members.map(m => (
+                    <React.Fragment key={m.mark}>
+                      <tr>
+                        <td style={{ ...td, fontWeight: 700, borderBottom: 'none' }}>{m.mark}</td><td style={{ ...td, borderBottom: 'none' }}>{m.name}</td><td style={{ ...td, borderBottom: 'none', whiteSpace: 'nowrap' }}>{m.section}</td>
+                        <td style={{ ...tdn, borderBottom: 'none' }}>{m.qty}</td><td style={{ ...tdn, borderBottom: 'none', fontWeight: 700 }}>{m.lengthMm}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.pitchDeg !== undefined ? `${m.pitchDeg}°` : ''}</td>
+                        <td style={{ ...tdn, borderBottom: 'none' }}>{m.toBirdsmouthMm ?? ''}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.seatMm ?? ''}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.orderMm}</td>
+                      </tr>
+                      <tr><td style={td} /><td style={{ ...td, fontSize: 12, color: 'var(--muted)' }} colSpan={8}>{m.cuts.join(' ')}{m.positionsMm && res.list.members.filter(x => x.name === m.name).length > 1 ? ` At ${m.positionsMm.join(', ')}mm from end A.` : ''}</td></tr>
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p style={hint}>Length is along the top edge, long point to long point. Birdsmouth at is along the top edge from the ridge cut. Cut from is the length plus what the plumb cuts and trimming need. Cut one rafter as a pattern and try it before cutting the rest.</p>
+          </div>
+
+          <div style={box}>
+            <p style={h}>Timber to order</p>
+            <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+              <thead><tr><th style={th}>Size</th><th style={th}>Lengths</th><th style={{ ...th, textAlign: 'right' }}>Left over</th></tr></thead>
+              <tbody>
+                {res.list.order.map(o => (
+                  <tr key={o.section}><td style={{ ...td, whiteSpace: 'nowrap' }}>{o.section}</td><td style={td}><b>{orderLine(o)}</b>{o.tooLong.length ? ` plus ${o.tooLong.length} too long for these lengths` : ''}</td><td style={tdn}>{metres(o.offcutMm)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
