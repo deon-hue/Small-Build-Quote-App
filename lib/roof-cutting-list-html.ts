@@ -174,7 +174,7 @@ export function rafterSvg(o: RafterPicture): string {
     txt(xR + 26, yR + 59, 'above top of plate', { size: 10, fill: '#0f766e', anchor: 'start' })
     if (o.mark) txt((xL + xR) / 2, (top(xL) + yR) / 2 + d / 2 + 5, o.mark, { size: 13, bold: true, fill: '#78350f', rot: (-Math.atan(t) * 180) / Math.PI })
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;background:#fff">${P.join('')}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;min-width:460px;background:#fff">${P.join('')}</svg>`
 }
 
 // ── The kinds of roof ────────────────────────────────────────────────────────────────────────────────────────────────────────────
