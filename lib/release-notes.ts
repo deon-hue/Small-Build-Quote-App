@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-29T19:30:00+00:00',
+    title: 'Jobs, Saved Quotes and Invoices fit a split screen',
+    detail: 'In a split screen or a narrower window the buttons no longer cover or crush the details on a job, quote or invoice. They now sit underneath when there is no room beside the details, and stay to the right when there is. On a phone, the heading of a quote with several versions no longer overlaps itself.',
+  },
+  {
     at: '2026-11-29T19:05:00+00:00',
     title: 'Calculator descriptions: no more "priced separately", and small gaps filled',
     detail: 'Quote wording no longer says something is priced separately or under another heading, because it may not be priced anywhere: it now says it is not included in this price. Things that were priced but never mentioned are now described, such as sheathing and breather membrane on a stud wall, render on a dwarf wall, other woodwork in decoration, trench support on deep drains and boxing-in on pipework. A few odd phrases are fixed. A few stud, block and dwarf walls saved earlier need Regenerate to take the new words.',

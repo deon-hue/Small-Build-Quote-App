@@ -122,8 +122,11 @@ textarea{resize:vertical;min-height:56px}
 .progress{height:3px;background:var(--warm);border-radius:2px;margin-top:5px;max-width:220px;overflow:hidden}
 .progress-bar{height:100%;border-radius:2px}
 .job-right{text-align:right;flex-shrink:0}
-.job-card-inner{display:flex;align-items:flex-start;gap:12px;padding:16px 20px}
-.job-card-main{display:flex;align-items:flex-start;gap:12px;flex:1;min-width:0}
+/* The buttons sit beside the job details only while the details keep at least 420px; otherwise they drop to their
+   own row underneath (a split screen, a small laptop, or more buttons). Without the wrap the buttons took the whole
+   row and the details were squeezed to nothing, with the buttons drawn over them. */
+.job-card-inner{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;padding:16px 20px}
+.job-card-main{display:flex;align-items:flex-start;gap:12px;flex:1 1 420px;min-width:0}
 .job-card-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .btn-mob-hide{display:contents}
 
@@ -172,9 +175,14 @@ textarea{resize:vertical;min-height:56px}
 .empty-dashed{background:var(--cream);border:2px dashed var(--border);border-radius:6px;padding:40px 0;text-align:center;color:var(--muted)}
 
 /* ── Saved quotes list ── */
-.sq-card{background:var(--cream);border:1.5px solid var(--border);border-radius:8px;padding:18px 22px;margin-bottom:12px;display:flex;align-items:center;gap:16px;box-shadow:0 1px 4px rgba(0,0,0,0.05)}
+.sq-card{background:var(--cream);border:1.5px solid var(--border);border-radius:8px;padding:18px 22px;margin-bottom:12px;display:flex;align-items:center;flex-wrap:wrap;gap:16px;box-shadow:0 1px 4px rgba(0,0,0,0.05)}
 .sq-ref{font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);min-width:62px}
-.sq-info{flex:1}
+/* Quotes and invoices: as with job cards, the badge and buttons sit beside the details only while the details keep
+   320px; otherwise they drop underneath instead of squeezing the details to one word per line (a split screen). */
+.sq-info{flex:1 1 320px;min-width:0}
+.sq-side{margin-left:auto}
+.sq-group .sq-info{flex-basis:200px} /* the heading of a quote with versions has no buttons, so it stays on one line */
+.sq-card.sq-group > div:last-child{flex:1 1 80px;max-width:200px;min-width:0!important}
 .sq-title{font-size:15px;font-weight:600}
 .sq-sub{font-size:12px;color:var(--muted);margin-top:3px}
 .sq-val{font-family:'DM Mono',monospace;font-size:22px;min-width:110px;text-align:right}
@@ -433,7 +441,7 @@ textarea{resize:vertical;min-height:56px}
   .job-card-toggle{display:inline-block;margin-left:auto;font-size:22px;line-height:1;color:var(--muted);transition:transform 0.15s}
   .job-card.open .job-card-toggle{transform:rotate(90deg)}
   .job-card-actions{display:none}
-  .job-card.open .job-card-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .job-card.open .job-card-actions{display:grid;flex:0 0 100%;grid-template-columns:1fr 1fr;gap:8px}
   .job-card-actions .btn-sm{width:100%;white-space:normal;line-height:1.25}
   .jb-notes{order:1}.jb-files{order:2}.jb-qa{order:3}.jb-contract{order:4}.jb-var{order:5}.jb-pay{order:6}.jb-costs{order:7}.jb-gantt{order:8}.jb-archive{order:9}.jb-edit{order:10}
   .jb-archive,.jb-edit,.jb-del{grid-column:1/-1}
@@ -675,7 +683,9 @@ textarea{resize:vertical;min-height:56px}
   .sq-actions{grid-area:actions;display:none;margin:6px 0 0!important;padding-top:12px;border-top:1px solid #eef1e8}
   .sq-card.open .sq-actions{display:flex}
   .sq-card.sq-group{display:flex;flex-wrap:wrap}
-  .sq-card.sq-group > div:last-child{min-width:0!important}
+  /* a quote with versions: its name and address take their own line (squeezed beside the ref and price they ran over them) */
+  .sq-card.sq-group .sq-info{flex:1 0 100%}
+  .sq-card.sq-group > div:last-child{flex:0 0 auto;min-width:0!important}
 }
 @media (hover:none) and (pointer:coarse) and (min-width:700px){
   .content{padding:20px 28px 90px}
