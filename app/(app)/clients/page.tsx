@@ -1393,6 +1393,20 @@ function ClientsPageInner() {
                     </span>
                   </span>
                 </label>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 12.5, marginBottom: 14 }}>
+                  <input
+                    type="checkbox"
+                    checked={formPortalSettings.roofCutLists === true}
+                    onChange={e => setFormPortalSettings(s => ({ ...s, roofCutLists: e.target.checked }))}
+                    style={{ width: 14, height: 14, flexShrink: 0, cursor: 'pointer', marginTop: 2 }}
+                  />
+                  <span>
+                    <strong>Can use the roof cutting list</strong>
+                    <span style={{ display: 'block', color: 'var(--muted)', fontSize: 11.5 }}>
+                      Their portal gets a Roof cutting list tile: on the jobs on site they can open the cutting lists you saved, work out and save their own, and print them. No prices. They cannot delete a list.
+                    </span>
+                  </span>
+                </label>
                 <div className="row2" style={{ marginBottom: 10 }}>
                   <div className="fg">
                     <label>Day Rate (£)</label>

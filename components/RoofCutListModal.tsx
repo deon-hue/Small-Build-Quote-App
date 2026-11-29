@@ -19,13 +19,15 @@ interface Props {
   /** who is using it, for the print-out */
   by?: string
   zIndex?: number
+  /** false where lists cannot be deleted (the subcontractor portal) */
+  canDelete?: boolean
   onClose: () => void
 }
 
 interface Draft { id?: string; name: string; form: RoofCutForm }
 const same = (a: Draft, b: CutListRow | undefined) => !!b && a.name === b.name && JSON.stringify(a.form) === JSON.stringify(b.form)
 
-export default function RoofCutListModal({ jobLabel, address, store, startForm, by, zIndex = 1100, onClose }: Props) {
+export default function RoofCutListModal({ jobLabel, address, store, startForm, by, zIndex = 1100, canDelete = true, onClose }: Props) {
   const [rows, setRows] = useState<CutListRow[]>([])
   const [loading, setLoading] = useState(true)
   const [setupNeeded, setSetupNeeded] = useState(false)
@@ -104,7 +106,7 @@ export default function RoofCutListModal({ jobLabel, address, store, startForm, 
         <div style={{ padding: '12px 18px', overflowY: 'auto', flex: 1, background: 'var(--paper)' }}>
           {loading || !draft ? <p style={{ fontSize: 13 }}>Loading…</p> : (
             <>
-              {setupNeeded && <div style={{ border: '1px solid #f59e0b', background: '#fffbeb', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 10 }}>Saving is not set up yet (run supabase/roof-cut-lists.sql). You can still work out a cutting list and print it.</div>}
+              {setupNeeded && <div style={{ border: '1px solid #f59e0b', background: '#fffbeb', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 10 }}>Saving is not set up yet{canDelete ? ' (run supabase/roof-cut-lists.sql)' : ''}. You can still work out a cutting list and print it.</div>}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
                 {rows.map(r => <button key={r.id} type="button" style={tab(draft.id === r.id)} onClick={() => { if (draft.id !== r.id && leave()) { setDraft({ id: r.id, name: r.name, form: r.form }); setNotice(null) } }}>{r.name || 'Roof'}</button>)}
                 {!draft.id && <button type="button" style={tab(true)}>{draft.name || 'New roof'} (not saved)</button>}
@@ -121,7 +123,7 @@ export default function RoofCutListModal({ jobLabel, address, store, startForm, 
         </div>
         <div className="form-modal-ft" style={{ padding: '10px 18px', flexWrap: 'wrap', alignItems: 'center' }}>
           {notice && <span style={{ fontSize: 13, color: notice.ok ? '#15803d' : '#b91c1c', marginRight: 'auto' }}>{notice.text}</span>}
-          {draft?.id && <button className="btn btn-outline" style={{ color: '#b91c1c' }} onClick={remove} disabled={busy}>Delete</button>}
+          {draft?.id && canDelete && <button className="btn btn-outline" style={{ color: '#b91c1c' }} onClick={remove} disabled={busy}>Delete</button>}
           <button className="btn btn-outline" onClick={print} disabled={!draft}>🖨 Print</button>
           <button className="btn btn-primary" onClick={save} disabled={busy || !draft || setupNeeded}>{busy ? 'Saving…' : 'Save'}</button>
         </div>

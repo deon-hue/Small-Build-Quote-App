@@ -4,10 +4,10 @@
 // in the style the subcontractor has chosen. A plain display component used by BOTH the real portal and the builder's preview of it.
 
 import type { LucideIcon } from 'lucide-react'
-import { ClockPlus, Camera, CalendarDays, CalendarRange, ClipboardList, PoundSterling, FileText } from 'lucide-react'
+import { ClockPlus, Camera, CalendarDays, CalendarRange, ClipboardList, PoundSterling, FileText, Ruler } from 'lucide-react'
 import type { LookStyle } from '@/lib/sub-look'
 
-export type SubTileKey = 'time' | 'notes' | 'schedule' | 'calendar' | 'timesheets' | 'invoices' | 'payments'
+export type SubTileKey = 'time' | 'notes' | 'schedule' | 'calendar' | 'timesheets' | 'invoices' | 'payments' | 'roof'
 
 interface TileDef { key: SubTileKey; label: string; Icon: LucideIcon; colour: string }
 
@@ -20,6 +20,9 @@ export const SUB_TILES: TileDef[] = [
   { key: 'invoices',   label: 'My invoices',      Icon: FileText,      colour: '#4f6bd8' },
   { key: 'payments',   label: 'Fixed-price payments',       Icon: PoundSterling, colour: '#c2503f' },
 ]
+
+/** shown only to a subcontractor the office has switched the roof cutting list on for */
+export const ROOF_TILE: TileDef = { key: 'roof', label: 'Roof cutting list', Icon: Ruler, colour: '#8a6d3b' }
 
 const LIME = '#7ab533'
 
@@ -49,15 +52,17 @@ export function tileStyle(style: LookStyle, first: boolean, colour: string): { t
   }
 }
 
-export default function SubHomeTiles({ style, onSelect, calendarLabel = 'Company calendar' }: {
+export default function SubHomeTiles({ style, onSelect, calendarLabel = 'Company calendar', showRoof = false }: {
   style: LookStyle
   onSelect: (key: SubTileKey) => void
   /** plain "Calendar" when the builder has switched the company view off for this person */
   calendarLabel?: string
+  /** the Roof cutting list tile, for a subcontractor allowed to use it */
+  showRoof?: boolean
 }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-      {SUB_TILES.map((t, i) => {
+      {(showRoof ? [...SUB_TILES, ROOF_TILE] : SUB_TILES).map((t, i) => {
         const s = tileStyle(style, i === 0, t.colour)
         return (
           <button key={t.key} type="button" onClick={() => onSelect(t.key)}

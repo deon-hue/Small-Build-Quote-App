@@ -36,7 +36,7 @@ function SignedInAs() {
 
 const TILE_ROUTES: Record<SubTileKey, string> = {
   time: '/sub-portal/add-time', notes: '/sub-portal/notes', schedule: '/sub-portal/schedule',
-  calendar: '/sub-portal/calendar', timesheets: '/sub-portal/timesheets', invoices: '/sub-portal/invoices', payments: '/sub-portal/payments',
+  calendar: '/sub-portal/calendar', timesheets: '/sub-portal/timesheets', invoices: '/sub-portal/invoices', payments: '/sub-portal/payments', roof: '/sub-portal/roof-cuts',
 }
 
 function ErrorScreen({ error, subName, reload }: { error: string; subName: string; reload: () => void }) {
@@ -85,6 +85,13 @@ export default function SubPortalDashboard() {
   const router = useRouter()
   const { contracts, timeEntries, paymentStages, subName, schedule, companyCalendarStatus, loading, error, reload } = useSubPortal()
   const { look } = useSubLook()
+  // the Roof cutting list tile is only for a subcontractor the office has switched it on for
+  const [roofOn, setRoofOn] = useState(false)
+  useEffect(() => {
+    let live = true
+    fetch('/api/sub-portal/roof-cuts').then(r => r.json()).then(j => { if (live) setRoofOn(j?.allowed === true) }).catch(() => {})
+    return () => { live = false }
+  }, [])
 
   if (loading) return (
     <div className="portal-loading">
@@ -143,7 +150,7 @@ export default function SubPortalDashboard() {
       <div style={{ marginBottom: 18 }}><SubInstallGuide /></div>
 
       {/* The big tiles: each opens its own page (Add my time is the one they use most) */}
-      <SubHomeTiles style={look.style} calendarLabel={companyCalendarStatus === 'off' ? 'Calendar' : 'Company calendar'} onSelect={k => router.push(TILE_ROUTES[k])} />
+      <SubHomeTiles style={look.style} showRoof={roofOn} calendarLabel={companyCalendarStatus === 'off' ? 'Calendar' : 'Company calendar'} onSelect={k => router.push(TILE_ROUTES[k])} />
 
       {/* The days they are booked on site */}
       <div style={{ marginTop: 20 }}>
