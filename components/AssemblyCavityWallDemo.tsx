@@ -177,7 +177,8 @@ function buildCavityLayers(o: LayerOpts): AssemblyLayerDef[] {
   for (const l of o.steelLines ?? []) layers.push({ id: 'ws_' + slug(l.id), name: l.name, category: l.category, source: 'fixed', fixedQty: l.qty, unit: l.unit, unitCost: l.unitCost })
   if ((o.padstones ?? 0) > 0) layers.push({ id: 'padstones', name: 'Concrete padstones (under the steel beam ends)', category: 'materials', source: 'fixed', fixedQty: o.padstones!, unit: 'nr', unitCost: 22.00, roundToWhole: true })
   // The inside reveals: returns finished the same way as the wall's inside face, and beads on their arrises
-  if (o.reveals && o.reveals.areaM2 > 0) {
+  // (with "No finish (bare block)" inside, the reveals get none either: they used to be charged as plasterboard)
+  if (o.reveals && o.reveals.areaM2 > 0 && o.finishType !== 'none') {
     const rv = o.reveals
     if (o.finishType === 'wet-plaster') {
       layers.push({ id: 'reveal_plaster', name: 'Plaster to the opening reveals', category: 'materials', source: 'fixed', fixedQty: rv.areaM2, unit: 'm²', unitCost: 9.00, wastePct: w })
@@ -624,7 +625,7 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
   const choiceWarnings: string[] = []
   if (g && openings.length > 0 && finishReveals) {
     if (revealDepthMm <= 0) choiceWarnings.push('The reveal depth is 0, so no finish to the reveals is priced, and the quote does not mention one.')
-    else if (finishType === 'none' && layers.some(l => l.id.startsWith('reveal_') && !disabledLayerIds.has(l.id))) choiceWarnings.push('No finish (bare block) is chosen, but plasterboard returns and beads to the reveals are still priced (the quote words do not mention them). Untick "Finish the inside reveals" to take them out of the price.')
+    else if (finishType === 'none') choiceWarnings.push('No finish (bare block) is chosen inside, so no finish to the reveals is priced either.')
   }
   for (const o of openings) {
     if (o.lintelType === 'steel-beam' && o.steelSpec && cleanWallSteel(o.steelSpec).members.length === 0) choiceWarnings.push(`No steel member is set up over the ${(o.widthMm / 1000).toFixed(2)}m ${o.kind === 'bifold' ? 'bi-fold door' : o.kind}: no beam or lintel is priced for it. Add one under "Set up the steel", or choose another lintel.`)
@@ -889,7 +890,7 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
             )}
             {g && openings.length > 0 && (
               <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 4, lineHeight: 1.4 }}>
-                Cavity closers are counted down both reveals of every opening ({g.closerLm.toFixed(1)}m).{finishReveals ? ` The reveals are ${g.revealLm.toFixed(1)}m round the openings, ${g.revealAreaM2.toFixed(2)} m² of returns.` : ''}
+                Cavity closers are counted down both reveals of every opening ({g.closerLm.toFixed(1)}m).{finishReveals && finishType !== 'none' ? ` The reveals are ${g.revealLm.toFixed(1)}m round the openings, ${g.revealAreaM2.toFixed(2)} m² of returns.` : ''}
                 {g.steelBeams.length > 0 ? ` ${g.steelBeams.length} steel beam${g.steelBeams.length > 1 ? 's' : ''}: the section is for the designer to specify.` : ''}
               </div>
             )}

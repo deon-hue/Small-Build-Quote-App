@@ -11,8 +11,6 @@ export interface KitchenDescriptionKitchen {
   parts: string[]
   units: number
   worktopLm: number
-  /** no fitting time is priced for this kitchen (it has no units and no worktop): appliances and the sink are not claimed, and anything else is a supply only */
-  unpricedFit?: boolean
 }
 /** the calculator's cost lines (ids: 'key|kitchenId') and the ones unticked in its breakdown */
 export interface KitchenCut {
@@ -98,17 +96,10 @@ function priced(i: KitchenDescriptionInput) {
   const anyGone = !!c && c.ids.some(id => out.has(id))
   const has = (k: KitchenDescriptionKitchen, key: string) => !!c && !!k.id && c.ids.includes(`${key}|${k.id}`)
   const gone = (k: KitchenDescriptionKitchen, key: string) => has(k, key) && out.has(`${key}|${k.id}`)
-  const notFitted: { words: string; name: string }[] = []
   const stoneTheirs: string[] = []
   const worded = i.kitchens.map(k => {
-    let parts = anyGone ? k.parts.flatMap(p => keepPart(p, key => has(k, key), key => gone(k, key))) : k.parts
-    if (k.unpricedFit) {
-      // nothing is priced to fit it: appliances and the sink are not claimed, and any materials are a supply only
-      if (parts.some(p => kindOf(p) === 'appliances')) notFitted.push({ words: 'fitting the appliances', name: k.name })
-      if (parts.some(p => kindOf(p) === 'sink')) notFitted.push({ words: 'setting the sink', name: k.name })
-      parts = parts.filter(p => kindOf(p) !== 'appliances' && kindOf(p) !== 'sink').map(p => (['upstand', 'plinth', 'cornice', 'endpanel'].includes(kindOf(p)) ? `${p} (supply only: fitting not included)` : p))
-    }
-    const units = k.unpricedFit ? undefined : parts.find(p => kindOf(p) === 'units')
+    const parts = anyGone ? k.parts.flatMap(p => keepPart(p, key => has(k, key), key => gone(k, key))) : k.parts
+    const units = parts.find(p => kindOf(p) === 'units')
     const hadUnits = k.parts.find(p => kindOf(p) === 'units')
     // the count on the quote line: only the units that are still named
     const count = !hadUnits || units === hadUnits ? k.units : units ? units.split(', ').reduce((s, x) => s + (/ units?$/.test(x) ? parseInt(x, 10) : 0), 0) : 0
@@ -132,10 +123,9 @@ function priced(i: KitchenDescriptionInput) {
     }
   }
   const among = (names: string[]) => (i.kitchens.length > 1 ? ` (${names.join(', ')})` : '')
-  for (const words of [...new Set(notFitted.map(x => x.words))]) notIncluded.push(`${words}${among(notFitted.filter(x => x.words === words).map(x => x.name))}`)
   if (stoneTheirs.length) notIncluded.push(`the stone worktop by others${among(stoneTheirs)}`)
-  /** a kind of thing that is fitted: in a kitchen that has its fitting priced */
-  const fitted = (test: (p: string) => boolean) => kitchens.some(k => !k.unpricedFit && k.parts.some(test))
+  /** a kind of thing that is fitted */
+  const fitted = (test: (p: string) => boolean) => kitchens.some(k => k.parts.some(test))
   return {
     kitchens, notIncluded: [...supplyOnly, ...notIncluded], shortSupply,
     unitsGone: lost(p => kindOf(p) === 'units'),

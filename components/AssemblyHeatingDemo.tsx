@@ -117,12 +117,7 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
     boiler: gone('boiler'), fit: gone('fit'), remove: gone('remove'), flue: gone('flue'), core: gone('core'), plume: gone('plume'), gasPipe: gone('gas-pipe'), heatingPipe: gone('heating-pipe'),
     condensate: gone('condensate'), condensatePump: gone('cond-pump'), filter: gone('filter'), cleaner: gone('flush') && !cleaningOff, cleaning: cleaningOff, controls: gone('controls'), commission: gone('commission'),
   }
-  const descInput: HeatingDescriptionInput | null = r ? { off, labourPriced: labourCostedLines.length > 0, boilerLabel: r.boilerLabel, boilerIsProduct: !!boilerProduct, clientSupplied: boilerSupply === 'client', fit, flue, coreDrill, plumeKit, controls, magneticFilter, flush, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm } : null
-  // An option ticked for one kind of flue stays priced after the flue is changed, when its tick box is no longer shown: it is still worded, and flagged here
-  const hiddenTicks = [
-    flue !== 'horizontal' && coreDrill && !gone('core') ? 'Core drilling is still priced although the flue chosen has no tick box for it: untick its line in the cost breakdown if it is not wanted.' : '',
-    flue === 'existing' && plumeKit && !gone('plume') ? 'A plume management kit is still priced although the existing flue is reused: untick its line in the cost breakdown if it is not wanted.' : '',
-  ].filter(Boolean)
+  const descInput: HeatingDescriptionInput | null = r ? { off, labourPriced: labourCostedLines.length > 0, boilerLabel: r.boilerLabel, boilerIsProduct: !!boilerProduct, clientSupplied: boilerSupply === 'client', fit, flue, coreDrill: coreDrill && flue === 'horizontal', plumeKit: plumeKit && flue !== 'existing', controls, magneticFilter, flush, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeHeatingShort(descInput) : '')
@@ -188,7 +183,7 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16 }}>
         <div>
           {r && <HeatingSketch flue={flue} fit={fit} filter={magneticFilter} controls={controls} kw={boilerKw} />}
-          {r && [...hiddenTicks, ...r.warnings].map((w, i) => (
+          {r && r.warnings.map((w, i) => (
             <div key={i} style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 4, padding: '4px 8px', marginTop: 6 }}>⚠ {w}</div>
           ))}
           {r && (

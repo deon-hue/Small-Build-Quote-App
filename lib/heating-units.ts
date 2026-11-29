@@ -94,8 +94,9 @@ export function calculateHeating(i: HeatingInput, rates: Record<string, number> 
   }
   add('fit', `Fit the boiler: ${i.fit === 'replace' ? 'replace the existing boiler' : 'new position'} (Gas Safe engineer, connect, test, fill)`, 'subcontractors', 'item', FIT_RATE[i.fit], 1)
   if (i.flue !== 'existing') add('flue', `${FLUE_LABEL[i.flue]}: flue kit`, 'materials', 'nr', FLUE_KIT[i.flue], 1)
-  if (i.coreDrill) add('core', 'Core drill the wall and make good', 'subcontractors', 'item', CORE_DRILL, 1)
-  if (i.plumeKit) add('plume', 'Plume management kit', 'materials', 'nr', PLUME_KIT, 1)
+  // (each is priced only with the kind of flue whose tick box is shown: a tick left behind by another choice charged for work not wanted)
+  if (i.coreDrill && i.flue === 'horizontal') add('core', 'Core drill the wall and make good', 'subcontractors', 'item', CORE_DRILL, 1)
+  if (i.plumeKit && i.flue !== 'existing') add('plume', 'Plume management kit', 'materials', 'nr', PLUME_KIT, 1)
   if (i.controls !== 'none') add('controls', `${CONTROLS_LABEL[i.controls]} (supplied)`, 'materials', 'nr', CONTROLS_PRICE[i.controls], 1)
   if (i.magneticFilter) add('filter', 'Magnetic system filter', 'materials', 'nr', FILTER_PRICE, 1)
   if (i.flush) {

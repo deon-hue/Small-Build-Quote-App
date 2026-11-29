@@ -224,7 +224,7 @@ export default function AssemblyUfhDemo({ onClose, onSave, labourTrades = [], ex
 
       {/* An engine error is a banner above the controls, never instead of them: typing a value digit by digit passes through invalid ones. */}
       {!result.ok && <div style={{ color: '#c0392b', fontSize: 12, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '6px 10px', marginBottom: 10 }}>⚠ {result.error}</div>}
-      {r && [...(r.zoneSummaries.length > 0 && r.manifolds === 0 ? ['The manifolds are set to 0: no manifold, fitting, mixing group, wiring centre or commissioning is priced (the manifold actuators still are), and the words list the manifold and commissioning as not included.'] : []), ...r.warnings].map((w, i) => (
+      {r && [...(r.zoneSummaries.length > 0 && r.manifolds === 0 ? ['The manifolds are set to 0: no manifold, actuators, fitting, mixing group, wiring centre or commissioning is priced, and the words list the manifold and commissioning as not included.'] : []), ...r.warnings].map((w, i) => (
         <div key={i} style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 4, padding: '4px 8px', marginBottom: 6 }}>⚠ {w}</div>
       ))}
 

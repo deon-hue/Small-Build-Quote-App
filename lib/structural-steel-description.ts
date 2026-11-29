@@ -13,8 +13,6 @@ export interface SteelDescriptionMember {
   name: string
   /** no padstones are priced under this beam's ends */
   noPadstones?: boolean
-  /** no base plate is priced to this post (only a cap plate is welded to it) */
-  noBasePlate?: boolean
 }
 export interface SteelDescriptionInput {
   members: SteelDescriptionMember[]
@@ -38,14 +36,13 @@ const nameOf = (x: SteelDescriptionMember) => `${x.ref.trim() || x.name}${x.loca
 /** "the supply of the steel beam (we fix it)" for a thing we fix but do not supply */
 function supplyOnlyWords(thing: string): string {
   const bare = thing.replace(/ \([^()]*\)$/, '')
-  const we = bare.startsWith('the concrete pads') ? 'we cast them' : /^(padstones|base plates|holding-down bolts|end plates|the fixings)/.test(bare) ? 'we fix them' : 'we fix it'
+  const we = bare.startsWith('the concrete pads') ? 'we cast them' : /^(padstones|base plates|cap plates|holding-down bolts|end plates|the fixings)/.test(bare) ? 'we fix them' : 'we fix it'
   return `the supply of ${thing} (${we})`
 }
-/** a member's phrase without the padstones or the base plate it does not have priced */
+/** a member's phrase without the padstones it does not have priced */
 function asPriced(p: string, x: SteelDescriptionMember): string {
   let out = p
   if (x.noPadstones) out = out.replace(', bearing on padstones', '')
-  if (x.noBasePlate) out = out.includes(' on base plates on concrete pads') ? out.replace(' on base plates', '') : out.replace(', on base plates', '')
   return out
 }
 
@@ -80,7 +77,7 @@ const MEMBER_WORDS: Record<SteelMember['kind'], string> = { beam: 'the steel bea
 function lineWords(key: string, m: SteelMember): string {
   if (key === 'steel' || key === 'steel-sub' || key === 'timber') return MEMBER_WORDS[m.kind]
   if (key === 'plate' || key === 'plate-sub' || key === 'plate-weld') return 'the welded plate'
-  if (key === 'plates') return m.plate ? 'holding-down bolts and grout' : 'base plates and holding-down bolts'
+  if (key === 'plates') return m.plate?.position === 'both' ? 'holding-down bolts and grout' : m.plate?.position === 'bottom' ? 'cap plates and holding-down bolts' : 'base plates and holding-down bolts'
   if (/^proc-.*-mat$/.test(key)) return 'the steel and fittings for the fabrication'
   if (key.startsWith('proc-')) return 'fabrication of the steel (holes, cuts, fittings and the like)'
   const words: Record<string, string> = {
@@ -140,8 +137,8 @@ export function pricedSteelwork(members: SteelMember[], ids: readonly string[], 
     if (gone('galv')) v.finish = 'primed'
     if (gone('intumescent') || gone('case-board')) v.finish = 'none'
     if (gone('pad-concrete')) v.pad = false
-    // a base plate is claimed only while the one that pays for it is: the standard set, or a plate welded to the foot
-    const noBasePlate = (gone('plates') && !m.plate) || (plateOff && !!m.plate && m.plate.position !== 'top')
+    // a base plate is claimed only while the line that pays for it is: a plate welded to the foot, otherwise the plate set
+    const noBasePlate = m.plate && m.plate.position !== 'top' ? plateOff : gone('plates')
     parts[m.id] = words(v).map(p => {
       let out = p
       if (gone('padstone')) out = out.replace(', bearing on padstones', '')

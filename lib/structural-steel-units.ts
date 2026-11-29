@@ -64,7 +64,8 @@ export const RATES = {
   ...OPEN_RATES,
   galvanisedPerKg: 0.7,        // £ per kg extra for hot-dip galvanising
   endPlateSet: 28,             // £ per beam end: end plate, bolts and nuts
-  boltsGrout: 25,              // £ per post: holding-down bolts and grout, when the plate welded to it is priced separately
+  boltsGrout: 25,              // £ per post: holding-down bolts and grout, when the plates welded to its foot AND head are priced separately
+  onePlateSet: 40,             // £ per post: the other plate (base or cap) with holding-down bolts and grout, when ONE welded plate is priced separately
   timberFixings: 12,           // £ per timber member: hangers, bolts, straps and shoes
   sundries: 8,                 // £ per member: shims, grout, touch-up primer
   engineerJob: 350,            // £: the structural engineer's calculations, once for the job
@@ -241,10 +242,11 @@ export function calculateSteelwork(input: SteelInput): SteelResult {
         if (m.propped) { add('props', 'needles and Acrow props hired (a week)', 'nr', rate('propsHire') + rate('propsPerExtraM') * Math.max(0, lengthM - 1.5 - 0.3), qty, 'plant'); labourHours += (HOURS.props + HOURS.propsPerM * lengthM) * qty }
       } else {
         // a column or post: on a base plate, on a pad
-        // a plate welded to the foot or the head is priced as steel and welding, so the standard base and cap plate set is then only the holding-down bolts and grout
+        // a plate welded to one end is priced as steel and welding, so the standard set then pays for the OTHER end's plate (with the bolts and grout); welded both ends, only the bolts and grout
         let postPlateText = ''
-        if (m.plate) add('plates', 'holding-down bolts and grout (the welded plate is priced separately)', 'nr', rate('boltsGrout'), qty)
-        else add('plates', 'base plate, cap plate, holding-down bolts and grout', 'nr', rate('plateSet'), qty)
+        if (!m.plate) add('plates', 'base plate, cap plate, holding-down bolts and grout', 'nr', rate('plateSet'), qty)
+        else if (m.plate.position === 'both') add('plates', 'holding-down bolts and grout (the welded plates are priced separately)', 'nr', rate('boltsGrout'), qty)
+        else add('plates', m.plate.position === 'top' ? 'base plate, holding-down bolts and grout (the welded cap plate is priced separately)' : 'cap plate, holding-down bolts and grout (the welded base plate is priced separately)', 'nr', rate('onePlateSet'), qty)
         if (m.plate) {
           checkBeamPlate(m.plate, name)
           const pl = beamPlateFor(m.plate, DEFAULT_POST_PLATE_MM / 1000, DEFAULT_POST_PLATE_MM)

@@ -80,8 +80,8 @@ export function priceElectricsFromScope(o: { spec: unknown; labourTrades: BOLabo
     rooms: ai.rooms, wholeHouse: ai.wholeHouse, jobSituationId: ai.jobSituationId, situations: DEFAULT_SITUATIONS, pointRates: {}, fittingRates: {}, wholeHouseRates: {},
     profitPct: 20, rateOverrides: {}, disabledLayerIds: [], labourLines: [], miscMaterialLines: [], name: 'Electrical installation', location: '', qty: 1,
   }
-  const unpriced = ai.rooms.some(x => x.fittings.some(f => f.supply === 'us' && !(f.fittingCost > 0)))
-  const summary = `${r.roomCount} room${r.roomCount === 1 ? '' : 's'}, ${r.totalPoints} point${r.totalPoints === 1 ? '' : 's'}${r.fittingCount > 0 ? `, ${r.fittingCount} special fitting${r.fittingCount === 1 ? '' : 's'}` : ''}${unpriced ? '; the fittings we supply have no price yet, so the words say their supply is not included until you add one' : ''}`
+  const sampled = ai.rooms.some(x => x.fittings.some(f => f.supply === 'us' && f.samplePrice))
+  const summary = `${r.roomCount} room${r.roomCount === 1 ? '' : 's'}, ${r.totalPoints} point${r.totalPoints === 1 ? '' : 's'}${r.fittingCount > 0 ? `, ${r.fittingCount} special fitting${r.fittingCount === 1 ? '' : 's'}` : ''}${sampled ? '; the fittings we supply are priced at SAMPLE prices: open the calculator and type the price of the ones the client is having' : ''}`
   return { name: 'Electrical installation', qty: 1, location: '', description: describeElectricsShort(d), detail: describeElectrics(d), lines, state, usualRooms: ai.usualRooms, summary }
 }
 
@@ -362,7 +362,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
                       {f.supply === 'us' && (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
                           <span style={{ fontSize: 11, color: '#94a3b8' }}>£</span>
-                          <NumInput type="number" min={0} step={5} value={f.fittingCost} onChange={e => updateFitting(rm.id, f.id, { fittingCost: Math.max(0, +e.target.value || 0) })} style={{ ...small, width: 64, textAlign: 'right' }} title="Price of the fitting itself, each (a provisional sum)" />
+                          <NumInput type="number" min={0} step={5} value={f.fittingCost} onChange={e => updateFitting(rm.id, f.id, { fittingCost: Math.max(0, +e.target.value || 0), samplePrice: false })} style={{ ...small, width: 64, textAlign: 'right' }} title="Price of the fitting itself, each (a provisional sum)" />
                         </span>
                       )}
                       {f.planPointId

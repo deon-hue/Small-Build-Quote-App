@@ -322,14 +322,11 @@ const pick = (ids: string[], key: string) => ids.filter(i => i.split('|')[0] ===
   has('kitchen: stone ours as before', screen(Kitchen, 'AssemblyKitchenFitDemo', { kitchens: [{ ...newKitchen('k1', 'Kitchen'), worktopMaterial: 'stone', worktopClientSupplies: false }] }).full, 'is made and fitted by a specialist a week or two later.')
   const apps = { ...newKitchen('k2', 'Annexe', 'empty'), appliances: { ...emptyAppliances(), oven: 1 }, sinkFit: true, endPanels: 1 }
   const only = screen(Kitchen, 'AssemblyKitchenFitDemo', { kitchens: [apps] })
-  hasNot('kitchen: appliances alone are not claimed', promised(only), /appliances|sink|Fit the kitchen/)
-  has('kitchen: appliances alone, not included', left(only), 'fitting the appliances, setting the sink')
-  has('kitchen: a panel alone is supply only', only.full, '1 end panel (supply only: fitting not included)')
-  has('kitchen: calculator warning', only.page, 'no fitting time is priced for a kitchen with no units and no worktop')
-  const two = screen(Kitchen, 'AssemblyKitchenFitDemo', { kitchens: [newKitchen('k1', 'Kitchen'), apps] })
-  has('kitchen: named when there are two', left(two), 'fitting the appliances (Annexe)')
-  const hand = screen(Kitchen, 'AssemblyKitchenFitDemo', { kitchens: [apps], labourOverride: [{ id: 'l1', tradeId: 't3', task: 'Fit the oven', hours: 2 }] }, ['not-a-line|x'])
-  has('kitchen: hours typed by hand price the fitting', hand.full, 'appliances fitted into their housings')
+  // appliances, the sink and a panel on their own are fitting time (2026-11-30: they were charged nothing without units or a worktop), so they are claimed
+  has('kitchen: appliances alone are claimed', only.full, 'appliances fitted into their housings: 1 built-in oven; the sink set in its cut-out')
+  hasNot('kitchen: nothing said to be unfitted', only.full, /fitting the appliances|setting the sink|fitting not included/)
+  const onlyPriced = calculateKitchens({ kitchens: [apps], jobSituationId: 'empty', situations: DEFAULT_KITCHEN_SITUATIONS, rates: {} })
+  t('kitchen: appliances alone have fitting hours and a helper', onlyPriced.labour.length === 2 && onlyPriced.labour[0].hours >= 2 && onlyPriced.labour[1].task.includes('carry in and help fit'), onlyPriced.labour)
 }
 
 // ── fitted furniture ──
@@ -418,12 +415,11 @@ const pick = (ids: string[], key: string) => ids.filter(i => i.split('|')[0] ===
   has('steel: padstones as before', one(newMember('m1', 'B1')).full, 'long, bearing on padstones, shop primed')
   const plate = (position: 'top' | 'bottom') => ({ position, thicknessMm: 10, widthMm: null, lengthMm: null })
   const cap = one({ ...newMember('m2', 'P1', 'column'), plate: plate('top') })
-  hasNot('steel: a cap plate only has no base plates', cap.full.replace(/Not included[^\n]*/, ''), 'base plates')
-  has('steel: still on its pad', cap.full, '2.70m high, on concrete pads,')
-  has('steel: cap plate warning', cap.page, 'only a cap plate is priced')
+  // 2026-11-30: with only a cap plate welded, the base plate is still priced (with the bolts and grout), so it is said
+  has('steel: a cap plate only still has its base plate', cap.full, 'on base plates on concrete pads')
   has('steel: foot plate as before', one({ ...newMember('m2', 'P1', 'column'), plate: plate('bottom') }).full, 'on base plates on concrete pads')
   const capOff = screen(Steelwork, 'AssemblySteelworkDemo', { members: [{ ...newMember('m2', 'P1', 'column'), plate: plate('top') }] }, ['plate|m2', 'plate-weld|m2'], false)
-  hasNot('steel: cap plate unticked, still no base plates', promised(capOff), 'base plates')
+  has('steel: cap plate unticked, the base plate stays', promised(capOff), 'base plates')
   const noEng = one(newMember('m1', 'B1'), { engineer: false })
   has('steel: Building Control without the engineer', noEng.full, 'The Building Control notice and inspections are included.')
   hasNot('steel: no engineer claimed', noEng.full, 'structural engineer')

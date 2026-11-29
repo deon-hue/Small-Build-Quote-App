@@ -191,7 +191,7 @@ export default function AssemblyWallRemovalDemo({ onClose, onSave, labourTrades 
 
       {/* An engine error is a banner above the controls, never instead of them: typing a value digit by digit passes through invalid ones. */}
       {!result.ok && <div style={{ color: '#c0392b', fontSize: 12, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '6px 10px', marginBottom: 10 }}>⚠ {result.error}</div>}
-      {r && [...(isStructural && !(propWeeks > 0) ? ['The props are set to 0 weeks: no prop hire is priced, so the words list the needles and props as not included. Any labour to put them up is still in the price.'] : []), ...r.warnings].map((w, i) => (
+      {r && [...(isStructural && !(propWeeks > 0) ? ['The props are set to 0 weeks: no prop hire and no time to put them up are priced, and the words list the needles and props as not included. If you are using your own props, add the hours in the labour section.'] : []), ...r.warnings].map((w, i) => (
         <div key={i} style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 4, padding: '4px 8px', marginBottom: 6 }}>⚠ {w}</div>
       ))}
 

@@ -62,7 +62,7 @@ function buildRaftLayers(g: RaftFoundationGeometry, o: {
   L.push(...diggerLayers(planDigger(g.excavatorDays, o.diggerDays ?? null), 'stripping and digging the formation', 'Excavator with operator'))
   L.push(fixed({ id: 'spoil', name: 'Spoil carted away (grab lorry and tip, soil bulked up 30%)', category: 'other', unit: 'm³', unitCost: MUCKAWAY_PER_M3, qty: g.spoilAwayM3 }))
   L.push(fixed({ id: 'hardcore', name: `Hardcore (MOT Type 1), ${Math.round(g.hardcoreVolumeM3 / Math.max(g.areaM2, 0.0001) * 1000)}mm compacted`, category: 'materials', unit: 'tonne', unitCost: 28, wastePct: w, qty: g.hardcoreTonnes }))
-  L.push(fixed({ id: 'plate', name: 'Compaction plate hire — compacting the hardcore', category: 'plant', unit: 'day', unitCost: PLATE_PER_DAY, qty: g.plateDays }))
+  if (g.plateDays > 0) L.push(fixed({ id: 'plate', name: 'Compaction plate hire — compacting the hardcore', category: 'plant', unit: 'day', unitCost: PLATE_PER_DAY, qty: g.plateDays }))
   if (g.blindingTonnes > 0) L.push(fixed({ id: 'blinding', name: 'Sand blinding', category: 'materials', unit: 'tonne', unitCost: 32, wastePct: w, qty: g.blindingTonnes }))
   L.push(fixed({ id: 'dpm', name: 'DPM, 1200 gauge (laps and edge turn-ups in the waste)', category: 'materials', unit: 'm²', unitCost: 1.20, wastePct: Math.max(w, 10), qty: g.dpmAreaM2 }))
   if (o.underSlabMm > 0) L.push(fixed({ id: 'under_ins', name: `Insulation board ${o.underSlabMm}mm under the slab`, category: 'materials', unit: 'm²', unitCost: +(0.095 * o.underSlabMm).toFixed(2), wastePct: w, qty: g.underSlabInsulationM2 }))
@@ -258,7 +258,7 @@ export default function AssemblyRaftFoundationDemo({ onClose, onSave, labourTrad
         <div>
           {g && (<>
             <RaftSectionSvg slabMm={slabMm} hardcoreMm={hardcoreMm} blindingMm={blindingMm} digDepthMm={digDepthMm} edgeBeam={edgeBeam && g.edgeExtraVolumeM3 > 0 ? edgeBeam : null} underSlabMm={underSlabMm} edgeInsulation={edgeInsulation} meshLayers={g.meshLayers} />
-            {[...g.warnings, ...(hardcoreMm <= 0 && layers.some(l => l.id === 'plate' && !disabledLayerIds.has('plate')) ? ['The hardcore is 0mm, but the compaction plate hire is still priced (the quote words do not mention hardcore). Untick it if it is not needed.'] : [])].map((w, i) => (
+            {g.warnings.map((w, i) => (
               <div key={i} style={{ fontSize: 11, color: '#c0392b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '4px 8px', marginTop: 6 }}>⚠ {w}</div>
             ))}
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8, lineHeight: 1.5 }}>

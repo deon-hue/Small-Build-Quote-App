@@ -237,8 +237,6 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Drain down the system and remove the old boiler, taking it away from site.",
       "Fit the client-supplied 28kW combi gas boiler in place of the old one, connected to the gas, water and heating pipework.",
       "Connect the boiler to the existing flue.",
-      "Core drill the external wall and make good.",
-      "Fit a plume management kit.",
       "Fit a condensate pump.",
       "Fit a magnetic system filter.",
       "Clean the heating system with a chemical cleaner and add inhibitor.",

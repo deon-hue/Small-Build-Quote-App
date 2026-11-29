@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-30T12:00:00+00:00',
+    title: 'Calculators: price faults fixed',
+    detail: 'Kitchen appliances and a sink are now charged for fitting even with no units or worktop. The AI quote puts a clearly marked sample price on a special plumbing or light fitting we supply, to check. A steel column with one welded plate now includes the plate for the other end. No longer charged: a boiler core drill or plume kit left over from another flue choice, time to put up props set to 0 weeks, board to the window reveals on a bare block cavity wall, insulation fixings on a warm roof with no thickness, a compaction plate on a raft with no hardcore, and underfloor heating actuators with no manifold. A Back Office trade named for tile work is now picked up for tiling labour. Usual settings price the same as before. Quotes already saved change only when you open the calculator and press Save & Price.',
+  },
+  {
     at: '2026-11-29T20:00:00+00:00',
     title: 'Calculator descriptions: only what is chosen and priced',
     detail: 'Across the calculators the quote wording no longer claims things that are not priced, says "supplied by the client" instead of "supply and fit" where the client supplies, and names the material actually chosen (for example roofing felt rather than a breather membrane). If you untick a material while the labour is still priced, the wording now says we fit it and only the supply is not included. Wording you type over in the electrics calculator is now kept. Prices have not changed. Quotes already saved change only when you open the calculator and press Save & Price.',

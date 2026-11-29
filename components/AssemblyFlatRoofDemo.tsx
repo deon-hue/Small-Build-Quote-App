@@ -204,7 +204,7 @@ function buildFlatRoofLayers(o: LayerOpts): AssemblyLayerDef[] {
   if (!o.insulated) { /* no insulation, vapour control layer or ventilation */ } else if (o.buildUp === 'warm') {
     layers.push({ id: 'vcl', name: 'Vapour control layer', category: 'materials', source: 'netAreaM2', unit: 'm²', unitCost: 0.95, wastePct: w })
     if (o.insulationMm > 0) layers.push({ id: 'insulation', name: `PIR insulation ${o.insulationMm}mm`, category: 'materials', source: 'netAreaM2', unit: 'm²', unitCost: +(PIR_PER_M2_PER_MM * o.insulationMm).toFixed(2), wastePct: w })
-    layers.push({ id: 'insulation_fix', name: 'Insulation adhesive and fixings', category: 'materials', source: 'netAreaM2', unit: 'm²', unitCost: 1.60 })
+    if (o.insulationMm > 0) layers.push({ id: 'insulation_fix', name: 'Insulation adhesive and fixings', category: 'materials', source: 'netAreaM2', unit: 'm²', unitCost: 1.60 })
   } else {
     if (o.insulationMm > 0) layers.push({ id: 'insulation', name: `Mineral wool ${o.insulationMm}mm between the joists`, category: 'materials', source: 'netAreaM2', unit: 'm²', unitCost: +(WOOL_PER_M2_PER_MM * o.insulationMm).toFixed(2), wastePct: w })
     layers.push({ id: 'vcl', name: 'Vapour control layer (ceiling side)', category: 'materials', source: 'netAreaM2', unit: 'm²', unitCost: 0.95, wastePct: w })
@@ -669,8 +669,8 @@ export default function AssemblyFlatRoofDemo({ onClose, onSave, labourTrades = [
   const isDrainageWarning = (w: string) => /outlet|nowhere to go|parapet roof needs/i.test(w)
   const partWarnings = [...(g?.warnings ?? []), ...extraWarnings].filter(w => part === 'complete' || (part === 'gutters' ? isDrainageWarning(w) : !isDrainageWarning(w)))
 
-  if (insulated && buildUp === 'warm' && !(insulationMm > 0) && (showCovering || insulationInStructure) && !disabledLayerIds.has('insulation_fix')) {
-    partWarnings.push('The insulation thickness is 0, but the insulation adhesive and fixings are still priced: untick them in the breakdown, or give the insulation a thickness.')
+  if (insulated && !(insulationMm > 0) && (showCovering || insulationInStructure)) {
+    partWarnings.push('The insulation thickness is 0, so no insulation, fixings or time to lay it are priced: only the vapour control layer. Give the insulation a thickness, or choose the flat roof with no insulation.')
   }
 
   // Which ends abut an existing wall square-on, and which sides run along one.
@@ -691,7 +691,7 @@ export default function AssemblyFlatRoofDemo({ onClose, onSave, labourTrades = [
   const qtyOfLines = (lines: { product: { slot?: string; unit: string; code: string }; id: string; qty: number }[], test: (l: { product: { slot?: string; unit: string; code: string }; id: string; qty: number }) => boolean) =>
     lines.filter(test).reduce((sum, l) => sum + l.qty, 0)
   const flatLabour: LabourSuggestion[] = g ? suggestFlatRoofLabour({
-    buildUp, covering, joistSystem, insulated, insulationWithStructure: insulationInStructure,
+    buildUp, covering, joistSystem, insulated, vclOnly: !(insulationMm > 0), insulationWithStructure: insulationInStructure,
     netAreaM2: g.netAreaM2, membraneAreaM2: g.membraneAreaM2, joistCount: g.joistCount, ledgerLm: g.ledgerLm, wallPlateLm: g.wallPlateLm,
     strutCount: g.strutCount, firringLm: g.firringLm, trimmerLm: g.trimLm, kerbLm: g.kerbLm,
     openings: openings.map(o => ({ kind: o.kind })),
@@ -709,9 +709,7 @@ export default function AssemblyFlatRoofDemo({ onClose, onSave, labourTrades = [
       offsets: qtyOfLines(drain.lines, l => l.product.slot === 'offset'),
     },
   }, part === 'complete' ? 'complete' : part) : []
-  // with no insulation thickness the roofer's task is only the vapour control layer
-  const labourSuggestions = insulationMm > 0 ? flatLabour : flatLabour.map(s => (s.key === 'roof-insulation' ? { ...s, task: 'Lay the vapour control layer' } : s))
-  const suggestedLabour = toLabourLines(labourSuggestions, labourTrades, includeFitting)
+  const suggestedLabour = toLabourLines(flatLabour, labourTrades, includeFitting)
   suggestedLinesRef.current = suggestedLabour.lines
   const labourLines: LabourLine[] = labourOverride ?? suggestedLabour.lines
 
@@ -1257,7 +1255,7 @@ export default function AssemblyFlatRoofDemo({ onClose, onSave, labourTrades = [
         </div>
 
         <LabourSuggestionPanel
-          suggestions={labourSuggestions} includeFitting={includeFitting} onIncludeFitting={setIncludeFitting}
+          suggestions={flatLabour} includeFitting={includeFitting} onIncludeFitting={setIncludeFitting}
           unmatched={suggestedLabour.unmatched} edited={labourOverride !== null} onSuggestAgain={() => setLabourOverride(null)}
           tradesFound={labourTrades.length > 0}
         />

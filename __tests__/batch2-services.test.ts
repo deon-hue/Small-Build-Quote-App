@@ -97,7 +97,7 @@ const elec = (initialState: Record<string, unknown>) => words(draw(React.createE
   t('electrics: a calculator saved before opens and follows the rooms', old.description.startsWith('Electrical installation: 1 room') && old.state.descriptionOverride === null && old.state.detailOverride === null, old)
 
   const ai = priceElectricsFromScope({ spec: { rooms: [{ name: 'Dining room', points: { 'dbl-socket': 2 }, fittings: [{ type: 'chandelier', supply: 'us' }] }] }, labourTrades: TRADES })
-  t('electrics, AI quote: an unpriced fitting we supply is not claimed, and the note says so', !!ai && ai.detail!.includes('the supply of 1 chandelier in Dining room (we fit it)') && /no price yet/.test(ai.summary), ai?.detail)
+  t('electrics, AI quote: a fitting we supply is priced at a sample, marked, and the note says so', !!ai && ai.lines.some(l => l.name.includes('supplied by us — sample price, check it') && l.cost === 250) && !ai.detail!.includes('the supply of 1 chandelier') && /SAMPLE prices/.test(ai.summary), [ai?.detail, ai?.lines.map(l => [l.name, l.cost])])
 }
 
 // ── Plumbing ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ const plumb = (rooms: unknown[], wholeHouse: Record<string, number> = { 'pressur
   t('plumbing: with the laying unticked the clips are just not included', !noLay.claimed.includes('clipped') && !noLay.not.includes('(we fit them)') && noLay.not.includes('pipe clips'), noLay.full)
 
   const ai = pricePlumbingCalcFromScope({ canonicalId: 'plumb-install', spec: { rooms: [{ name: 'Bathroom', supply: 'us', fittings: { wc: 1 }, specials: [{ type: 'boiling-tap', supply: 'us' }] }] }, labourTrades: TRADES })
-  t('plumbing, AI quote: allowances and unpriced specials', !!ai && ai.detail!.includes('1 WC (supplied as an allowance and fitted)') && ai.detail!.includes('the supply of 1 boiling water tap') && /no price yet/.test(ai.note), ai?.detail)
+  t('plumbing, AI quote: allowances, and a special we supply at a marked sample price', !!ai && ai.detail!.includes('1 WC (supplied as an allowance and fitted)') && ai.detail!.includes('Install 1 boiling water tap (supplied by us, a provisional sum)') && ai.lines.some(l => l.name.includes('supplied by us — sample price, check it') && l.cost === 700) && /SAMPLE prices/.test(ai.note), [ai?.detail, ai?.lines.map(l => [l.name, l.cost])])
 }
 
 // ── Heating plant ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -161,12 +161,13 @@ const heat = (state: Record<string, unknown>, off: string[] = [], labour = false
   t('heating: old boiler removal off, no "replace" or "in place of"', keep.short.startsWith('Install a 28kW') && !/Replace|in place of|remove the old/.test(keep.short + keep.claimed), keep.full)
   t('heating: and removal is listed', keep.claimed.includes('where the old one is') && keep.not.includes('taking out and disposing of the old boiler'), keep.full)
   const hidden = heat({ flue: 'existing', coreDrill: true, plumeKit: true })
-  t('heating: a hidden core drill and plume kit that are priced are said', hidden.claimed.includes('Core drill the external wall and make good.') && hidden.claimed.includes('Fit a plume management kit.'), hidden.full)
-  t('heating: and the calculator warns', hidden.html.includes('Core drilling is still priced') && hidden.html.includes('plume management kit is still priced'))
+  // 2026-11-30: a tick left behind by another flue choice is no longer priced, so it is neither said nor warned about
+  t('heating: a core drill and plume kit left ticked against the existing flue are not claimed', !/Core drill|plume/.test(hidden.claimed), hidden.full)
+  t('heating: and no warning is needed', !hidden.html.includes('still priced'))
   const hiddenOff = heat({ flue: 'existing', coreDrill: true, plumeKit: true }, ['core', 'plume'])
-  t('heating: unticked, neither is claimed', !/Core drill|plume/.test(hiddenOff.claimed) && /core drilling.*a plume management kit/.test(hiddenOff.not) && !hiddenOff.not.includes('we fit') && !hiddenOff.html.includes('still priced'), hiddenOff.full)
+  t('heating: nor claimed when their old unticked ids are there', !/Core drill|plume/.test(hiddenOff.claimed) && !hiddenOff.not.includes('we fit'), hiddenOff.full)
   const vertical = heat({ flue: 'vertical', coreDrill: true })
-  t('heating: core drilling with a vertical flue is said', vertical.claimed.includes('Core drill the external wall and make good.'), vertical.full)
+  t('heating: core drilling with a vertical flue is not claimed', !/[Cc]ore drill/.test(vertical.claimed), vertical.full)
 
   const parts = heat({ controls: 'programmer', condensatePump: true, condensateLm: 3 }, ['filter', 'controls', 'cond-pump', 'flush'])
   t('heating: parts unticked with the fitting priced are still fitted', /Fit a magnetic system filter \(supply of the filter not included\)/.test(parts.full) && /Fit a programmable room thermostat \(supply of the thermostat not included\)/.test(parts.full) && /with a condensate pump \(supply of the condensate pump not included\)/.test(parts.full) && parts.full.includes('Clean the heating system (supply of the chemical cleaner and inhibitor not included).'), parts.full)

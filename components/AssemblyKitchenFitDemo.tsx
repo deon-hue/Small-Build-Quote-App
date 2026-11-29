@@ -55,17 +55,9 @@ export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades =
   }, [kitchens, jobSituationId])
   const r = result.ok ? result.r : null
 
-  // the calculator prices fitting time only for a kitchen with units or a worktop
-  const noFit = (k: KitchenFit) => totalUnits(k) === 0 && !(k.worktopLm > 0)
-  const unfittedExtras = r ? kitchens.filter(k => noFit(k) && (Object.values(k.appliances).some(n => n > 0) || k.sinkFit || k.upstandLm > 0 || (k.plinthLm ?? 0) > 0 || k.corniceLm > 0 || k.endPanels > 0)) : []
-  const fitWarnings = unfittedExtras.map(k => `${k.name.trim() || 'Kitchen'}: no fitting time is priced for a kitchen with no units and no worktop, so fitting its appliances, sink, upstand, plinth, cornice or panels is not priced: add the units or the worktop, or price the fitting time in the labour section.`)
-  /** with `handPriced`, hours typed by hand in a job where no kitchen has suggested hours are taken as the fitting */
-  const wordsKitchens = (handPriced: boolean) => (r?.kitchens ?? []).map(k => {
-    const x = kitchens.find(y => y.id === k.kitchenId)
-    return { id: k.kitchenId, name: k.name, parts: k.parts, units: k.units, worktopLm: k.worktopLm, unpricedFit: !!x && noFit(x) && !(handPriced && kitchens.every(noFit)) }
-  })
+  const wordsKitchens = () => (r?.kitchens ?? []).map(k => ({ id: k.kitchenId, name: k.name, parts: k.parts, units: k.units, worktopLm: k.worktopLm }))
   const descInput: KitchenDescriptionInput | null = r ? {
-    kitchens: wordsKitchens(false),
+    kitchens: wordsKitchens(),
     anyClientUnits: kitchens.some(k => k.unitSupply === 'client' && totalUnits(k) > 0),
     anyStone: kitchens.some(k => k.worktopMaterial === 'stone' && k.worktopLm > 0),
     occupied: jobSituationId === 'occupied' || kitchens.some(k => k.situationId === 'occupied'),
@@ -74,14 +66,12 @@ export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades =
   return (
     <TilingCalcFrame
       id={ID} defaultName="Kitchen installation" subject="kitchen installation" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestKitchenFitLabour as (t: any[]) => any}
-      error={result.ok ? null : result.error} warnings={[...(r?.warnings ?? []), ...fitWarnings]}
+      error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeKitchenShort(descInput) : ''} descFull={descInput ? describeKitchen(descInput) : ''}
       // a line unticked in the breakdown is not in the price: the words leave it out (with labour priced, an unticked material is only its supply; the skip stays not included)
       describe={descInput ? (off, { labourPriced }) => {
-        const words = wordsKitchens(labourPriced)
-        const noTime = new Set(words.filter(k => k.unpricedFit).map(k => k.id))
-        const supply = new Set(labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id) && !l.id.startsWith('skip|') && !noTime.has(l.roomId ?? '')).map(l => l.id) : [])
-        const d = { ...descInput, kitchens: words, cut: { ids: (r?.lines ?? []).map(l => l.id), off, supply } }
+        const supply = new Set(labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id) && !l.id.startsWith('skip|')).map(l => l.id) : [])
+        const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off, supply } }
         return { short: describeKitchenShort(d), full: describeKitchen(d) }
       } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}

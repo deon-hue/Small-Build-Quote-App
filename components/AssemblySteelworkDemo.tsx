@@ -82,13 +82,10 @@ export default function AssemblySteelworkDemo({ onClose, onSave, labourTrades = 
   const r = result.ok ? result.r : null
 
   /** what the words are written from: the members as listed, and each one's phrases */
-  /** a cap plate welded to a post replaces the standard base plate set: no base plate is priced */
-  const capOnly = (x: SteelMember) => (x.kind === 'column' || x.kind === 'hollow') && x.plate?.position === 'top'
-  const capWarnings = r ? members.filter(capOnly).map(x => `${x.ref.trim() || 'Member'}: only a cap plate is priced (with holding-down bolts and grout), and no base plate: weld the plate to the foot and the head if it needs one.`) : []
   const wordsFrom = (listed: SteelMember[], partsOf: (id: string) => string[]): SteelDescriptionInput => ({
     members: listed.map(x => {
       const asSet = members.find(m => m.id === x.id) ?? x
-      return { ref: x.ref, location: x.location, name: KIND_BY_ID[x.kind]?.word ?? 'Member', parts: partsOf(x.id), noPadstones: asSet.kind === 'beam' && asSet.ends === 'masonry' && asSet.padstones === 0, noBasePlate: capOnly(asSet) }
+      return { ref: x.ref, location: x.location, name: KIND_BY_ID[x.kind]?.word ?? 'Member', parts: partsOf(x.id), noPadstones: asSet.kind === 'beam' && asSet.ends === 'masonry' && asSet.padstones === 0 }
     }).filter(x => x.parts.length > 0),
     anySteelContractor: listed.some(x => x.by === 'sub' && KIND_BY_ID[x.kind]?.steel), engineer, buildingControl, hiabVisits,
     occupied: jobSituationId === 'occupied' || listed.some(x => x.situationId === 'occupied'),
@@ -113,7 +110,7 @@ export default function AssemblySteelworkDemo({ onClose, onSave, labourTrades = 
   return (
     <TilingCalcFrame
       id={ID} defaultName="Steel beams, columns and posts" subject="structural steelwork" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestSteelworkLabour as (t: any[]) => any}
-      error={result.ok ? null : result.error} warnings={[...(r?.warnings ?? []), ...capWarnings]}
+      error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeSteelworkShort(descInput) : ''} descFull={descInput ? describeSteelwork(descInput) : ''}
       describe={descInput ? describe : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}

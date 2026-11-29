@@ -83,7 +83,7 @@ export function plumbingFromScope(spec: unknown): AiPlumbing | null {
         const typeId = typeof sr.type === 'string' && SPECIAL_BY_ID[sr.type] ? sr.type : 'other-fitting'
         const count = whole(sr.count ?? 1, 1, 20)
         if (count === null) continue
-        specials.push({ id: 'ai-spec-' + ++seq, typeId, name: str(sr.name, 60), count, supply: sr.supply === 'us' ? 'us' : 'client', itemCost: 0 })
+        specials.push({ id: 'ai-spec-' + ++seq, typeId, name: str(sr.name, 60), count, supply: sr.supply === 'us' ? 'us' : 'client', ...(sr.supply === 'us' ? { itemCost: SPECIAL_BY_ID[typeId].sampleSupply, samplePrice: true } : { itemCost: 0 }) })
       }
     }
 
