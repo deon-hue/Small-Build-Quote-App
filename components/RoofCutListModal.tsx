@@ -50,7 +50,7 @@ export default function RoofCutListModal({ jobLabel, address, store, startForm, 
   }, [store])
 
   const saved = draft?.id ? rows.find(r => r.id === draft.id) : undefined
-  const dirty = !!draft && !same(draft, saved) && (!!draft.id || JSON.stringify(draft.form) !== JSON.stringify(startForm ?? DEFAULT_FORM))
+  const dirty = !!draft && !same(draft, saved) && (!!draft.id || JSON.stringify({ ...draft.form, picked: false, roofType: '', sides: 2 }) !== JSON.stringify({ ...(startForm ?? DEFAULT_FORM), picked: false, roofType: '', sides: 2 }))
   const leave = () => !dirty || confirm('This cutting list has changes that are not saved. Leave without saving?')
 
   async function save() {
