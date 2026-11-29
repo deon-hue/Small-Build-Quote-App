@@ -9,6 +9,7 @@ import { fetchPhases, fetchSubPhases, fetchTasks } from '@/lib/back-office-queri
 import { createQuoteTemplate, deleteQuoteTemplate, fetchQuoteTemplates, missingStandardNames, saveQuoteTemplate, type QuoteTemplate } from '@/lib/quote-templates'
 import { JOB_TYPES } from '@/lib/utils'
 import LinkedTemplatesView, { type TplPhase, type TplSubPhase } from '@/components/LinkedTemplatesView'
+import { isRetiredSubPhase } from '@/lib/retired-subphases'
 
 export default function SectionTemplates({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true)
@@ -25,7 +26,9 @@ export default function SectionTemplates({ userId }: { userId: string }) {
     const activePhases = ph.filter(p => p.active)
     const ok = new Set(activePhases.map(p => p.id))
     setPhases(activePhases.map(p => ({ id: p.id, name: p.name })))
-    setSubPhases(sp.filter(s => s.active && ok.has(s.phase_id)).map(s => ({ id: s.id, name: s.name, phase_id: s.phase_id })))
+    // a retired sub-phase is not offered, unless a saved template already has it
+    const inTemplate = new Set(tp.templates.flatMap(t => t.subPhaseIds))
+    setSubPhases(sp.filter(s => s.active && ok.has(s.phase_id) && (!isRetiredSubPhase(s.canonical_id) || inTemplate.has(s.id))).map(s => ({ id: s.id, name: s.name, phase_id: s.phase_id })))
     const counts: Record<string, number> = {}
     for (const t of tk) if (t.active && t.sub_phase_id) counts[t.sub_phase_id] = (counts[t.sub_phase_id] ?? 0) + 1
     setTaskCounts(counts)

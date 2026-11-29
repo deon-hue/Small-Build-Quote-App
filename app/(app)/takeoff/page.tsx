@@ -109,7 +109,8 @@ import { mitreCuts, mergeCollinearSides, wallDrawing, wallBand, offsetPolyline, 
 import { sidesOf, splitOpenings, planWallMerge, mergeOpenings, polyLen } from '@/lib/wall-split'
 import type { CalcStateSnapshot } from '@/lib/calc-snapshot'
 import { openingShape, locateOnPath, clampDist, snapBesideNeighbour, moveWithPanels, panelsAttachedTo, pathLength, nextOpeningRef, hasSwing, wallOpeningTypeFor, planWallOpenings, segmentMiddle, flippedSwing, pointAtDist, resizeOpeningEdge, STRUCTURAL_KIND, type PlacedOpening, type PlacedKind, type WdPlacedOpening, type WallBand } from '@/lib/wall-openings'
-import { cleanOpeningChoice, mullionsFor, panelsFor, openingStyleWords, swatchOf, isColoured, isStyledKind } from '@/lib/opening-styles'
+import { cleanOpeningChoice, mullionsFor, panelsFor, openingStyleWords, openingHasGlass, swatchOf, isColoured, isStyledKind } from '@/lib/opening-styles'
+import { isRetiredSubPhase } from '@/lib/retired-subphases'
 import { KIND_BY_ID as WD_KIND_BY_ID, SWING_LABEL as WD_SWING_LABEL, planOpeningSig, kindInScope, standardSizesFor, type OpeningKind, type WdSwing, type PlanOpening } from '@/lib/wd-units'
 import { buildDragLinks, applyLink, joinCorner, type DragLink } from '@/lib/wall-links'
 import { cornersOf, segmentsFor, snapPoint, anchorsFor, parseTyped, pointAtDistance, rectCornerAt, rotateShape, type SnapResult, type SnapAnchor } from '@/lib/takeoff-snap'
@@ -959,13 +960,15 @@ export default function TakeoffPage() {
   const getAllSubphasesForPhase = useCallback((phaseName: string): PhaseSubphase[] => {
     const phase = boPhases.find(p => p.name === phaseName)
     if (!phase) return []
+    // a retired sub-phase is not offered, unless something in this take-off already uses it (the store of the openings on the plan does not count)
+    const inUse = new Set(project.items.filter(it => !it.wdSummary || it.assemblyResult).map(it => it.taskSubphaseId))
     return boSubPhases
-      .filter(sp => sp.phase_id === phase.id)
+      .filter(sp => sp.phase_id === phase.id && (!isRetiredSubPhase(sp.canonical_id) || inUse.has(sp.id)))
       .map((sp): PhaseSubphase => ({
         id: sp.id, phase: phaseName, name: sp.name, markupPct: sp.markup_pct,
         tasks: boTasks.filter(t => t.sub_phase_id === sp.id).map(boTaskToPhaseTask),
       }))
-  }, [boPhases, boSubPhases, boTasks])
+  }, [boPhases, boSubPhases, boTasks, project.items])
   // Replaces the old static getTasksForSubphase(subphaseId).
   function getTasksForSubphase(subphaseId: string): PhaseTask[] {
     return boTasks.filter(t => t.sub_phase_id === subphaseId).map(boTaskToPhaseTask)
@@ -2738,9 +2741,23 @@ export default function TakeoffPage() {
   const wdItemEmpty = (it: TakeoffItem): boolean => {
     if ((!it.wdSummary && !it.wdScopeSummary && !it.structSummary) || it.assemblyResult) return false
     if (it.structSummary) return livePlacedStruct.length === 0
-    const scope = it.wdScopeSummary
-    return (scope ? livePlacedWd.filter(o => kindInScope(o.kind, scope)) : livePlacedWd).length === 0
+    // the combined item with no price of its own only stores what is on the plan: the Windows and the Doors items are what is listed and sent
+    if (it.wdSummary) return true
+    // (a take-off priced with the older combined calculator keeps that one line, so nothing is counted twice)
+    if (wdItem?.assemblyResult) return true
+    const scope = it.wdScopeSummary!
+    return !livePlacedWd.some(o => !o.notEstimated && kindInScope(o.kind, scope))
   }
+  // a take-off with openings on the plan has a Windows and/or a Doors item (an older one is given them as it opens)
+  const wdScopesMissing = withWdScopes(project.items, livePlacedWd) !== project.items
+  useEffect(() => {
+    if (!wdScopesMissing) return
+    setProject(p => {
+      const placed = (p.items.find(i => i.wdSummary)?.placedOpenings ?? []).filter(o => p.elements.some(e => e.id === o.wallId))
+      const items = withWdScopes(p.items, placed)
+      return items === p.items ? p : { ...p, items }
+    })
+  }, [wdScopesMissing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Rooms made from the walls ─────────────────────────────────────────────
   // Every wall (joined where they meet, at real thickness) and the gap of every door and window is filled in on a fine grid; the enclosed empty space is a room (lib/rooms-from-walls.ts). Names are kept on the sheet.
@@ -3508,6 +3525,25 @@ export default function TakeoffPage() {
     const sub = boSubPhases.find(sp => sp.canonical_id === (scope === 'windows' ? 'wd-windows' : 'wd-doors'))
     return { id: scope === 'windows' ? WD_WINDOWS_ID : WD_DOORS_ID, name: scope === 'windows' ? 'Windows' : 'Doors', phase: 'Windows & Doors', qty: 1, unit: 'item', wdScopeSummary: scope, ...(sub && { taskSubphaseId: sub.id, subPhase: sub.name }) }
   }
+  /** The items with a Windows and a Doors item added for any estimated openings on the plan that have none yet (none are added when the older combined calculator has priced them) */
+  function withWdScopes(items: TakeoffItem[], placed: PlacedOpening[]): TakeoffItem[] {
+    if (items.find(i => i.wdSummary)?.assemblyResult) return items
+    const need = (['windows', 'doors'] as const).filter(scope => !items.some(i => i.wdScopeSummary === scope) && placed.some(o => o.kind !== STRUCTURAL_KIND && !o.notEstimated && kindInScope((((o.kind as string) === 'win-side-panel' ? 'door-side-panel' : o.kind) as OpeningKind), scope)))
+    return need.length ? [...items, ...need.map(newWdScopeItem)] : items
+  }
+  /** does the wall an opening is drawn on have a calculator that already prices a lintel over each opening? (then the doors and windows calculator must not price one too) */
+  function wallPricesLintel(wallId: string): boolean {
+    const wi = project.items.find(i => i.elementId === wallId)
+    const e = wi ? resolveBuiltAssembly(wi) : undefined
+    const c = e ? Object.keys(BUILT_ASSEMBLY_CANON_IDS).find(k => BUILT_ASSEMBLY_CANON_IDS[k] === e) : undefined
+    return !!c && WALL_LINTEL_CALCS.has(c)
+  }
+  /** the doors and windows on the plan as their calculators are fed them */
+  function wdPlanList(): PlanOpening[] {
+    return livePlacedWd.filter(o => !o.notEstimated).map(o => ({ id: o.id, ref: o.ref, location: o.location, kind: o.kind, widthMm: o.widthMm, heightMm: o.heightMm, swing: o.swing, wallPricesLintel: wallPricesLintel(o.wallId), ...windowFeed(o) }))
+  }
+  /** what was on the plan, to say later that it has changed since it was priced */
+  function wdPlanKey(plan: PlanOpening[]): string { return plan.map(planOpeningSig).join(';') + '#' + plan.map(o => o.id).join(',') }
   function changeWdScopeItem(scope: 'windows' | 'doors', fn: (it: TakeoffItem) => TakeoffItem) {
     setProject(p => {
       const items = p.items.some(it => it.wdScopeSummary === scope) ? p.items : [...p.items, newWdScopeItem(scope)]
@@ -3551,7 +3587,8 @@ export default function TakeoffPage() {
         return { ...it, placedOpenings: placed }
       })
       // an opening whose wall is gone takes nothing off, and the walls it is on take it off their area
-      return { ...p, items: withDrawnOpenings(items, placed.filter(o => p.elements.some(e => e.id === o.wallId))) }
+      const onWalls = placed.filter(o => p.elements.some(e => e.id === o.wallId))
+      return { ...p, items: withWdScopes(withDrawnOpenings(items, onWalls), onWalls) }
     })
   }
   function pickOpeningKind(k: OpeningKind) {
@@ -3854,27 +3891,20 @@ export default function TakeoffPage() {
   }
 
   /** what the style picker chose for a window or door, as the calculators take it: the material, whether the frame or door is coloured and which colour, and the style in words (nothing for one placed before the picker existed) */
-  function windowFeed(o: PlacedOpening): { material?: PlacedOpening['material']; coloured?: boolean; colourName?: string; styleText?: string } {
+  function windowFeed(o: PlacedOpening): { material?: PlacedOpening['material']; coloured?: boolean; colourName?: string; styleText?: string; noGlass?: boolean } {
     if (!isStyledKind(o.kind) || !o.style) return {}
     const c = cleanOpeningChoice(o.kind, o)
     const coloured = isColoured(o.kind, c.colour)
     // an internal door's finish is only worded (its price is by size): the finish is in the style text, so no colour name is sent
-    return { material: c.material, coloured, colourName: coloured && !o.kind.startsWith('door-int-') ? swatchOf(o.kind, c.colour).name : undefined, styleText: openingStyleWords(o.kind, c) }
+    return { material: c.material, coloured, colourName: coloured && !o.kind.startsWith('door-int-') ? swatchOf(o.kind, c.colour).name : undefined, styleText: openingStyleWords(o.kind, c), noGlass: openingHasGlass(o.kind, c.style) ? undefined : true }
   }
 
   function renderOpeningsPanel() {
     const mpp = project.calibration.mpp
     const it = wdItem
     const built = BUILT_ASSEMBLY_CANON_IDS['wd-schedule']
-    // does the wall an opening is drawn on have a calculator that already prices a lintel over each opening? (then the doors and windows calculator must not price one too)
-    const wallPricesLintel = (wallId: string): boolean => {
-      const wi = project.items.find(i => i.elementId === wallId)
-      const e = wi ? resolveBuiltAssembly(wi) : undefined
-      const c = e ? Object.keys(BUILT_ASSEMBLY_CANON_IDS).find(k => BUILT_ASSEMBLY_CANON_IDS[k] === e) : undefined
-      return !!c && WALL_LINTEL_CALCS.has(c)
-    }
-    const plan: PlanOpening[] = livePlacedWd.filter(o => !o.notEstimated).map(o => ({ id: o.id, ref: o.ref, location: o.location, kind: o.kind, widthMm: o.widthMm, heightMm: o.heightMm, swing: o.swing, wallPricesLintel: wallPricesLintel(o.wallId), ...windowFeed(o) }))
-    const planKey = plan.map(planOpeningSig).join(';') + '#' + plan.map(o => o.id).join(',')
+    const plan = wdPlanList()
+    const planKey = wdPlanKey(plan)
     const stale = !!it?.assemblyResult && it.wdPricedKey !== undefined && it.wdPricedKey !== planKey
     // the Windows card and the Doors card: each is fed only the openings that belong to it (a window or bi-fold or sliding door system to Windows, any other door to Doors) and has its own saved price
     const scopeCards: OpeningsCard[] = (['windows', 'doors'] as const).map(scope => {
@@ -3882,7 +3912,7 @@ export default function TakeoffPage() {
       const canon = scope === 'windows' ? 'wd-windows' : 'wd-doors'
       const sit = project.items.find(i => i.wdScopeSummary === scope)
       const sPlan = plan.filter(o => kindInScope(o.kind, scope))
-      const sKey = sPlan.map(planOpeningSig).join(';') + '#' + sPlan.map(o => o.id).join(',')
+      const sKey = wdPlanKey(sPlan)
       const drawingOnly = livePlacedWd.filter(o => o.notEstimated && kindInScope(o.kind, scope)).length
       return {
         key: sid, scope, name: scope === 'windows' ? 'Windows' : 'Doors',
@@ -3906,7 +3936,7 @@ export default function TakeoffPage() {
       }
     })
     // the older calculator with both in one is only shown when a quote already priced from it (so nothing already priced changes, and the two new ones are not counted twice)
-    const legacyCard: OpeningsCard[] = it?.assemblyResult || it?.assemblyCalcState ? [{
+    const legacyCard: OpeningsCard[] = it?.assemblyResult ? [{
       key: WD_ITEM_ID, name: 'Windows and doors (older, both together)',
       measureText: `${livePlacedWd.filter(o => !o.notEstimated).length}${livePlacedWd.some(o => o.notEstimated) ? ` (and ${livePlacedWd.filter(o => o.notEstimated).length} drawing only)` : ''}`,
       saved: it?.assemblyResult, stale,
@@ -4928,7 +4958,7 @@ export default function TakeoffPage() {
   // ── Export for quote import ────────────────────────────────────────────────
   function exportForQuote() {
     const { planImageUrl: _, ...rest } = project
-    const data = { version: 1, ...rest, items: project.items.filter(it => !it.notEstimated && !wdItemEmpty(it)) }
+    const data = { version: 1, ...rest, items: project.items.filter(it => !it.notEstimated && (!wdItemEmpty(it) || (it.wdSummary && (it.placedOpenings?.length ?? 0) > 0))) }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -5044,6 +5074,7 @@ export default function TakeoffPage() {
       variant: it.floorMakeupId === 'cold_flat_roof' && !it.taskSubphaseId ? 'cold' : undefined,
       wallOpenings: isWall && it.elementId ? planWallOpenings(livePlaced, it.elementId, project.calibration.mpp) : undefined,
       structPlan: it.structSummary ? structPlanList() : undefined,
+      planOpenings: it.wdScopeSummary ? wdPlanList().filter(o => kindInScope(o.kind, it.wdScopeSummary!)) : undefined,
       noSampleOpenings: it.elementId ? true : undefined,
       initialHeightMm: isWall && (it.wallHeight ?? 0) > 0 ? Math.round((it.wallHeight ?? 0) * 1000) : undefined,
       basics: it.phase === 'Foundations' && el?.type === 'line' ? { widthMm: it.foundationWidth ?? 600, depthMm: it.foundationDepth ?? 1000 } : undefined,
@@ -5060,7 +5091,9 @@ export default function TakeoffPage() {
     const sendItems = project.items.filter(it => !it.notEstimated && !wdItemEmpty(it) && !((it.plumbSummary && !it.assemblyResult && !it.plumbPoints?.length && !it.plumbPipes?.length) || (it.electricsSummary && !it.assemblyResult && !it.electricPoints?.length) || (it.boilerSummary && !it.assemblyResult) || (it.drainSummary && !it.assemblyResult && !it.drainPoints?.length)))
     const canonOf = (it: TakeoffItem): string | undefined => { const e = resolveBuiltAssembly(it); return e ? Object.keys(BUILT_ASSEMBLY_CANON_IDS).find(k => BUILT_ASSEMBLY_CANON_IDS[k] === e) : undefined }
     // an item drawn as a calculator that was never Saved & Priced: one priced from the drawing alone is priced here by the calculator itself; the others (rooms and items typed in the calculator) go as a line with no price
-    const unpriced = sendItems.filter(it => resolveBuiltAssembly(it) && !it.assemblyResult && !AUTO_PRICE_CALCS.has(canonOf(it) ?? ''))
+    // priced from the plan alone: the drawn-size calculators, and the Windows and Doors ones from the openings placed on it
+    const pricedFromPlan = (it: TakeoffItem) => AUTO_PRICE_CALCS.has(canonOf(it) ?? '') || !!it.wdScopeSummary
+    const unpriced = sendItems.filter(it => resolveBuiltAssembly(it) && !it.assemblyResult && !pricedFromPlan(it))
     if (unpriced.length > 0 && !window.confirm(
       `${unpriced.length} item${unpriced.length !== 1 ? 's have' : ' has'} a calculator with nothing priced in it yet:\n\n` +
       unpriced.map(it => `• ${it.name}${it.subPhase ? ` (${it.subPhase})` : ''}`).join('\n') +
@@ -5077,10 +5110,13 @@ export default function TakeoffPage() {
     const dr = sendItems.find(it => it.drainSummary)
     if (dr?.assemblyResult && dr.drainPricedKey !== undefined && dr.drainPricedKey !== drainKeyNow && !window.confirm('The chambers, manholes and gullies on the plan have changed since they were priced, so the quote would carry the old price. Open the Chambers, Gullies & Connections calculator and Save & Price it again.\n\nSend anyway?')) return
     if (plumbNotes.length > 0 && !window.confirm('Check the plumbing before it goes to the quote:\n\n' + plumbNotes.map(n => '- ' + n).join('\n') + '\n\nSend anyway?')) return
+    // the doors or windows were priced, but the ones on the plan have changed since
+    const wdStale = sendItems.filter(it => (it.wdScopeSummary || it.wdSummary) && it.assemblyResult && it.wdPricedKey !== undefined && it.wdPricedKey !== wdPlanKey(wdPlanList().filter(o => !it.wdScopeSummary || kindInScope(o.kind, it.wdScopeSummary))))
+    if (wdStale.length > 0 && !window.confirm(`The ${wdStale.map(it => it.wdScopeSummary ?? 'windows and doors').join(' and ')} on the plan have changed since they were priced, so the quote would carry the old price and wording. Open the calculator and Save & Price it again.\n\nSend anyway?`)) return
     const { planImageUrl: _, ...rest } = project
     // Priced from the drawing alone and never Saved & Priced: the calculator is run here (out of sight, as the AI quote does) on what is drawn, and its own Save & Price pressed, so the quote gets the calculator's price and not the old build-up
-    const autoPriced = new Map<string, { assemblyResult: NonNullable<TakeoffItem['assemblyResult']>; assemblyCalcState?: TakeoffItem['assemblyCalcState']; name: string; roomName?: string }>()
-    const toPrice = sendItems.filter(it => !it.assemblyResult && AUTO_PRICE_CALCS.has(canonOf(it) ?? ''))
+    const autoPriced = new Map<string, { assemblyResult: NonNullable<TakeoffItem['assemblyResult']>; assemblyCalcState?: TakeoffItem['assemblyCalcState']; name: string; roomName?: string; wdPricedKey?: string }>()
+    const toPrice = sendItems.filter(it => !it.assemblyResult && pricedFromPlan(it))
     if (toPrice.length > 0) {
       showToast(`Pricing ${toPrice.length} item${toPrice.length !== 1 ? 's' : ''} with ${toPrice.length !== 1 ? 'their calculators' : 'its calculator'}…`)
       for (const it of toPrice) {
@@ -5088,7 +5124,7 @@ export default function TakeoffPage() {
         const r = await priceCalculatorHeadless({ canonicalId, calcState: it.assemblyCalcState, labourTrades, renderOpts: headlessOptsFor(it) })
         if (!r) continue
         const { calcState, state: _st, size: _sz, ...res } = r
-        autoPriced.set(it.id, { assemblyResult: res, assemblyCalcState: calcState, name: r.name, roomName: r.location || it.roomName })
+        autoPriced.set(it.id, { assemblyResult: res, assemblyCalcState: calcState, name: r.name, roomName: r.location || it.roomName, ...(it.wdScopeSummary ? { wdPricedKey: wdPlanKey(wdPlanList().filter(o => kindInScope(o.kind, it.wdScopeSummary!))) } : {}) })
       }
       if (autoPriced.size > 0) setProject(p => ({ ...p, items: p.items.map(it => { const a = autoPriced.get(it.id); return a ? { ...it, ...a } : it }) }))
     }

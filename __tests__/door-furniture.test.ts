@@ -50,7 +50,7 @@ const re = calc([ext])
 t('an external door ignores it', !re.warnings.some(w => w.includes('furniture')))
 
 // the quote words
-const input = (anyClientFurniture: boolean) => ({ openings: [{ ref: 'ID1', location: 'Hall', parts: ['826 x 2040 internal door'] }], windows: 0, externalDoors: 0, internalDoors: 1, anyProvisional: false, anyClientSupplied: false, anyClientFurniture, scope: 'doors' as const })
+const input = (clientFurniture: boolean) => ({ openings: [{ ref: 'ID1', location: 'Hall', parts: ['826 x 2040 internal door'] }], units: [{ kind: 'door-int-single' as const, qty: 1, client: false, ironmongery: true, clientFurniture }], anyProvisional: false, scope: 'doors' as const })
 t('the description mentions client furniture only when there is some', describeWd(input(true)).includes('door furniture') && !describeWd(input(false)).includes('door furniture'))
 
 console.log(`${ok} passed, ${bad} failed`)

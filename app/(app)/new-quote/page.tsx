@@ -1334,6 +1334,9 @@ export default function NewQuotePage() {
             continue
           }
 
+          // the combined Windows and Doors item with no price of its own only stores the openings on the plan (an exported take-off carries it): it is not a line
+          if (item.wdSummary && !item.assemblyResult) continue
+
           if (item.unpricedCalc) {
             // ── A calculator item that was never priced in Take-off ──
             // It was drawn as (say) the default cavity wall and then switched to a calculator, so it still carries the cavity wall Build-up Type.

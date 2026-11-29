@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-29T12:00:00+00:00',
+    title: 'Windows and doors: the quote says what you are actually fitting',
+    detail: 'The quote line and the What\'s included text now follow what is on the schedule: internal doors only read as internal doors, windows only as windows, and anything the client supplies says we fit it only. The usual double glazing is no longer claimed for a garage door or a solid door chosen on the drawing. Take-off now sends separate Windows and Doors lines, priced from the openings on the plan, and no longer sends the older combined Windows and Doors line. That older calculator is no longer offered, though anything already priced with it still opens. An existing line takes the new words when you open its calculator and press Save & Price.',
+  },
+  {
     at: '2026-11-27T22:00:00+00:00',
     title: 'Phones: no more getting stuck on "Checking your account"',
     detail: 'If the signal is weak the app now keeps trying and offers Try again and the subcontractor and customer sign-ins. Subcontractors and customers who open the main app are sent straight to their own portal. With no signal you get a plain No signal page. Plans on phones and tablets are drawn more lightly so zooming a large drawing should not restart the app.',

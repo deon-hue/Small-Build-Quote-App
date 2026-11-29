@@ -82,6 +82,13 @@ export function openingStyleWords(kind: string, c: LooseOpeningChoice | undefine
   return s.words
 }
 
+/** whether a style has any glass in it (a window always; a door only if a pane is drawn on it): a solid door is not quoted as "double glazed" */
+export function openingHasGlass(kind: string, styleId: string | undefined): boolean {
+  if (isWindowKind(kind)) return true
+  const s = doorStyleOrDefault(kind, styleId)
+  return !s || s.features.some(f => f.t === 'glass' || f.t === 'oval')
+}
+
 /** the size a style starts at, when it has its own (bi-fold, sliding and garage doors, and windows): absent for a style that takes the kind's standard size */
 export const styleSize = (kind: string, styleId: string | undefined): { w: number; h: number } | undefined => {
   const s = styleCardOrDefault(kind, styleId)

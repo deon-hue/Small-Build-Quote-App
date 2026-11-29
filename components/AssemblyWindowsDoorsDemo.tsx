@@ -12,7 +12,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useCalcState } from '@/components/calc-state'
 import type { CostedLine } from '@/lib/assembly-calc'
 import {
-  calculateWindowsDoors, newOpening, unitPrice, mergePlanOpenings, planOpeningSig, KINDS, KIND_BY_ID, isInternalDoor, isWindow, kindInScope, DEFAULT_WD_SITUATIONS,
+  calculateWindowsDoors, newOpening, unitPrice, mergePlanOpenings, planOpeningSig, currentKind, KINDS, KIND_BY_ID, isInternalDoor, isWindow, kindInScope, DEFAULT_WD_SITUATIONS,
   MATERIAL_LABEL, GLAZING_LABEL, SUPPLY_LABEL, SWING_LABEL, CILL_LABEL,
   WALL_LABEL, FORMED_LABEL, LINTEL_LABEL, LINTELS_FOR, BEAM_SIZES, DEFAULT_BEAM, defaultWork, defaultLintel, withSteel, openingSteel, beamListName,
   type OpeningWork, type OpeningFormed, type WdWall, type LintelKind,
@@ -191,11 +191,15 @@ export default function AssemblyWindowsDoorsDemo({ onClose, onSave, labourTrades
   const r = result.ok ? result.r : null
 
   const count = (g: 'Windows' | 'External doors' | 'Internal doors') => openings.filter(o => KIND_BY_ID[o.kind]?.group === g).reduce((s, o) => s + (o.qty || 0), 0)
+  // the words are written from what is in the schedule: each opening that made a line, with what it is and what goes with it
+  const worded = r ? openings.map(o => ({ o, parts: r.openings.find(x => x.openingId === o.id)?.parts ?? [] })).filter(x => x.parts.length > 0) : []
   const descInput: WdDescriptionInput | null = r ? {
-    openings: openings.map(o => ({ ref: o.ref, location: o.location, parts: r.openings.find(x => x.openingId === o.id)?.parts ?? [] })).filter(o => o.parts.length > 0),
-    windows: count('Windows'), externalDoors: count('External doors'), internalDoors: count('Internal doors'),
-    anyProvisional: openings.some(o => o.supply === 'pc'), anyClientSupplied: openings.some(o => o.supply === 'client'), anyClientFurniture: openings.some(o => isInternalDoor(o.kind) && o.ironmongery && o.ironmongerySupply === 'client'), scope,
-    anyOpeningWork: openings.some(o => !!o.work), allOpeningWork: openings.length > 0 && openings.every(o => !!o.work),
+    openings: worded.map(({ o, parts }) => ({ ref: o.ref, location: o.location, parts })),
+    units: worded.map(({ o }) => ({
+      kind: currentKind(o.kind) as OpeningKind, qty: o.qty, client: o.supply === 'client', lining: o.lining, architrave: o.architrave, ironmongery: o.ironmongery,
+      clientFurniture: o.ironmongerySupply === 'client', existingFrame: o.existingFrame, work: o.work?.formed,
+    })),
+    anyProvisional: openings.some(o => o.supply === 'pc'), scope,
   } : null
 
   return (
