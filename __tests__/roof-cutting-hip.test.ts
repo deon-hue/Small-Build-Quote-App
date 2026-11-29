@@ -6,7 +6,7 @@
 import { hipCuttingList, type HipCutInput } from '../lib/roof-cutting-hip'
 import { gableCuttingList } from '../lib/roof-cutting-list'
 import { DEFAULT_FORM, cleanForm, formMissing, isHipType, toHipInput } from '../lib/roof-cut-form'
-import { ROOF_TYPES, cuttingListHtml, hipMeasureSvg, hipOtherEnd, hipPlanSvg, rafterPictureTitle, roofTypeSvg } from '../lib/roof-cutting-list-html'
+import { ROOF_TYPES, cuttingListHtml, hipMeasureSvg, hipOtherEnd, hipPlanSvg, memberSvg, rafterPictureTitle, roofTypeSvg } from '../lib/roof-cutting-list-html'
 
 let ok = 0, bad = 0
 const t = (n: string, c: boolean, x?: unknown) => { c ? ok++ : (bad++, console.log('FAIL', n, x ?? '')) }
@@ -107,6 +107,18 @@ t('a height nothing reaches refused', throws({ pitchDeg: undefined, ridgeHeightM
   t('the rafter picture is of the commons, and says the other lengths are in the list', rafterPictureTitle(a)!.title === 'The rafter (R1)', rafterPictureTitle(a))
   const html = cuttingListHtml({ title: 'Hip' }, base, a, plan)
   t('print-out: hips, side cuts, the ridge length, the plan given, no pound sign', html.includes('Hip rafter') && html.includes('Side cut') && html.includes('48.1°') && html.includes('3038mm long') && html.includes('Ridge 3038') && !html.includes('£'), html.length) }
+
+// the cutting list in pictures: one for every line of the list
+{ const a = hipCuttingList(base)
+  const pic = (mark: string) => memberSvg(a.members.find(m => m.mark === mark)!)
+  t('picture of a common: its length, birdsmouth, seat and plumb cut, no side view', pic('R1').includes('Length 3395') && pic('R1').includes('Birdsmouth at 3029') && pic('R1').includes('seat 87, notch 50 deep') && pic('R1').includes('plumb cut 35°') && !pic('R1').includes('side cut'))
+  t('picture of a hip: its length, pitch and double side cut', pic('H1').includes('Length 4389') && pic('H1').includes('plumb cut 26.3°') && pic('H1').includes('double side cut 48.1°') && pic('H1').includes('over the plate corner'))
+  t('picture of a jack: its side cut to the long point', pic('SJ1').includes('Length 2895') && pic('SJ1').includes('>side cut 50.7°<') && pic('SJ1').includes('long point'))
+  const g = gableCuttingList({ lengthMm: 4000, run1AMm: 2500, pitchDeg: 35, rafter: { widthMm: 47, depthMm: 150 }, centresMm: 400, overhangMm: 0, ridgeThicknessMm: 38, plateWidthMm: 100, ridge: { widthMm: 38, depthMm: 200 }, ceilingJoist: { widthMm: 47, depthMm: 100 } })
+  const all = g.members.map(memberSvg)
+  t('no overhang, a ridge board and a joist all draw, with no NaN', all.length === g.members.length && all.every(x => x.startsWith('<svg') && !x.includes('NaN')) && all.some(x => x.includes('square cut both ends')) && all.some(x => x.includes('top corners cut to the pitch')) && !all[0].includes('Birdsmouth at'))
+  const html = cuttingListHtml({ title: 'Hip' }, base, a, hipPlanSvg(base, a, 'hip'))
+  t('print-out has a picture for every line and still no pound sign', (html.match(/class="pic"/g) ?? []).length === a.members.length && html.includes('Cutting list in pictures') && !html.includes('£') && !html.includes('NaN')) }
 
 console.log(`${ok} passed, ${bad} failed`)
 if (bad) process.exit(1)
