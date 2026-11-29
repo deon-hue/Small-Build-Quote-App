@@ -118,7 +118,7 @@ t('stock lengths typed in metres or mm', JSON.stringify(stockFrom('2.4, 3.6 and 
   t('the picture is headed with the marks it is, and says when there are other lengths', rafterPictureTitle(a)!.title === 'The rafter (R1 and R2)' && rafterPictureTitle(c)!.title === 'The rafter (R1): 1 other length is in the list below', [rafterPictureTitle(a), rafterPictureTitle(c)])
   t('a silly pitch still draws (no NaN)', [2, 35, 89].every(p => !rafterSvg({ mode: 'result', pitchDeg: p, overhang: true }).includes('NaN')))
   t('the print-out has the rafter picture', cuttingListHtml({ title: 'x' }, base, a).includes('Birdsmouth at 3029'))
-  t('gable and lean-to can be chosen, the hips say not built yet, every kind has a picture', ROOF_TYPES.filter(x => x.built).map(x => x.id).join() === 'gable,lean-to' && ROOF_TYPES.some(x => x.id === 'hip-wall' && !x.built) && ROOF_TYPES.every(x => roofTypeSvg(x.id).includes('<svg'))) }
+  t('gable and lean-to are first, the flat roof says not built yet, every kind has a picture', ROOF_TYPES.slice(0, 2).map(x => x.id).join() === 'gable,lean-to' && ROOF_TYPES.some(x => x.id === 'flat' && !x.built) && ROOF_TYPES.every(x => roofTypeSvg(x.id).includes('<svg'))) }
 
 console.log(`${ok} passed, ${bad} failed`)
 if (bad) process.exit(1)
