@@ -81,7 +81,7 @@ export default function RoofCutListModal({ jobLabel, address, store, startForm, 
     if (!draft) return
     const out = workOut(draft.form)
     if (!out.result) { setNotice({ ok: false, text: 'There is nothing to print yet: finish the measured sizes first.' }); return }
-    const html = cuttingListHtml({ title: `Roof cutting list: ${draft.name || 'Roof'}`, job: jobLabel, address, by, date: new Date().toLocaleDateString('en-GB') }, out.result.input, out.result.list)
+    const html = cuttingListHtml({ title: `Roof cutting list: ${draft.name || 'Roof'}`, job: jobLabel, address, by, date: new Date().toLocaleDateString('en-GB') }, out.result.input, out.result.list, out.result.plan)
     const w = window.open('', '_blank')
     if (!w) { setNotice({ ok: false, text: 'The print page was blocked. Allow pop-ups for this site and try again.' }); return }
     w.document.write(html); w.document.close(); w.focus()

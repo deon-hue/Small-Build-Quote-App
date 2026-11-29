@@ -61,6 +61,8 @@ export interface CutMember {
   notchMm?: number
   /** where along the roof, mm from end A */
   positionsMm?: number[]
+  /** a hip or jack rafter: the side (cheek) cut across the top edge, degrees off square */
+  sideCutDeg?: number
   cuts: string[]
 }
 
@@ -78,27 +80,29 @@ export interface GableCutList {
   pitch1Deg: number
   pitch2Deg: number | null
   ridgeHeightMm: number
+  /** more facts for the head of the sheet (a hipped roof: ridge length, hip pitch) */
+  extra?: { label: string; value: string }[]
   members: CutMember[]
   order: TimberOrder[]
   warnings: string[]
 }
 
 export const TIMBER_STOCK_MM = [2400, 3000, 3600, 4200, 4800, 5400, 6000]
-const SAW_MM = 3
-const rad = (d: number) => (d * Math.PI) / 180
-const deg = (r: number) => (r * 180) / Math.PI
-const r1 = (n: number) => Math.round(n * 10) / 10
-const sec = (t: TimberSize) => `${t.widthMm} × ${t.depthMm}`
+export const SAW_MM = 3
+export const rad = (d: number) => (d * Math.PI) / 180
+export const deg = (r: number) => (r * 180) / Math.PI
+export const r1 = (n: number) => Math.round(n * 10) / 10
+export const sec = (t: TimberSize) => `${t.widthMm} × ${t.depthMm}`
 
 /** the seat for this pitch: what was typed, else the plate width held to a notch of a third of the rafter */
-function seatFor(p: number, D: number, plate: number, typed?: number): number {
+export function seatFor(p: number, D: number, plate: number, typed?: number): number {
   if (typed !== undefined && typed > 0) return typed
   return Math.min(plate, D / (3 * Math.sin(p)))
 }
 /** the rafter's top edge above the top of the plate, on the plumb line of the outside of the plate */
-const heightAbovePlate = (p: number, D: number, seat: number) => D / Math.cos(p) - seat * Math.tan(p)
+export const heightAbovePlate = (p: number, D: number, seat: number) => D / Math.cos(p) - seat * Math.tan(p)
 /** the top of the ridge above the plate for a rafter of this level run (to the face of the ridge) and pitch */
-const heightFor = (p: number, run: number, D: number, plate: number, typed?: number) => heightAbovePlate(p, D, seatFor(p, D, plate, typed)) + run * Math.tan(p)
+export const heightFor = (p: number, run: number, D: number, plate: number, typed?: number) => heightAbovePlate(p, D, seatFor(p, D, plate, typed)) + run * Math.tan(p)
 
 /** the pitch (radians) that brings a rafter of this run up to this height; null if none between 2 and 80 degrees does */
 export function pitchForHeight(heightMm: number, runMm: number, D: number, plate: number, typedSeat?: number): number | null {
@@ -200,13 +204,20 @@ export function gableCuttingList(input: GableCutInput): GableCutList {
     for (const g of groups.values()) { g.mark = `CJ${++j}`; members.push(g) }
   }
 
+  const order = timberOrder(members, stock, warnings)
+
+  return { pitch1Deg: r1(pitch1), pitch2Deg: pitch2 === null ? null : r1(pitch2), ridgeHeightMm: Math.round(H), members, order, warnings }
+}
+
+/** the timber to buy for these members, section by section, packed into the lengths sold; a piece longer than the longest is warned */
+export function timberOrder(members: CutMember[], stockMm: number[], warnings: string[]): TimberOrder[] {
+  const stock = stockMm.slice().sort((x, y) => x - y)
+  const longest = stock[stock.length - 1]
   const bySection = new Map<string, number[]>()
   for (const m of members) { const list = bySection.get(m.section) ?? []; for (let i = 0; i < m.qty; i++) list.push(m.orderMm); bySection.set(m.section, list) }
-  const order: TimberOrder[] = Array.from(bySection.entries()).map(([section, pieces]) => {
+  return Array.from(bySection.entries()).map(([section, pieces]) => {
     const plan = planBars(pieces, stock, SAW_MM)
     if (plan.tooLong.length) warnings.push(`${section}: ${plan.tooLong.length} piece${plan.tooLong.length === 1 ? ' is' : 's are'} longer than the longest length on the list (${(longest / 1000).toFixed(1)}m). Add a longer length or the piece will need a joint.`)
     return { section, bars: plan.bars.map(b => ({ lengthMm: b.lengthMm, cuts: b.cuts, offcutMm: b.offcutMm })), tooLong: plan.tooLong, buyMm: plan.buyMm, offcutMm: plan.offcutMm }
   })
-
-  return { pitch1Deg: r1(pitch1), pitch2Deg: pitch2 === null ? null : r1(pitch2), ridgeHeightMm: Math.round(H), members, order, warnings }
 }
