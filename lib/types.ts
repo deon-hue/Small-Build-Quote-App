@@ -428,6 +428,8 @@ export interface ClientPortalSettings {
   showDashboardProgress: boolean
   /** Subcontractors only: the Calendar tab also shows the company's other jobs and phases (job name, address and phase — never clients, prices or people) */
   showCompanyCalendar: boolean
+  /** Subcontractors only: they can use the Roof cutting list in their portal, on the jobs on site. OFF unless ticked. */
+  roofCutLists?: boolean
 }
 
 export const DEFAULT_CLIENT_PORTAL_SETTINGS: ClientPortalSettings = {
