@@ -5,17 +5,23 @@
 // Rules: lib/roof-cut-form.ts (the form), lib/roof-cutting-list.ts (the maths), lib/roof-cutting-list-html.ts (the plan and the print-out). No prices.
 
 import React, { useMemo } from 'react'
-import { type RoofCutForm, formMissing, toEngineInput } from '@/lib/roof-cut-form'
-import { gableCuttingList, type GableCutList, type GableCutInput } from '@/lib/roof-cutting-list'
-import { framingPlanSvg, orderLine, metres, rafterSvg, roofTypeSvg, rafterPictureTitle, ROOF_TYPES } from '@/lib/roof-cutting-list-html'
+import { type RoofCutForm, formMissing, isHipType, toEngineInput, toHipInput } from '@/lib/roof-cut-form'
+import { gableCuttingList, type GableCutList } from '@/lib/roof-cutting-list'
+import { hipCuttingList } from '@/lib/roof-cutting-hip'
+import { framingPlanSvg, hipMeasureSvg, hipOtherEnd, hipPlanSvg, orderLine, metres, rafterSvg, roofTypeSvg, rafterPictureTitle, ROOF_TYPES, type SheetInput } from '@/lib/roof-cutting-list-html'
 
-export interface CutResult { input: GableCutInput; list: GableCutList }
+/** a worked-out roof of either kind: what the sheet's heading needs, the list, and its framing plan as a picture */
+export interface CutResult { input: SheetInput; list: GableCutList; plan: string }
 
 /** the list for this form, or why there is none yet */
 export function workOut(form: RoofCutForm): { result?: CutResult; missing?: string[]; error?: string } {
   const missing = formMissing(form)
   if (missing.length) return { missing }
-  try { const input = toEngineInput(form); return { result: { input, list: gableCuttingList(input) } } }
+  try {
+    if (isHipType(form.roofType)) { const input = toHipInput(form); const list = hipCuttingList(input); return { result: { input, list, plan: hipPlanSvg(input, list, hipOtherEnd(form.roofType)) } } }
+    const input = toEngineInput(form); const list = gableCuttingList(input)
+    return { result: { input, list, plan: framingPlanSvg(input, list) } }
+  }
   catch (e) { return { error: e instanceof Error ? e.message : 'These sizes do not make a roof.' } }
 }
 
@@ -82,7 +88,8 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
     </div>
   )
   const typeName = ROOF_TYPES.find(t => t.id === form.roofType)?.name ?? 'Roof'
-  const first = res?.list.members.find(m => m.toBirdsmouthMm !== undefined)
+  const first = res?.list.members.find(m => m.name.startsWith('Common rafter'))
+  const hipped = isHipType(form.roofType)
   const picTitle = res ? rafterPictureTitle(res.list) : null
 
   return (
@@ -99,7 +106,7 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
           <p style={h}>How is the roof set?</p>
           <Choice value={form.setBy} onChange={v => set('setBy', v)} options={[{ v: 'height', label: 'The ridge is in: I measured its height' }, { v: 'pitch', label: 'I know the pitch' }]} />
           <div style={grid}>
-            <Num label="Length along the ridge" value={form.lengthMm} onChange={n => set('lengthMm', n)} />
+            <Num label={!hipped ? 'Length along the ridge' : form.roofType === 'hip' ? 'Length, outside of end plate to outside of end plate' : form.roofType === 'hip-wall' ? 'Length, outside of the hipped end plate to the wall' : 'Length, outside of the hipped end plate to the gable rafter'} value={form.lengthMm} onChange={n => set('lengthMm', n)} />
             {byHeight ? (
               <Num label="B: top of ridge above top of wall plate" value={form.ridgeHeightMm} onChange={n => set('ridgeHeightMm', n)} />
             ) : (
@@ -110,22 +117,28 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
 
         <div style={box}>
           <p style={h}>What to measure, from the wall plates</p>
+          {hipped && <div style={{ overflowX: 'auto', marginBottom: 8 }} dangerouslySetInnerHTML={{ __html: hipMeasureSvg(hipOtherEnd(form.roofType)) }} />}
           <div style={{ overflowX: 'auto', marginBottom: 8 }} dangerouslySetInnerHTML={{ __html: rafterSvg({ mode: 'measure', pitchDeg: byHeight ? (res?.list.pitch1Deg ?? 35) : (form.pitchDeg || 35), overhang: form.overhangMm > 0, byHeight }) }} />
           {byHeight ? (
             <>
               <div style={grid}>
-                <Num label="A: side 1, outside of plate to centre of ridge, end A" value={form.run1A} onChange={n => set('run1A', n)} />
-                <Num label="A: side 1, the same at end B" value={form.run1B} onChange={n => set('run1B', n)} blank="same as end A" />
-                {two && <Num label="A: side 2, outside of plate to centre of ridge, end A" value={form.run2A} onChange={n => set('run2A', n)} blank="same as side 1" />}
-                {two && <Num label="A: side 2, the same at end B" value={form.run2B} onChange={n => set('run2B', n)} blank="same as end A" />}
+                <Num label={hipped ? 'A: outside of side plate to centre of ridge' : 'A: side 1, outside of plate to centre of ridge, end A'} value={form.run1A} onChange={n => set('run1A', n)} />
+                {!hipped && <Num label="A: side 1, the same at end B" value={form.run1B} onChange={n => set('run1B', n)} blank="same as end A" />}
+                {two && !hipped && <Num label="A: side 2, outside of plate to centre of ridge, end A" value={form.run2A} onChange={n => set('run2A', n)} blank="same as side 1" />}
+                {two && !hipped && <Num label="A: side 2, the same at end B" value={form.run2B} onChange={n => set('run2B', n)} blank="same as end A" />}
+                {hipped && <Num label="E: outside of end plate to end of ridge, end A" value={form.endRunA} onChange={n => set('endRunA', n)} blank="same pitch as the sides" />}
+                {form.roofType === 'hip' && <Num label="E: the same at end B" value={form.endRunB} onChange={n => set('endRunB', n)} blank="same pitch as the sides" />}
               </div>
-              <p style={hint}>Measure level, at both ends. If the two ends differ the plate is not parallel with the ridge, and each rafter is given its own length.{two ? ' Leave side 2 empty when the ridge is midway between the plates.' : ''}</p>
+              {hipped && <p style={hint}>A hipped roof is worked out with the ridge midway between the side plates and the plates parallel. Leave E empty for the usual hip, the same pitch all round. If the ridge is already in, measure E: the hipped end is then given its own pitch.</p>}
+              <p style={{ ...hint, display: hipped ? 'none' : undefined }}>Measure level, at both ends. If the two ends differ the plate is not parallel with the ridge, and each rafter is given its own length.{two ? ' Leave side 2 empty when the ridge is midway between the plates.' : ''}</p>
             </>
           ) : (
             <>
               <div style={grid}>
                 <Num label={two ? 'Span, outside of plate to outside of plate (twice A), end A' : 'A: outside of plate to centre of ridge, end A'} value={form.spanA} onChange={n => set('spanA', n)} />
-                <Num label="The same at end B" value={form.spanB} onChange={n => set('spanB', n)} blank="same as end A" />
+                {!hipped && <Num label="The same at end B" value={form.spanB} onChange={n => set('spanB', n)} blank="same as end A" />}
+                {hipped && <Num label="E: outside of end plate to end of ridge, end A" value={form.endRunA} onChange={n => set('endRunA', n)} blank="same pitch as the sides" />}
+                {form.roofType === 'hip' && <Num label="E: the same at end B" value={form.endRunB} onChange={n => set('endRunB', n)} blank="same pitch as the sides" />}
               </div>
               <p style={hint}>{two ? 'The ridge is taken as midway between the plates. ' : ''}The height of the ridge is worked out for you below.</p>
             </>
@@ -137,6 +150,8 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
           <div style={grid}>
             <Num label="Rafter thickness" value={form.rafterW} onChange={n => set('rafterW', n)} />
             <Num label="Rafter depth" value={form.rafterD} onChange={n => set('rafterD', n)} />
+            {hipped && <Num label="Hip rafter thickness" value={form.hipW} onChange={n => set('hipW', n)} />}
+            {hipped && <Num label="Hip rafter depth" value={form.hipD} onChange={n => set('hipD', n)} />}
             <Num label="Rafter centres" value={form.centresMm} onChange={n => set('centresMm', n)} />
             <Num label="C: overhang past the plate (level)" value={form.overhangMm} onChange={n => set('overhangMm', n)} blank="none" />
             <Num label="Ridge board thickness" value={form.ridgeThicknessMm} onChange={n => set('ridgeThicknessMm', n)} />
@@ -170,6 +185,7 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
           <div style={{ ...box, background: '#f8fafc', display: 'flex', flexWrap: 'wrap', gap: '6px 22px', fontSize: 13 }}>
             <span><b>Pitch:</b> {res.list.pitch1Deg}°{res.list.pitch2Deg !== null && res.list.pitch2Deg !== res.list.pitch1Deg ? ` side 1, ${res.list.pitch2Deg}° side 2` : ''}</span>
             <span><b>Top of ridge above top of plate:</b> {res.list.ridgeHeightMm}mm</span>
+            {(res.list.extra ?? []).map(e => <span key={e.label}><b>{e.label}:</b> {e.value}</span>)}
           </div>
           {res.list.warnings.length > 0 && (
             <div style={{ ...box, background: '#fffbeb', borderColor: '#f59e0b', fontSize: 13 }}>
@@ -188,29 +204,29 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
 
           <div style={box}>
             <p style={h}>Framing plan</p>
-            <div style={{ overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: framingPlanSvg(res.input, res.list) }} />
+            <div style={{ overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: res.plan }} />
           </div>
 
           <div style={box}>
             <p style={h}>Cutting list (sizes in mm)</p>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 620 }}>
-                <thead><tr><th style={th}>Mark</th><th style={th}>Member</th><th style={th}>Size</th><th style={{ ...th, textAlign: 'right' }}>No.</th><th style={{ ...th, textAlign: 'right' }}>Length</th><th style={{ ...th, textAlign: 'right' }}>Pitch</th><th style={{ ...th, textAlign: 'right' }}>Birdsmouth at</th><th style={{ ...th, textAlign: 'right' }}>Seat</th><th style={{ ...th, textAlign: 'right' }}>Cut from</th></tr></thead>
+                <thead><tr><th style={th}>Mark</th><th style={th}>Member</th><th style={th}>Size</th><th style={{ ...th, textAlign: 'right' }}>No.</th><th style={{ ...th, textAlign: 'right' }}>Length</th><th style={{ ...th, textAlign: 'right' }}>Pitch</th><th style={{ ...th, textAlign: 'right' }}>Birdsmouth at</th><th style={{ ...th, textAlign: 'right' }}>Seat</th><th style={{ ...th, textAlign: 'right' }}>Side cut</th><th style={{ ...th, textAlign: 'right' }}>Cut from</th></tr></thead>
                 <tbody>
                   {res.list.members.map(m => (
                     <React.Fragment key={m.mark}>
                       <tr>
                         <td style={{ ...td, fontWeight: 700, borderBottom: 'none' }}>{m.mark}</td><td style={{ ...td, borderBottom: 'none' }}>{m.name}</td><td style={{ ...td, borderBottom: 'none', whiteSpace: 'nowrap' }}>{m.section}</td>
                         <td style={{ ...tdn, borderBottom: 'none' }}>{m.qty}</td><td style={{ ...tdn, borderBottom: 'none', fontWeight: 700 }}>{m.lengthMm}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.pitchDeg !== undefined ? `${m.pitchDeg}°` : ''}</td>
-                        <td style={{ ...tdn, borderBottom: 'none' }}>{m.toBirdsmouthMm ?? ''}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.seatMm ?? ''}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.orderMm}</td>
+                        <td style={{ ...tdn, borderBottom: 'none' }}>{m.toBirdsmouthMm ?? ''}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.seatMm ?? ''}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.sideCutDeg !== undefined ? `${m.sideCutDeg}°` : ''}</td><td style={{ ...tdn, borderBottom: 'none' }}>{m.orderMm}</td>
                       </tr>
-                      <tr><td style={td} /><td style={{ ...td, fontSize: 12, color: 'var(--muted)' }} colSpan={8}>{m.cuts.join(' ')}{m.positionsMm && res.list.members.filter(x => x.name === m.name).length > 1 ? ` At ${m.positionsMm.join(', ')}mm from end A.` : ''}</td></tr>
+                      <tr><td style={td} /><td style={{ ...td, fontSize: 12, color: 'var(--muted)' }} colSpan={9}>{m.cuts.join(' ')}{m.positionsMm && res.list.members.filter(x => x.name === m.name).length > 1 ? ` At ${m.positionsMm.join(', ')}mm from end A.` : ''}</td></tr>
                     </React.Fragment>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p style={hint}>Length is along the top edge, long point to long point. Birdsmouth at is along the top edge from the ridge cut. Cut from is the length plus what the plumb cuts and trimming need. Cut one rafter as a pattern and try it before cutting the rest.</p>
+            <p style={hint}>{hipped ? 'A hip or jack is measured to the long point of its side cut. ' : ''}Length is along the top edge, long point to long point. Birdsmouth at is along the top edge from the ridge cut. Cut from is the length plus what the plumb cuts and trimming need. Cut one rafter as a pattern and try it before cutting the rest.</p>
           </div>
 
           <div style={box}>
