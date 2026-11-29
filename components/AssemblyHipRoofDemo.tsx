@@ -180,7 +180,9 @@ export default function AssemblyHipRoofDemo({ onClose, onSave, labourTrades = []
     ...(joinA ? [{ label: 'start end', ...joinA }] : []),
     ...(joinB ? [{ label: 'far end', ...joinB }] : []),
   ]
-  const labourSuggestions: LabourSuggestion[] = g ? [...suggestHipRoofLabour(g), ...suggestRoofExtrasLabour({ ridgeBeamLm: ceiling === 'vaulted' ? g.ridgeLm : 0, joins: joinsForLabour })] : []
+  // a roof with neither end hipped has only common rafters, so the carpenter's task does not mention hips
+  const rafterLabour = g ? suggestHipRoofLabour(g).map(s => (s.key === 'hip-carp-structure' && g.hipRafterCount === 0 && g.jackRafterCount === 0 ? { ...s, task: 'Fix the wall plates and ridge, and cut and fix the common rafters' } : s)) : []
+  const labourSuggestions: LabourSuggestion[] = g ? [...rafterLabour, ...suggestRoofExtrasLabour({ ridgeBeamLm: ceiling === 'vaulted' ? g.ridgeLm : 0, joins: joinsForLabour })] : []
   const suggestedLabour = toLabourLines(labourSuggestions, labourTrades, false)
   const [labourOverride, setLabourOverride] = useCalcState<LabourLine[] | null>('AssemblyHipRoofDemo', 'labourOverride', null)
   const suggestedRef = useRef<LabourLine[]>([])
@@ -204,15 +206,16 @@ export default function AssemblyHipRoofDemo({ onClose, onSave, labourTrades = []
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the roof until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  // The customer's description follows the roof until it's edited by hand. A line unticked in the breakdown is not promised in it (with labour priced it is still fitted, and only its supply is left out).
+  const labourPriced = labourCostedLines.length > 0
   const lineIds = allMaterialLines.map(l => l.layerId)
   const isOff = (m: LineMatch) => switchedOff(lineIds, disabledLayerIds, m)
   const joinOff = (tag: string): RoofJoinOff => ({ bearer: isOff(`${tag}-bearer`), fixings: isOff(`${tag}-fixings`), valley: isOff(`${tag}-valley`), trimmers: isOff(`${tag}-trimmers`), protect: isOff(`${tag}-protect`) })
-  const joinWords = [joinA ? describeRoofJoin(joinA, joinOff('joinA')) : '', joinB ? describeRoofJoin(joinB, joinOff('joinB')) : ''].filter(Boolean)
+  const joinWords = [joinA ? describeRoofJoin(joinA, labourPriced ? {} : joinOff('joinA')) : '', joinB ? describeRoofJoin(joinB, labourPriced ? {} : joinOff('joinB')) : ''].filter(Boolean)
   const descInput = g ? {
     lengthM: g.lengthM, spanM: g.spanM, pitchDeg: g.pitchDeg, endA: g.endA, endB: g.endB, isPyramid: g.isPyramid, ridgeLm: g.ridgeLm, rafterSectionLabel,
     commonRafterCount: g.commonRafterCount, hipRafterCount: g.hipRafterCount, jackRafterCount: g.jackRafterCount,
-    ceilingJoistCount: g.ceilingJoistCount, slopeAreaM2: g.slopeAreaM2, ceiling, extraLines: joinWords,
+    ceilingJoistCount: g.ceilingJoistCount, slopeAreaM2: g.slopeAreaM2, ceiling, extraLines: joinWords, labourPriced,
     off: {
       commonRafters: isOff('common_rafters'), hipRafters: isOff('hip_rafters'), jackRafters: isOff('jack_rafters'), ridge: isOff(/^ridge(_beam)?$/), ridgeBearings: isOff('ridge_bearings'),
       wallPlate: isOff('wall_plate'), straps: isOff('straps'), ceilingJoists: isOff('ceiling_joists'), other: roofJoinLeftOut([joinOff('joinA'), joinOff('joinB')]),

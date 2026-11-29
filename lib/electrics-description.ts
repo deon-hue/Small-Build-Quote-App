@@ -28,8 +28,10 @@ export interface ElectricsDescriptionInput {
   notIncluded?: string[]
   /** the testing and certificate line is unticked: nothing is said to be tested */
   certificateOff?: boolean
-  /** every room's own work is unticked */
+  /** no room work is priced: there are no rooms with points, days or fittings (none added, or all unticked) */
   noRoomWork?: boolean
+  /** at least one special fitting is said to be supplied by us */
+  weSupply?: boolean
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -50,7 +52,7 @@ export function describeElectrics(i: ElectricsDescriptionInput): string {
   const lines: string[] = []
   lines.push(i.noRoomWork
     ? 'Electrical work as listed below, to BS 7671 (the IET Wiring Regulations).'
-    : `Supply and install the electrical work to each room below, to BS 7671 (the IET Wiring Regulations), with every point complete with its cable, back box and accessory, ${i.certificateOff ? 'connected' : 'connected and tested'}.`)
+    : `Supply and install the electrical work to each room below, to BS 7671 (the IET Wiring Regulations), with every point complete with its cable, back box and accessory, ${i.certificate ? 'connected and tested' : 'connected'}.`)
   for (const r of i.rooms) {
     const supplyOnly = (r.supplyOnly?.length ?? 0) > 0 ? ` Supply only, not fitted: ${r.supplyOnly!.join(', ')}.` : ''
     if (r.days !== null) {
@@ -68,6 +70,6 @@ export function describeElectrics(i: ElectricsDescriptionInput): string {
   if (i.wholeHouse.length > 0) lines.push(`Whole house: ${i.wholeHouse.join(', ')}.`)
   if (i.certificate) lines.push('On completion the installation is tested and the electrical certificate issued, with Part P notification.')
   const off = (i.notIncluded ?? []).map(x => `${x}, `).join('')
-  lines.push(`Not included: ${off}light fittings, appliances and their supply unless stated, making good decorations and plaster after chasing, or any work to the supply cable or meter by the network operator.`)
+  lines.push(`Not included: ${off}light fittings, appliances and their supply ${i.weSupply ? 'other than those stated above as supplied by us' : 'unless stated'}, making good decorations and plaster after chasing, or any work to the supply cable or meter by the network operator.`)
   return lines.join('\n')
 }

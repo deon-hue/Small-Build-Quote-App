@@ -124,11 +124,17 @@ export default function AssemblyServicesDemo({ onClose, onSave, labourTrades = [
   // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
   const lineIds = layers.map(l => l.id)
   const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  /** is the labour for this task priced? (a line added by hand may be either) */
+  const works = (key: string) => labourCostedLines.some(l => l.layerId === `suggested-${key}` || !l.layerId.startsWith('suggested-'))
+  /** the utility's charge is in the price: there is a line, it is ticked and it is not £0 */
+  const charged = (id: string) => enabledMaterialLines.some(l => l.layerId === `charge|${id}` && l.unitCost > 0)
+  const unpriced = items.filter(x => !charged(x.id) && !gone(`charge|${x.id}`)).map(x => `"${x.name.trim() || `${UTILITIES[x.utility].label} ${WORK_LABEL[x.work].toLowerCase()}`}": no utility charge is priced (£0), so the quote lists the charge${x.work === 'cap-off' ? ' and the cap-off' : ''} as not included.`)
   const descInput: ServicesDescriptionInput | null = r ? {
+    fits: { lay: works('serv-lay'), surface: works('serv-surface') },
     items: items.map(x => ({
       name: x.name.trim() || `${UTILITIES[x.utility].label} ${WORK_LABEL[x.work].toLowerCase()}`, utility: UTILITY_WORDS[x.utility], work: x.work, lengthM: x.lengthM,
       dug: x.dig === 'machine' ? 'by machine' : 'by hand', crosses: SURFACE_LABEL[x.surface].split(' (')[0].toLowerCase(), box: x.box && UTILITIES[x.utility].boxEach > 0, laid: UTILITIES[x.utility].laid,
-      off: { charge: gone(`charge|${x.id}`), laid: gone(`laid|${x.id}`), sand: gone(`sand|${x.id}`), tape: gone(`tape|${x.id}`), reinstate: gone(`reinstate|${x.id}`), box: gone(`box|${x.id}`) },
+      off: { charge: !charged(x.id), laid: gone(`laid|${x.id}`), sand: gone(`sand|${x.id}`), tape: gone(`tape|${x.id}`), reinstate: gone(`reinstate|${x.id}`), box: gone(`box|${x.id}`) },
     })), totalLm: r.totalLm, diggerOff: gone('excavator'),
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
@@ -185,7 +191,7 @@ export default function AssemblyServicesDemo({ onClose, onSave, labourTrades = [
 
       {/* An engine error is a banner above the controls, never instead of them: typing a value digit by digit passes through invalid ones. */}
       {!result.ok && <div style={{ color: '#c0392b', fontSize: 12, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '6px 10px', marginBottom: 10 }}>⚠ {result.error}</div>}
-      {r && r.warnings.map((w, i) => (
+      {r && [...unpriced, ...r.warnings].map((w, i) => (
         <div key={i} style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 4, padding: '4px 8px', marginBottom: 6 }}>⚠ {w}</div>
       ))}
 

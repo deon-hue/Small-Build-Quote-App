@@ -17,6 +17,8 @@ export interface PadDescriptionInput {
   placing?: PlacingMethod
   /** the cost lines unticked in the breakdown: the words claim none of them (left out: everything is in the price) */
   off?: PadOff
+  /** labour is in the price: an unticked material is still fixed, set or poured, and only its supply is left out (plant and carting away stay not included) */
+  labour?: boolean
 }
 
 export interface PadOff {
@@ -42,41 +44,52 @@ function listSizes(groups: PadDescriptionGroup[]): string {
   return used.map(g => `${g.count} at ${sizeOf(g)}`).join(', ')
 }
 
+/** What the words may no longer claim: everything unticked, or with labour priced only what is not a material (the materials are still fixed, set or poured). */
+const claimOff = (i: PadDescriptionInput): PadOff => {
+  const off = i.off ?? {}
+  return i.labour ? { excavator: off.excavator, spoil: off.spoil, compaction: off.compaction, pump: off.pump, barrows: off.barrows } : off
+}
+
 export function describePadFoundationShort(i: PadDescriptionInput): string {
   const off = i.off ?? {}
-  const blinding = off.blinding ? '' : `${i.blindingMm}mm of blinding`
-  const made = off.concrete ? blinding
-    : `${i.concreteMix} ${i.rebar && !off.rebar ? 'reinforced ' : ''}concrete${blinding ? ` on ${blinding}` : ''}`
-  const left = [off.excavator ? 'machine excavation' : '', off.concrete ? 'the concrete' : ''].filter(Boolean)
-  return `Pad foundations — ${listSizes(i.groups)}${made ? `: ${made}` : ''}.${left.length ? ` Excluding ${listWords(left)}.` : ''}`
+  const claim = claimOff(i)
+  const blinding = claim.blinding || i.blindingMm <= 0 ? '' : `${i.blindingMm}mm of blinding`
+  const made = claim.concrete ? blinding
+    : `${i.concreteMix} ${i.rebar && !claim.rebar ? 'reinforced ' : ''}concrete${blinding ? ` on ${blinding}` : ''}`
+  const left = [claim.excavator ? 'machine excavation' : '', claim.concrete ? 'the concrete' : ''].filter(Boolean)
+  const supply = !i.labour ? [] : [off.concrete ? 'the concrete' : '', off.rebar && i.rebar ? 'the reinforcement' : '', off.blinding && i.blindingMm > 0 ? 'the blinding' : ''].filter(Boolean)
+  return `Pad foundations — ${listSizes(i.groups)}${made ? `: ${made}` : ''}.${left.length ? ` Excluding ${listWords(left)}.` : ''}${supply.length ? ` Supply of ${listWords(supply)} not included.` : ''}`
 }
 
 export function describePadFoundation(i: PadDescriptionInput): string {
   const off = i.off ?? {}
+  const claim = claimOff(i)
   const lines: string[] = []
-  if (!off.excavator) lines.push(`Excavate a pit for each pad (${listSizes(i.groups)}) by machine${off.spoil ? '' : ', taking the surplus soil away from site'}.`)
+  if (!claim.excavator) lines.push(`Excavate a pit for each pad (${listSizes(i.groups)}) by machine${claim.spoil ? '' : ', taking the surplus soil away from site'}.`)
   else {
     // the sizes are still said
     lines.push(`Pad foundations: ${listSizes(i.groups)}.`)
-    if (!off.spoil) lines.push('The surplus soil is taken away from site.')
+    if (!claim.spoil) lines.push('The surplus soil is taken away from site.')
   }
-  if (!off.blinding) lines.push(`Lay ${i.blindingMm}mm of blinding concrete in the bottom of each pit.`)
-  const formwork = i.formwork && !off.formwork
+  // (a thickness of 0 means no blinding)
+  if (!claim.blinding && i.blindingMm > 0) lines.push(`Lay ${i.blindingMm}mm of blinding concrete in the bottom of each pit.`)
+  const formwork = i.formwork && !claim.formwork
   if (formwork) lines.push('Fix formwork to the sides of each pad.')
-  if (i.rebar && !off.rebar) lines.push('Fix the reinforcement to each pad, to the engineer\'s design.')
-  if (i.starters && !off.starters) lines.push('Set holding-down bolts or column starter bars in each pad.')
-  if (!off.concrete) lines.push(`Pour ${i.concreteMix} ready-mixed concrete to each pad and level it.`)
-  if (i.placing === 'pump' && !off.pump) lines.push('The concrete is placed by pump, as the concrete lorry cannot get up to the pads.')
-  else if (i.placing === 'barrow' && !off.barrows) lines.push('The concrete is carried to the pads by wheelbarrow, as the concrete lorry cannot get up to them.')
-  if (formwork) lines.push(`Strike the formwork once the concrete has gone off, and backfill${off.compaction ? '' : ' and compact'} round each pad.`)
+  if (i.rebar && !claim.rebar) lines.push('Fix the reinforcement to each pad, to the engineer\'s design.')
+  if (i.starters && !claim.starters) lines.push('Set holding-down bolts or column starter bars in each pad.')
+  if (!claim.concrete) lines.push(`Pour ${i.concreteMix} ready-mixed concrete to each pad and level it.`)
+  if (i.placing === 'pump' && !claim.pump) lines.push('The concrete is placed by pump, as the concrete lorry cannot get up to the pads.')
+  else if (i.placing === 'barrow' && !claim.barrows) lines.push('The concrete is carried to the pads by wheelbarrow, as the concrete lorry cannot get up to them.')
+  if (formwork) lines.push(`Strike the formwork once the concrete has gone off, and backfill${claim.compaction ? '' : ' and compact'} round each pad.`)
+  const supply = (what: string, weStill: string) => (i.labour ? `the supply of ${what} (we ${weStill})` : what)
   const left = [
     off.excavator ? 'excavating the pits by machine' : '',
     off.spoil ? 'taking the soil away from site' : '',
-    off.blinding ? 'the blinding concrete' : '',
-    off.formwork ? 'the formwork' : '',
-    off.rebar ? 'the reinforcement' : '',
-    off.starters ? 'the holding-down bolts or starter bars' : '',
-    off.concrete ? 'the ready-mixed concrete' : '',
+    off.blinding ? supply('the blinding concrete', 'lay it') : '',
+    off.formwork ? supply('the formwork', 'fix it') : '',
+    off.rebar ? supply('the reinforcement', 'fix it') : '',
+    off.starters ? supply('the holding-down bolts or starter bars', 'set them') : '',
+    off.concrete ? supply('the ready-mixed concrete', 'pour it') : '',
     off.compaction ? 'mechanical compaction of the backfill' : '',
     off.pump ? 'pumping the concrete' : '',
     off.barrows ? 'wheelbarrow hire' : '',

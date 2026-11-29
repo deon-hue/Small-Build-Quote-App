@@ -29,6 +29,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
+import { labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 import { costFromBasics, type PricedFromBasics } from '@/components/assembly-basics-pricing'
 import type { AssemblyBasics } from '@/lib/assembly-basics'
 
@@ -190,7 +191,7 @@ export default function AssemblyRaftFoundationDemo({ onClose, onSave, labourTrad
   }
   const descInput = g ? {
     lengthM: g.lengthM, widthM: g.widthM, slabThicknessMm: slabMm, hardcoreMm, blindingMm, concreteMix: mix, meshLayers: g.meshLayers,
-    edgeBeam: edgeBeam && g.edgeExtraVolumeM3 > 0 ? edgeBeam : null, underSlabInsulationMm: underSlabMm, edgeInsulation, pumped, off,
+    edgeBeam: edgeBeam && g.edgeExtraVolumeM3 > 0 ? edgeBeam : null, underSlabInsulationMm: underSlabMm, edgeInsulation, pumped, off, labour: labourIsPriced(labourLines, labourTrades),
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyRaftFoundationDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyRaftFoundationDemo', 'detailOverride', null)
@@ -257,7 +258,7 @@ export default function AssemblyRaftFoundationDemo({ onClose, onSave, labourTrad
         <div>
           {g && (<>
             <RaftSectionSvg slabMm={slabMm} hardcoreMm={hardcoreMm} blindingMm={blindingMm} digDepthMm={digDepthMm} edgeBeam={edgeBeam && g.edgeExtraVolumeM3 > 0 ? edgeBeam : null} underSlabMm={underSlabMm} edgeInsulation={edgeInsulation} meshLayers={g.meshLayers} />
-            {g.warnings.map((w, i) => (
+            {[...g.warnings, ...(hardcoreMm <= 0 && layers.some(l => l.id === 'plate' && !disabledLayerIds.has('plate')) ? ['The hardcore is 0mm, but the compaction plate hire is still priced (the quote words do not mention hardcore). Untick it if it is not needed.'] : [])].map((w, i) => (
               <div key={i} style={{ fontSize: 11, color: '#c0392b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '4px 8px', marginTop: 6 }}>⚠ {w}</div>
             ))}
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8, lineHeight: 1.5 }}>

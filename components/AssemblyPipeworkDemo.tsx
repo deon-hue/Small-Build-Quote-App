@@ -138,7 +138,7 @@ export default function AssemblyPipeworkDemo({ onClose, onSave, labourTrades = [
   const descInput: PipeworkDescriptionInput | null = r ? {
     runs: priced.map(x => ({ name: x.name.trim() || RUN_TYPES[x.type].label, what: `${x.size}mm ${x.material} ${RUN_TYPES[x.type].short}`, lengthM: x.lengthM, routed: ROUTED_WORDS[x.route], lagged: x.lagged && RUN_TYPES[x.type].lagging, runOff: gone(`run|${x.id}`), lagOff: gone(`lag|${x.id}`) })),
     totalLm: r.totalLm, valves, boxingLm, pressureTest, hasGas: priced.some(x => x.type === 'gas' && !gone(`run|${x.id}`)),
-    off: { valves: gone('valves'), boxing: gone('boxing'), test: gone('ptest') },
+    off: { valves: gone('valves'), boxing: gone('boxing'), test: gone('ptest') }, labourPriced: labourCostedLines.length > 0,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

@@ -188,25 +188,27 @@ function idsOf(s: Scenario): string[] {
 }
 
 // ── the words each screen wrote BEFORE this change, nothing unticked ──
+// Batch 2 changed five of them on purpose, because the saved state itself was one of the faults (see __tests__/batch2-services.test.ts): electrics and plumbing (a fitting we supply, allowances, client items),
+// heating-client (a core drill and plume kit left priced against the existing flue, a condensate pipe of 0m), heating-default (0m of condensate pipe) and soak-rings (geotextile that is not priced).
 const BEFORE: Record<string, { short: string; full: string }> = {
   "electrics": {
     short: "Electrical installation: 3 rooms, 16 points; 4 special fittings installed; consumer unit (new or upgraded, with RCBOs), 3 × new circuit (radial or ring, from the consumer unit), with testing and certificate.",
     full: [
       "Supply and install the electrical work to each room below, to BS 7671 (the IET Wiring Regulations), with every point complete with its cable, back box and accessory, connected and tested.",
-      "Kitchen: 8 double sockets, 6 downlighters, 12 m² of electric underfloor heating. Install 1 chandelier, 1 Breakfast bar pendants (client-supplied).",
+      "Kitchen: 8 double sockets, 6 downlighters, 12 m² of electric underfloor heating. Install 1 chandelier (supplied by us, a provisional sum), 1 Breakfast bar pendants (client-supplied).",
       "Hall: 1 smoke detector.",
       "Garage: electrical work by an electrician for 2 days. Install 2 picture lights (client-supplied).",
       "Whole house: consumer unit (new or upgraded, with RCBOs), 3 × new circuit (radial or ring, from the consumer unit).",
       "On completion the installation is tested and the electrical certificate issued, with Part P notification.",
-      "Not included: light fittings, appliances and their supply unless stated, making good decorations and plaster after chasing, or any work to the supply cable or meter by the network operator."
+      "Not included: light fittings, appliances and their supply other than those stated above as supplied by us, making good decorations and plaster after chasing, or any work to the supply cable or meter by the network operator."
     ].join('\n'),
   },
   "plumbing": {
     short: "Plumbing installation: 3 rooms, 9 fittings; 2 special fittings installed; heating pipework to 2 radiators (15mm and 22mm copper); new stop tap and isolation valves, 2 × plumbing manifold with isolation valves, pressure tested.",
     full: [
       "Supply and install the plumbing to each room below: hot, cold and waste pipework to each fitting, with the fittings connected, tested and left working.",
-      "Bathroom: 1 bath (Roca Gap bath), 2 wash basins, 1 WC, 1 floor drain / gully, 2 radiators (supplied and fitted). Install 1 freestanding bath, 1 boiling water tap (client-supplied).",
-      "Cloakroom: 1 wash basin, 1 WC (Roca WC).",
+      "Bathroom: 1 bath (Roca Gap bath) (supplied and fitted); 2 wash basins, 1 WC, 2 radiators (supplied as an allowance and fitted); 1 floor drain / gully. Install 1 freestanding bath (supplied by us, a provisional sum), 1 boiling water tap (client-supplied).",
+      "Cloakroom: 1 WC (Roca WC) (supplied and fitted); 1 wash basin (client-supplied).",
       "Utility: plumbing work by a plumber for 2 days.",
       "Heating pipework: supply and install copper heating pipe, flow and return, sized for the heat each section carries: 28 m of 15mm and 9 m of 22mm, with its elbows and tees, connecting 2 radiators or towel rails (about 3.2 kW in all), clipped and tested.",
       "Whole house: new stop tap and isolation valves, 2 × plumbing manifold with isolation valves.",
@@ -235,12 +237,14 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Drain down the system and remove the old boiler, taking it away from site.",
       "Fit the client-supplied 28kW combi gas boiler in place of the old one, connected to the gas, water and heating pipework.",
       "Connect the boiler to the existing flue.",
-      "Run the condensate pipe to a suitable drain, with a condensate pump.",
+      "Core drill the external wall and make good.",
+      "Fit a plume management kit.",
+      "Fit a condensate pump.",
       "Fit a magnetic system filter.",
       "Clean the heating system with a chemical cleaner and add inhibitor.",
       "Fit a programmable room thermostat.",
       "Commission the boiler, issue the benchmark certificate and notify Building Control. The work is carried out by a Gas Safe registered engineer.",
-      "Not included: the electrical connection to the boiler, the radiators and towel rails (priced with the plumbing), a new hot water cylinder or heat pump, or making good plaster and decoration."
+      "Not included: a new condensate pipe run, the electrical connection to the boiler, the radiators and towel rails (priced with the plumbing), a new hot water cylinder or heat pump, or making good plaster and decoration."
     ].join('\n'),
   },
   "heating-default": {
@@ -249,11 +253,10 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Drain down the system and remove the old boiler, taking it away from site.",
       "Supply and fit a 28kW combi gas boiler in place of the old one, connected to the gas, water and heating pipework.",
       "Connect the boiler to the existing flue.",
-      "Run the condensate pipe to a suitable drain.",
       "Fit a magnetic system filter.",
       "Clean the heating system with a chemical cleaner and add inhibitor.",
       "Commission the boiler, issue the benchmark certificate and notify Building Control. The work is carried out by a Gas Safe registered engineer.",
-      "Not included: the electrical connection to the boiler, the radiators and towel rails (priced with the plumbing), a new hot water cylinder or heat pump, or making good plaster and decoration."
+      "Not included: a new condensate pipe run, the electrical connection to the boiler, the radiators and towel rails (priced with the plumbing), a new hot water cylinder or heat pump, or making good plaster and decoration."
     ].join('\n'),
   },
   "ufh": {
@@ -334,7 +337,7 @@ const BEFORE: Record<string, { short: string; full: string }> = {
   "soak-rings": {
     short: "Rainwater drainage: 1 soakaway holding 1.6m³.",
     full: [
-      "Excavate and build 1 soakaway from perforated concrete rings, holding 1.6m³ in all for 80m² of roof, wrapped in geotextile round the stone surround, with a silt chamber at each inlet, backfilled and the surplus soil taken away.",
+      "Excavate and build 1 soakaway from perforated concrete rings, holding 1.6m³ in all for 80m² of roof, with a stone surround, with a silt chamber at each inlet, backfilled and the surplus soil taken away.",
       "Not included: the drain pipes between the downpipes and the soakaway (priced as drainage runs), the infiltration test and the designer's calculations, or the roof gutters and downpipes."
     ].join('\n'),
   },
@@ -489,7 +492,9 @@ const BEFORE: Record<string, { short: string; full: string }> = {
 // ── rendering a screen with a saved state, and reading the quote line and the full text ──
 const decode = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const quiet = console.error
-function render(s: Scenario, off: string[] = [], extra: Record<string, unknown> = {}): { short: string; full: string } {
+const TRADES = ['Labourer', 'Carpenter', 'Plasterer', 'Bricklayer'].map((name, i) => ({ id: 't' + i, user_id: 'u', name, day_rate: 200, half_day_rate_override: null, markup_pct: 0, active: true, display_order: i }))
+function render(s0: Scenario, off: string[] = [], extra: Record<string, unknown> = {}, labour = false): { short: string; full: string } {
+  const s: Scenario = labour ? { ...s0, props: { ...s0.props, labourTrades: TRADES } } : s0
   const C = s.screen as any
   const state = { ...s.state, ...extra }
   const element = s.ns === null
@@ -538,7 +543,8 @@ for (const s of SCENARIOS) {
 }
 
 // ── 3. the claims themselves ──
-interface Case { s: string; off: string[]; shortNot?: RegExp; short?: RegExp; not?: RegExp; has?: RegExp; excluded?: RegExp; extra?: Record<string, unknown> }
+// labour = the screen is opened with trades, so the suggested labour is priced (an unticked material is then still fitted); without it nothing prices the fitting unless the calculator has its own fitting line
+interface Case { s: string; off: string[]; shortNot?: RegExp; short?: RegExp; not?: RegExp; has?: RegExp; excluded?: RegExp; extra?: Record<string, unknown>; labour?: boolean }
 const C = (s: string, off: string[], c: Omit<Case, 's' | 'off'>): Case => ({ s, off, ...c })
 const CASES: Case[] = [
   // electrics
@@ -559,30 +565,39 @@ const CASES: Case[] = [
   C('plumbing', ['pipe|15', 'pipe|22'], { short: /pipe supply not included/, not: /supply and install copper/, has: /Heating pipework: install copper/ }),
   C('plumbing', ['pipelab|15', 'pipelab|22'], { short: /supply only/, not: /supply and install copper|clipped/, has: /Heating pipework: supply copper/ }),
   C('plumbing', ['pipe|22'], { has: /9 m of 22mm \(pipe supply not included\)/, excluded: /supply of the 22mm/ }),
-  C('plumbing', ['pipefit|elbow|15|0', 'pipefit|tee|22|0'], { not: /elbows and tees/, excluded: /elbows and tees/ }),
+  C('plumbing', ['pipefit|elbow|15|0', 'pipefit|tee|22|0'], { has: /with its elbows and tees fitted \(their supply not included\)/, excluded: /the supply of the elbows and tees for the heating pipe \(we fit them\)/ }),
+  C('plumbing', ['pipefit|elbow|15|0', 'pipefit|tee|22|0', 'pipejoints'], { not: /elbows and tees/, excluded: /elbows and tees.*making the joints/ }),
   C('plumbing', ['wh|stop-tap'], { shortNot: /stop tap/, not: /stop tap/, excluded: /stop tap/ }),
   // heating
   C('heating', ['remove'], { not: /remove the old boiler|in place of the old one/, excluded: /taking out and disposing of the old boiler/ }),
   C('heating-default', ['remove'], { shortNot: /Replace/, short: /^Install a 28kW/, not: /remove/, has: /where the old one is/ }),
   C('heating', ['commission'], { shortNot: /commissioned/, not: /Commission|benchmark/, excluded: /commissioning, the benchmark certificate/ }),
-  C('heating', ['boiler'], { short: /^Fit a .*boiler itself not included/, not: /Supply and fit/ }),
+  C('heating', ['boiler'], { short: /^Fit a .*supply of the boiler not included/, not: /Supply and fit/, excluded: /the supply of the boiler \(we fit it\)/ }),
   C('heating', ['fit'], { short: /^Supply a .*fitting not included/, not: /Supply and fit|connected to the gas/ }),
-  C('heating', ['flue'], { not: /horizontal flue/, has: /Core drill the external wall/, excluded: /the flue kit/ }),
+  C('heating', ['flue'], { has: /Fit a horizontal flue .*\(supply of the flue kit not included\)/, excluded: /the supply of the flue kit \(we fit it\)/ }),
+  C('heating', ['flue', 'fit'], { not: /horizontal flue/, has: /Core drill the external wall/, excluded: /the flue kit/ }),
   C('heating', ['flush', 'flush-rad'], { shortNot: /cleaned/, not: /Clean the heating system/, excluded: /cleaning the heating system/ }),
-  C('heating', ['controls'], { shortNot: /smart/, not: /thermostat/, excluded: /smart thermostat/ }),
-  C('heating', ['condensate', 'cond-pump'], { not: /condensate/, excluded: /condensate pipe run, a condensate pump/ }),
-  C('heating', ['gas-pipe', 'heating-pipe'], { not: /to the boiler\./, excluded: /gas pipework/ }),
+  C('heating', ['controls'], { short: /smart thermostat \(supply of the thermostat not included\)/, has: /Fit a smart thermostat and connect it \(supply of the thermostat not included\)/, excluded: /the supply of the smart thermostat \(we fit it\)/ }),
+  C('heating', ['controls', 'fit'], { shortNot: /smart/, not: /thermostat/, excluded: /a smart thermostat/ }),
+  C('heating', ['condensate', 'cond-pump'], { has: /with a condensate pump \(supply of the condensate pipe and condensate pump not included\)/, excluded: /the supply of the condensate pipe \(we fit it\), the supply of a condensate pump/ }),
+  C('heating', ['condensate', 'cond-pump', 'fit'], { not: /condensate/, excluded: /the condensate pipe run, a condensate pump/ }),
+  C('heating', ['gas-pipe', 'heating-pipe'], { has: /to the boiler \(supply of the gas pipe and flow and return pipe not included\)/, excluded: /the supply of the gas pipe \(we fit it\)/ }),
+  C('heating', ['gas-pipe', 'heating-pipe', 'fit'], { not: /to the boiler\./, excluded: /gas pipework/ }),
   // underfloor heating
   C('ufh', ['commission'], { shortNot: /tested/, not: /Pressure test/, excluded: /pressure testing/ }),
-  C('ufh', ['mixing'], { not: /mixing group/, excluded: /mixing group/ }),
-  C('ufh', ['wiring'], { not: /wiring centre/, excluded: /the wiring centre/ }),
-  C('ufh', ['manifold|0'], { shortNot: /manifold/, not: /Fit 1 manifold/, has: /manifold itself is not included/ }),
+  C('ufh', ['mixing'], { has: /\(supply of the mixing group not included\)/, excluded: /the supply of the mixing group.*\(we fit it\)/ }),
+  C('ufh', ['mixing', 'manifold-fit'], { not: /mixing group/, excluded: /mixing group/ }),
+  C('ufh', ['wiring'], { has: /\(supply of the wiring centre not included\)/, excluded: /the supply of the wiring centre \(we fit it\)/ }),
+  C('ufh', ['wiring', 'manifold-fit'], { not: /wiring centre/, excluded: /the wiring centre/ }),
+  C('ufh', ['manifold|0'], { short: /1 manifold \(supply not included\)/, has: /Fit 1 manifold .*\(supply of the manifold not included\)/, excluded: /the supply of the manifold \(we fit it\)/ }),
+  C('ufh', ['manifold|0', 'manifold-fit'], { shortNot: /manifold/, not: /Fit 1 manifold/, excluded: /the manifold, .*fitting and connecting the manifold/ }),
   C('ufh', ['manifold-fit'], { not: /Fit 1 manifold|and connect it/, has: /^Supply 1 manifold/m }),
   C('ufh', ['stat|z1', 'stat|z2'], { shortNot: /thermostat/, excluded: /room thermostat in Kitchen/ }),
   C('ufh', ['pipe|z1', 'pipe|z2'], { short: /pipe supply not included/, not: /Supply and install/, has: /^Install warm water/m }),
   C('ufh', ['fit|z1', 'fit|z2'], { short: /laying not included/, not: /pipe laid |Supply and install/ }),
   C('ufh', ['pipe|z1', 'fit|z1'], { short: /20m² in 1 zone/, not: /Kitchen: .*pipe laid/ }),
-  C('ufh', ['fix|z2|overlay'], { not: /overlay panels/, excluded: /overlay panels/ }),
+  C('ufh', ['fix|z2|overlay'], { has: /\(supply of the pre-routed overlay panels with diffusion plates not included\)/, excluded: /the supply of the pre-routed overlay panels.*\(we fit them\)/ }),
+  C('ufh', ['fix|z2|overlay', 'fit|z2'], { not: /overlay panels/, excluded: /overlay panels/ }),
   // pipework
   C('pipework', ['ptest'], { shortNot: /tested/, not: /tested|Pressure test/, excluded: /pressure test/ }),
   C('pipework', ['valves', 'boxing'], { shortNot: /valve/, not: /isolation valve|Box in/, excluded: /isolation valves, boxing/ }),
@@ -593,23 +608,28 @@ const CASES: Case[] = [
   C('drain', ['cctv'], { shortNot: /CCTV/, not: /CCTV/, excluded: /CCTV survey/ }),
   C('drain', ['excavator'], { not: /by machine/, excluded: /machine excavation/ }),
   C('drain', ['excavator'], { extra: { runs: [{ id: 'r1', name: 'Foul run', use: 'foul', size: 110, lengthM: 12, depthMm: 900, dig: 'machine', surface: 'soft' }] }, not: /Excavate/, has: /^Supply and lay/m }),
-  C('drain', ['pipe|r1', 'pipe|r2'], { short: /pipe supply not included/, not: /supply and lay/, has: /^Excavate and lay/m }),
+  C('drain', ['pipe|r1', 'pipe|r2'], { labour: true, short: /pipe supply not included/, not: /supply and lay/, has: /^Excavate and lay/m }),
+  C('drain', ['pipe|r1', 'pipe|r2'], { short: /pipe not included/, not: /supply and lay|Excavate and lay/, excluded: /the drain pipe for Foul run/ }),
   C('drain', ['gravel|r1', 'gravel|r2'], { not: /granular bed/, excluded: /granular bed/ }),
   C('drain', ['spoil', 'backfill'], { not: /taken away|imported/, excluded: /taking the excavated soil away, imported granular backfill/ }),
   C('drain', ['connect-sewer', 'connect-existing'], { not: /connection/, excluded: /public sewer/ }),
-  C('drain', ['chamber|ic-shallow', 'chamber|manhole'], { short: /supply not included/, has: /Build in 2 shallow inspection chambers, 1 manhole \(supply not included\)/, excluded: /^(?!.*priced separately\), drainage inside).*the supply of 2 shallow/ }),
+  C('drain', ['chamber|ic-shallow', 'chamber|manhole'], { labour: true, short: /supply not included/, has: /Build in 2 shallow inspection chambers, 1 manhole \(supply not included\)/, excluded: /^(?!.*priced separately\), drainage inside).*the supply of 2 shallow/ }),
+  C('drain', ['chamber|ic-shallow', 'chamber|manhole'], { short: /manhole \(not included\)/, not: /Build in/, excluded: /2 shallow inspection chambers, 1 manhole/ }),
   C('drain-plain', ['spoil'], { not: /taken away/, has: /excavated soil is used to backfill the trench/ }),
   // chambers, gullies and connections
   C('drain-items', ['connect|f'], { shortNot: /sewer/, not: /sewer/, excluded: /connection to the public sewer \(CS1\)/ }),
   C('drain-items', ['cover|a'], { not: /B125/, has: /with a light-duty cover, pit/, excluded: /medium-duty \(B125\) cover for IC1/ }),
-  C('drain-items', ['unit|a'], { short: /inspection chamber \(supply not included\)/, not: /IC1.*cover/, excluded: /supply of the inspection chamber IC1/ }),
+  C('drain-items', ['unit|a'], { labour: true, short: /inspection chamber \(supply not included\)/, not: /IC1.*cover/, excluded: /supply of the inspection chamber IC1 \(we fit it\)/ }),
+  C('drain-items', ['unit|a'], { short: /inspection chamber \(not included\)/, not: /IC1.*cover/, excluded: /the inspection chamber IC1 and building it in/ }),
   C('drain-items', ['spoil'], { not: /taken away/, excluded: /surplus soil/ }),
-  C('drain-items', ['unit|a', 'unit|b', 'unit|c', 'unit|d'], { not: /supply and build|with covers/, has: /^Excavate for and build in/ }),
+  C('drain-items', ['unit|a', 'unit|b', 'unit|c', 'unit|d'], { labour: true, not: /supply and build|with covers/, has: /^Excavate for and build in/ }),
+  C('drain-items', ['unit|a', 'unit|b', 'unit|c', 'unit|d'], { not: /build in the|with covers/, has: /^Excavate for the drainage/ }),
   C('drain-items', ['gravel|a', 'conc|b', 'conc|c'], { not: /own bed/, excluded: /bed and surround for IC1/ }),
   // soakaway
   C('soak-crates', ['excavator'], { not: /Excavate/, excluded: /digging the soakaway/ }),
   C('soak-crates', ['wrap', 'silt', 'spoil'], { not: /geotextile|silt chamber|taken away/, excluded: /geotextile wrap, silt chambers/ }),
-  C('soak-crates', ['water-butts'], { short: /water butt \(supply not included\)/, not: /Supply and fit/ }),
+  C('soak-crates', ['water-butts'], { labour: true, short: /water butt \(supply not included\)/, not: /Supply and fit/, has: /Fit 1 water butt \(supply of the butt/ }),
+  C('soak-crates', ['water-butts'], { short: /water butt \(not included\)/, not: /water butt/, excluded: /the water butts/ }),
   C('soak-crates', ['gullies'], { not: /with gratings/, excluded: /gullies and their gratings/ }),
   C('soak-crates', ['haunch-light', 'channel-outlet'], { not: /light-duty channel drain on a concrete|end caps/, excluded: /concrete bed and haunching to the light-duty/ }),
   C('soak-rings', ['stone'], { not: /stone surround/, excluded: /stone surround/ }),
@@ -622,7 +642,8 @@ const CASES: Case[] = [
   C('wall', ['plaster', 'floor'], { shortNot: /made good/, not: /Make good|Patch the floor|beyond the patch/, excluded: /patching the floor/ }),
   C('wall', ['plaster'], { short: /made good/, not: /Make good the plaster/ }),
   C('wall', ['props'], { not: /acrow props/, excluded: /needles and props/ }),
-  C('wall', ['beam'], { short: /beam supply not included/, not: /Supply and install/ }),
+  C('wall', ['beam'], { labour: true, short: /supply of the beam not included/, not: /Supply and install/, excluded: /the supply of the steel beam \(we fit it\)/ }),
+  C('wall', ['beam'], { short: /steel beam not included/, not: /Install a steel beam/, excluded: /the steel beam and fitting it/ }),
   C('wall', ['engineer', 'building-control'], { not: /calculations are included|Building Control/, excluded: /Building Control/ }),
   C('wall', ['dust', 'services', 'encase', 'padstones'], { not: /dust sheets|cap off|box in|padstones/, excluded: /padstones/ }),
   // strip-out
@@ -651,8 +672,8 @@ const CASES: Case[] = [
   C('hackoff-grab', ['grab'], { not: /grab lorry|take the rubble away/ }),
 ]
 for (const c of CASES) {
-  const r = render(by(c.s), c.off, c.extra)
-  const label = `${c.s} off ${c.off.join(' ')}`
+  const r = render(by(c.s), c.off, c.extra, c.labour)
+  const label = `${c.s} off ${c.off.join(' ')}${c.labour ? ' (labour priced)' : ''}`
   if (c.short) t(`${label}: quote line says ${c.short}`, c.short.test(r.short), r.short)
   if (c.shortNot) t(`${label}: quote line drops ${c.shortNot}`, !c.shortNot.test(r.short), r.short)
   if (c.not) t(`${label}: no longer claims ${c.not}`, !c.not.test(claimed(r.full)), r.full)

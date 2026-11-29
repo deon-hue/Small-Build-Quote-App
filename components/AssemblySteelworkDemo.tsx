@@ -82,19 +82,27 @@ export default function AssemblySteelworkDemo({ onClose, onSave, labourTrades = 
   const r = result.ok ? result.r : null
 
   /** what the words are written from: the members as listed, and each one's phrases */
+  /** a cap plate welded to a post replaces the standard base plate set: no base plate is priced */
+  const capOnly = (x: SteelMember) => (x.kind === 'column' || x.kind === 'hollow') && x.plate?.position === 'top'
+  const capWarnings = r ? members.filter(capOnly).map(x => `${x.ref.trim() || 'Member'}: only a cap plate is priced (with holding-down bolts and grout), and no base plate: weld the plate to the foot and the head if it needs one.`) : []
   const wordsFrom = (listed: SteelMember[], partsOf: (id: string) => string[]): SteelDescriptionInput => ({
-    members: listed.map(x => ({ ref: x.ref, location: x.location, name: KIND_BY_ID[x.kind]?.word ?? 'Member', parts: partsOf(x.id) })).filter(x => x.parts.length > 0),
+    members: listed.map(x => {
+      const asSet = members.find(m => m.id === x.id) ?? x
+      return { ref: x.ref, location: x.location, name: KIND_BY_ID[x.kind]?.word ?? 'Member', parts: partsOf(x.id), noPadstones: asSet.kind === 'beam' && asSet.ends === 'masonry' && asSet.padstones === 0, noBasePlate: capOnly(asSet) }
+    }).filter(x => x.parts.length > 0),
     anySteelContractor: listed.some(x => x.by === 'sub' && KIND_BY_ID[x.kind]?.steel), engineer, buildingControl, hiabVisits,
     occupied: jobSituationId === 'occupied' || listed.some(x => x.situationId === 'occupied'),
   })
   const enginePartsOf = (id: string) => r?.members.find(s => s.memberId === id)?.parts ?? []
   const descInput: SteelDescriptionInput | null = r ? wordsFrom(members, enginePartsOf) : null
   /** the words with the unticked cost lines left out: what is not in the price is not promised */
-  const describe = (off: ReadonlySet<string>) => {
-    const p = pricedSteelwork(members, (r?.lines ?? []).map(l => l.id), off, m => calculateSteelwork({ members: [m], jobSituationId, situations: DEFAULT_STRUCTURAL_SITUATIONS, engineer: false, buildingControl: false, hiabVisits: 0, rates: {} }).members[0]?.parts ?? [])
+  const describe = (off: ReadonlySet<string>, work: { labourPriced: boolean }) => {
+    // with labour priced, an unticked material is only its supply (soil, galvanising and offcuts stay not included)
+    const supply = new Set(work.labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id) && !/^(pad-spoil|galv|offcut)(?=[-|])/.test(l.id)).map(l => l.id) : [])
+    const p = pricedSteelwork(members, (r?.lines ?? []).map(l => l.id), off, m => calculateSteelwork({ members: [m], jobSituationId, situations: DEFAULT_STRUCTURAL_SITUATIONS, engineer: false, buildingControl: false, hiabVisits: 0, rates: {} }).members[0]?.parts ?? [], supply)
     const d: SteelDescriptionInput = {
       ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id)),
-      engineerOff: p.engineerOff, notIncluded: p.notIncluded,
+      engineerOff: p.engineerOff, notIncluded: p.notIncluded, supply: p.supply,
     }
     if (p.engineerOff) d.engineer = false
     if (p.buildingControlOff) d.buildingControl = false
@@ -105,7 +113,7 @@ export default function AssemblySteelworkDemo({ onClose, onSave, labourTrades = 
   return (
     <TilingCalcFrame
       id={ID} defaultName="Steel beams, columns and posts" subject="structural steelwork" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestSteelworkLabour as (t: any[]) => any}
-      error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
+      error={result.ok ? null : result.error} warnings={[...(r?.warnings ?? []), ...capWarnings]}
       descShort={descInput ? describeSteelworkShort(descInput) : ''} descFull={descInput ? describeSteelwork(descInput) : ''}
       describe={descInput ? describe : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}

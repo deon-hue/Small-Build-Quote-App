@@ -7,12 +7,12 @@ import type { ElectricsDescriptionInput } from './electrics-description'
 /** "Double socket" -> "double socket", but "USB socket" and "TV / satellite point" keep their capitals. */
 export const lcFirst = (s: string) => (s.length > 1 && /[A-Z]/.test(s[1]) ? s : s.charAt(0).toLowerCase() + s.slice(1))
 
-/** `off` is the calculator's unticked cost lines: what they price is not claimed, and is listed as not included. */
-export function electricsDescriptionInput(rooms: ElectricsRoom[], wholeHouse: Record<string, number>, r: ElectricsResult, off: ReadonlySet<string> = new Set()): ElectricsDescriptionInput {
+/** `off` is the calculator's unticked cost lines: what they price is not claimed, and is listed as not included. `rates` are the line prices typed over in the breakdown (a fitting we supply at £0 is not priced). */
+export function electricsDescriptionInput(rooms: ElectricsRoom[], wholeHouse: Record<string, number>, r: ElectricsResult, off: ReadonlySet<string> = new Set(), rates: Record<string, number> = {}): ElectricsDescriptionInput {
   const notIncluded: string[] = []
-  const priced = new Set(r.lines.map(l => l.id))
+  const priced = new Map(r.lines.map(l => [l.id, rates[l.id] ?? l.unitCost]))
   const isOff = (id: string) => priced.has(id) && off.has(id)
-  let pointsOff = 0, fittingsOff = 0, anyRoomOff = false
+  let pointsOff = 0, fittingsOff = 0, weSupply = false
   const worded = rooms.map(rm => {
     const name = rm.name.trim() || 'Room'
     const supplyOnly: string[] = []
@@ -35,32 +35,38 @@ export function electricsDescriptionInput(rooms: ElectricsRoom[], wholeHouse: Re
       const words = `${f.count} ${label}`
       const fitOff = isOff(`fit|${rm.id}|${f.id}`)
       const ours = f.supply !== 'client'
-      const supplyOff = ours && isOff(`fitmat|${rm.id}|${f.id}`)
+      // our supply is in the price only when its line is there, ticked and has a price (a provisional sum); otherwise we only fit it
+      const supplyId = `fitmat|${rm.id}|${f.id}`
+      const supplied = ours && !isOff(supplyId) && (priced.get(supplyId) ?? 0) > 0
+      const supplyMissing = ours && !supplied
       if (fitOff) {
         fittingsOff += f.count; unticked = true
-        if (ours && supplyOff) notIncluded.push(`the supply and fitting of ${words} in ${name}`)
-        else { notIncluded.push(`fitting ${words} in ${name}`); if (ours) supplyOnly.push(words) }
+        if (supplyMissing) notIncluded.push(`the supply and fitting of ${words} in ${name}`)
+        else { notIncluded.push(`fitting ${words} in ${name}`); if (ours) { supplyOnly.push(`${words} (a provisional sum)`); weSupply = true } }
       } else {
-        if (supplyOff) { notIncluded.push(`the supply of ${words} in ${name}`); unticked = true }
-        fittings.push(`${words}${f.supply === 'client' ? ' (client-supplied)' : ''}`)
+        if (supplyMissing) { notIncluded.push(`the supply of ${words} in ${name} (we fit ${f.count === 1 ? 'it' : 'them'})`); if (isOff(supplyId)) unticked = true }
+        if (supplied) weSupply = true
+        fittings.push(`${words}${!ours ? ' (client-supplied)' : supplied ? ' (supplied by us, a provisional sum)' : ''}`)
       }
     }
-    if (unticked) anyRoomOff = true
     return { name, days, items, fittings, ...(supplyOnly.length > 0 ? { supplyOnly } : {}), ...(unticked ? { unticked } : {}) }
   })
   const houseWords = (w: { id: string; name: string }) => (wholeHouse[w.id] === 1 ? lcFirst(w.name) : `${wholeHouse[w.id]} × ${lcFirst(w.name)}`)
   const house = WHOLE_HOUSE_ITEMS.filter(w => w.id !== 'certificate' && (wholeHouse[w.id] ?? 0) > 0)
   for (const w of house) if (isOff(`wh|${w.id}`)) notIncluded.push(houseWords(w))
   const certificateOff = isOff('wh|certificate')
-  if (certificateOff) notIncluded.push('testing, the electrical certificate and Part P notification')
+  const certificate = (wholeHouse['certificate'] ?? 0) > 0 && !certificateOff
+  // no certificate priced (unticked, or none entered): say so, when there is anything priced to certify
+  if (!certificate && r.lines.length > 0) notIncluded.push('testing, the electrical certificate and Part P notification')
   return {
     rooms: worded,
     wholeHouse: house.filter(w => !isOff(`wh|${w.id}`)).map(houseWords),
-    certificate: (wholeHouse['certificate'] ?? 0) > 0 && !certificateOff,
+    certificate,
     totalPoints: r.totalPoints - pointsOff,
     fittingCount: r.fittingCount - fittingsOff,
     ...(notIncluded.length > 0 ? { notIncluded } : {}),
     ...(certificateOff ? { certificateOff } : {}),
-    ...(anyRoomOff && worded.every(x => x.days === null && x.items.length === 0 && x.fittings.length === 0) ? { noRoomWork: true } : {}),
+    ...(worded.every(x => x.days === null && x.items.length === 0 && x.fittings.length === 0) ? { noRoomWork: true } : {}),
+    ...(weSupply ? { weSupply } : {}),
   }
 }

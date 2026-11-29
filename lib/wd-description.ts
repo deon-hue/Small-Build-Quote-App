@@ -2,7 +2,7 @@
 // THE WORDS COME FROM WHAT IS IN THE SCHEDULE, never from which calculator is open: internal doors only reads as internal doors, windows only as windows, and what the client supplies is never called "supply and fit".
 // Only type imports from the engine: the screen passes in each opening already worded (its `parts`) and one `unit` per opening saying what it is and what goes with it.
 // A cost line unticked in the breakdown is not in the price, so nothing here promises it and it is listed under "Not included": pricedWd gives the openings with those things taken out (the screen asks the engine
-// only for their words).
+// only for their words). With the labour still priced, an unticked material (a door or window unit included) is only its SUPPLY: we still fit it, and the supply is listed as not included.
 import type { OpeningKind, WdOpening, OpeningWork } from './wd-units'
 
 export interface WdDescriptionOpening {
@@ -26,6 +26,8 @@ export interface WdDescriptionUnit {
   work?: 'new-wall' | 'cut-existing'
   /** the unit's own cost line is unticked: the unit is not in the price */
   unitOff?: boolean
+  /** we still fit the unit, but its supply is not in the price */
+  supplyOff?: boolean
   /** its foam, sealant and fixings are unticked */
   unsealed?: boolean
 }
@@ -41,6 +43,8 @@ export interface WdDescriptionInput {
   notIncluded?: WdLeftOut[]
   /** the engineer's calculations are unticked wherever they were priced */
   engineerOff?: boolean
+  /** things we still fit whose supply is not in the price, in plain words */
+  supply?: string[]
 }
 
 const NAMES: Record<OpeningKind, [string, string]> = {
@@ -97,22 +101,43 @@ function workSentence(units: WdDescriptionUnit[]): string {
   return bits.length ? `Includes ${list(bits)}.` : ''
 }
 
+/** "the supply of the casement window W1 (we fit it)" for a thing we fit but do not supply */
+function supplyOnlyWords(thing: string): string {
+  const bare = thing.replace(/ \([^()]*\)$/, '')
+  if (bare === 'making good the jambs') return 'the supply of the materials to make good the jambs (we make good)'
+  const we = bare.startsWith('foam') ? 'we use them' : bare.startsWith('the concrete pads') ? 'we cast them' : /^(padstones|weep vents|cavity closers|door handles|architraves|new studs|end plates|connections|base plates)/.test(bare) ? 'we fit them' : 'we fit it'
+  return `the supply of ${thing} (${we})`
+}
+/** a window or door that is not ours to supply and not the client's either: fitted, with its supply left out */
+const unsupplied = (u: WdDescriptionUnit) => !u.client && !!u.supplyOff
+
 export function describeWdShort(i: WdDescriptionInput): string {
   const units = i.units.filter(u => u.qty > 0)
   if (units.length === 0) return `${scopeName(i)}.`
   const sold = units.filter(u => !u.unitOff)
-  const ours = counts(sold.filter(u => !u.client)), theirs = counts(sold.filter(u => u.client))
-  const first = sold.length === 0 ? `${scopeName(i)}: the units are not included in this price.`
-    : ours.length && theirs.length ? `Supply and fit ${list(ours)}, and fit ${list(theirs)} supplied by the client.`
+  const ours = counts(sold.filter(u => !u.client && !u.supplyOff)), theirs = counts(sold.filter(u => u.client)), fitOnly = counts(sold.filter(unsupplied))
+  let first: string
+  if (sold.length === 0) first = `${scopeName(i)}: the units are not included in this price.`
+  else if (fitOnly.length) {
+    const said = [ours.length ? `Supply and fit ${list(ours)}` : '', theirs.length ? `fit ${list(theirs)} supplied by the client` : '', `fit ${list(fitOnly)} (supply not included)`].filter(Boolean).join(', and ')
+    first = `${said.charAt(0).toUpperCase()}${said.slice(1)}.`
+  } else {
+    first = ours.length && theirs.length ? `Supply and fit ${list(ours)}, and fit ${list(theirs)} supplied by the client.`
       : theirs.length ? `Fit ${list(theirs)} supplied by the client.`
         : `Supply and fit ${list(ours)}.`
+  }
   const work = workSentence(units)
   return work ? `${first} ${work}` : first
 }
 
 export function describeWd(i: WdDescriptionInput): string {
   const units = i.units.filter(u => u.qty > 0)
-  const left = i.notIncluded ?? []
+  const supplyOnly = i.supply ?? []
+  const left: WdLeftOut[] = [...supplyOnly.map(x => ({ words: supplyOnlyWords(x) })), ...(i.notIncluded ?? [])]
+  // a trim we fit but do not supply is not "supplied and fitted"
+  const trimSupply = supplyOnly.some(x => /door lining|architraves|door handles/.test(x))
+  /** " (supply not included)" for the units fitted without their supply ('' = every unit in the line is supplied by us or the client) */
+  const supplyNote = (these: WdDescriptionUnit[]) => (!these.some(unsupplied) ? '' : these.every(u => u.client || u.supplyOff) ? ' (supply not included)' : ' (supply not included where the schedule says so)')
   if (i.openings.length === 0 || units.length === 0) return left.length ? `${scopeName(i)}.\nNot included: ${left.map(x => x.words).join(', ')}.` : `${scopeName(i)}.`
   // supplying and fitting is only claimed for the units that are in the price; the trims and the openings in the walls are counted on them all
   const sold = units.filter(u => !u.unitOff)
@@ -127,21 +152,22 @@ export function describeWd(i: WdDescriptionInput): string {
     // a garage door on its own is not "sealed in its opening"
     // (nor is sealing claimed with the foam and sealant of any of them unticked)
     const sealed = outer.every(isGarage) || outer.some(u => u.unsealed) ? '' : `, set and sealed in ${total(outer) === 1 ? 'its opening' : 'their openings'}`
-    lines.push(`${allClient ? 'Fit' : 'Supply and fit'} the ${list(nouns)} on the schedule below${allClient ? ', supplied by the client' : ''}${sealed}.`)
+    lines.push(`${allClient || supplyNote(outer) ? 'Fit' : 'Supply and fit'} the ${list(nouns)} on the schedule below${allClient ? ', supplied by the client' : ''}${supplyNote(outer)}${sealed}.`)
   }
   const linings = allInternal.some(u => u.lining && !u.existingFrame && u.kind !== 'door-int-pocket')
   const architraves = allInternal.some(u => u.architrave)
   const furniture = allInternal.some(u => u.ironmongery && !u.clientFurniture)
   if (!internal.length && allInternal.length) {
     const trims = [linings && 'linings', architraves && 'architraves', furniture && 'ironmongery'].filter(Boolean) as string[]
-    if (trims.length) lines.push(`Supply and fit the ${list(trims)} listed.`)
+    if (trims.length) lines.push(`${trimSupply ? 'Fit' : 'Supply and fit'} the ${list(trims)} listed.`)
   }
   if (internal.length) {
     const one = total(internal) === 1
     const allClient = internal.every(u => u.client)
     const trims = [linings && (one ? 'lining' : 'linings'), architraves && (one ? 'architrave' : 'architraves'), furniture && 'ironmongery'].filter(Boolean) as string[]
-    const withTrims = trims.length === 0 ? '' : `${allClient ? ', and supply and fit the ' : ', with the '}${list(trims)} listed`
-    lines.push(`${allClient ? 'Hang' : 'Supply and hang'} the internal ${one ? 'door' : 'doors'} on the schedule below${allClient ? ', supplied by the client' : ''}${withTrims}.`)
+    // (a trim whose supply is left out is "fitted", never "with" the door we supply)
+    const withTrims = trims.length === 0 ? '' : `${trimSupply && (allClient || !supplyNote(internal)) ? ', and fit the ' : allClient ? ', and supply and fit the ' : ', with the '}${list(trims)} listed`
+    lines.push(`${allClient || supplyNote(internal) ? 'Hang' : 'Supply and hang'} the internal ${one ? 'door' : 'doors'} on the schedule below${allClient ? ', supplied by the client' : ''}${supplyNote(internal)}${withTrims}.`)
   }
 
   for (const o of i.openings) lines.push(`${o.ref.trim() || 'Opening'}${o.location.trim() ? ` (${o.location.trim()})` : ''}: ${o.parts[0] ?? ''}${o.parts.length > 1 ? `, with ${list(o.parts.slice(1))}` : ''}.`)
@@ -192,8 +218,8 @@ const LINE_WORDS: Record<string, WdLeftOut> = {
 export interface WdTools {
   /** the engine's phrases for one opening (the `parts` of lib/wd-units.ts calculateWindowsDoors for that opening alone) */
   parts: (o: WdOpening) => string[]
-  /** the steel over an opening with what is unticked taken out (lib/structural-openings-description.ts pricedWallSteel) */
-  steel: (spec: unknown, openingId: string) => { steel: unknown; claims: [string, boolean][] }
+  /** the steel over an opening with what is unticked (`off`) taken out (lib/structural-openings-description.ts pricedWallSteel) */
+  steel: (spec: unknown, openingId: string, off: ReadonlySet<string>) => { steel: unknown; claims: [string, boolean][] }
 }
 export interface PricedWd {
   /** the openings with what is unticked taken out */
@@ -206,9 +232,29 @@ export interface PricedWd {
   unsealed: Set<string>
   notIncluded: WdLeftOut[]
   engineerOff: boolean
+  /** the things we still fit whose supply is unticked, in plain words */
+  supply?: string[]
+  /** the ids of the openings whose unit we fit but do not supply */
+  unsupplied?: Set<string>
 }
 
-export function pricedWd(openings: WdOpening[], ids: readonly string[], off: ReadonlySet<string>, tools: WdTools): PricedWd {
+/** `supply`: the unticked material lines whose work is still priced, so they stay in the words and only their supply is left out */
+export function pricedWd(openings: WdOpening[], ids: readonly string[], off: ReadonlySet<string>, tools: WdTools, supply?: ReadonlySet<string>): PricedWd {
+  const supplied = new Set([...(supply ?? [])].filter(id => off.has(id) && ids.includes(id)))
+  if (supplied.size > 0) {
+    const p = pricedWd(openings, ids, new Set([...off].filter(id => !supplied.has(id))), tools)
+    const only = pricedWd(openings, ids, supplied, tools)
+    const unsupplied = new Set(p.views.filter(v => supplied.has(`unit|${v.id}`)).map(v => v.id))
+    const parts = { ...p.parts }
+    for (const v of p.views) {
+      if (!unsupplied.has(v.id)) continue
+      // the unit's own phrase comes first
+      const [unit = '', ...rest] = parts[v.id] ?? tools.parts(v)
+      const note = v.kind.startsWith('door-int-') ? ' (door supply not included)' : ' (supply not included)'
+      parts[v.id] = [`${unit.replace(' (provisional sum)', '')}${note}`, ...rest]
+    }
+    return { ...p, parts, supply: only.notIncluded.map(x => x.words), unsupplied }
+  }
   const parts: Record<string, string[]> = {}
   const unitOff = new Set<string>()
   const unsealed = new Set<string>()
@@ -242,7 +288,7 @@ export function pricedWd(openings: WdOpening[], ids: readonly string[], off: Rea
     if (o.work) {
       const w: OpeningWork = { ...o.work }
       if (w.lintel === 'steel-beam' && w.steel) {
-        const steel = tools.steel(w.steel, o.id)
+        const steel = tools.steel(w.steel, o.id, off)
         for (const [words, isOff] of steel.claims) claim(words, isOff, ref)
         w.steel = steel.steel
       }

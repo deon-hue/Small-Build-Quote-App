@@ -124,7 +124,7 @@ export default function AssemblyRenderDemo({ onClose, onSave, labourTrades = [],
 
   // The customer's description follows the walls until it's edited by hand
   // a line unticked in the breakdown is not in the price: the words leave it out (`cut`)
-  const descInput: RenderDescriptionInput | null = r ? { walls: r.walls.map(x => ({ id: x.wallId, name: x.name, parts: x.parts, areaM2: x.areaM2 })), scaffold, totalAreaM2: r.totalAreaM2, cut: { ids: r.lines.map(l => l.id), off: disabledLayerIds } } : null
+  const descInput: RenderDescriptionInput | null = r ? { walls: r.walls.map(x => ({ id: x.wallId, name: x.name, parts: x.parts, areaM2: x.areaM2 })), scaffold, totalAreaM2: r.totalAreaM2, cut: { ids: r.lines.map(l => l.id), off: disabledLayerIds, supply: new Set(labourCostedLines.length > 0 ? r.lines.filter(l => l.category === 'materials' && disabledLayerIds.has(l.id)).map(l => l.id) : []) } } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeRenderShort(descInput) : '')

@@ -32,7 +32,7 @@ import {
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
   MaterialsListButtons,
 } from '@/components/assembly-ui'
-import { CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, excludingSentence, mortarLeftOut } from '@/components/AssemblyMasonryWallDemo'
+import { CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, excludingSentence, mortarLeftOut, labourIsPriced, notSupplied } from '@/components/AssemblyMasonryWallDemo'
 
 // Sample rates, like every calculator here — editable per line in the breakdown until Back
 // Office products/plant replace them.
@@ -162,11 +162,14 @@ export default function AssemblySleeperWallDemo({ onClose, onSave, labourTrades 
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, blockWidthMm, laid, ventType, hardcoreThicknessMm, rateOverrides])
 
-  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed.
-  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds): string {
+  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed; with labour priced we still build or fit it, so only its supply is left out.
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
     const g = geometryResult.ok ? geometryResult.geometry : null
     const ids = layers.map(l => l.id)
-    const gone = (id: string) => switchedOff(ids, off, id)
+    const out = (id: string) => switchedOff(ids, off, id)
+    const gone = (id: string) => !labour && out(id)   // the materials: with labour priced they are still built or fitted
+    const left = (id: string, what: string, weStill: string) => (out(id) ? notSupplied(what, weStill, labour) : null)
     const noBlocks = gone('blocks'), noConcrete = gone('concrete')
     const thick = g ? g.thicknessMm : (laid === 'flat' ? 215 : blockWidthMm)
     const found = foundationType === 'strip'
@@ -183,20 +186,21 @@ export default function AssemblySleeperWallDemo({ onClose, onSave, labourTrades 
       text += ` ${g.ventCount} ${gone('vent_pipes') ? '' : `× ${VENT_LABEL[ventType].toLowerCase()} `}ventilation hole${g.ventCount !== 1 ? 's' : ''} through the wall at up to ${(ventSpacingMm / 1000).toFixed(2)}m centres.`
     }
     const leftOut = [
-      gone('excavation') ? 'the excavation' : null,
-      gone('spoil') ? 'taking the spoil away' : null,
-      gone('hardcore') ? 'the hardcore' : null,
-      noConcrete ? 'the foundation concrete' : null,
-      noBlocks ? 'the blocks' : null,
-      mortarLeftOut(gone('cement'), gone('sand')),
-      gone('vent_pipes') ? 'the 100mm pipe sleeves' : null,
+      // digging and carting away are plant, not materials: unticked they are not included, whatever the labour
+      out('excavation') ? 'the excavation' : null,
+      out('spoil') ? 'taking the spoil away' : null,
+      left('hardcore', 'the hardcore', 'lay it'),
+      left('concrete', 'the foundation concrete', 'pour it'),
+      left('blocks', 'the blocks', 'lay them'),
+      mortarLeftOut(out('cement'), out('sand'), '', labour),
+      left('vent_pipes', 'the 100mm pipe sleeves', 'fit them'),
     ].filter(Boolean) as string[]
     return text + excludingSentence(leftOut)
   }
-  const [description, setDescription] = useCalcState('AssemblySleeperWallDemo', 'description', buildAutoDescription)
-  // One saved with a line unticked, before the words knew about that, is the generated text with nothing unticked: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const [description, setDescription] = useCalcState('AssemblySleeperWallDemo', 'description', () => buildAutoDescription())
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
   const autoDescription = buildAutoDescription()
-  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()))
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
   const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
   useEffect(() => {
     if (autoDescription === lastAutoDescription.current) return

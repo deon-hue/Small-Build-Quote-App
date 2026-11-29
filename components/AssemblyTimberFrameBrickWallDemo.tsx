@@ -33,7 +33,7 @@ import {
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
   OpeningsEditor, newOpeningId, MaterialsListButtons,
 } from '@/components/assembly-ui'
-import { MasonryElevationSvg } from '@/components/AssemblyMasonryWallDemo'
+import { MasonryElevationSvg, labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 
 const NS = 'AssemblyTimberFrameBrickWallDemo'
 
@@ -179,7 +179,7 @@ export default function AssemblyTimberFrameBrickWallDemo({ onClose, onSave, labo
   }
   const descInput = {
     lengthMm, heightMm, brick, mortar, studLabel: stud.label, studDepthMm: stud.depthMm, studCentresMm, cavityMm, sheathing, insulation, outerInsulationMm, vcl, lining,
-    openingCount: openings.length, wideOpenings: g ? g.headers.filter(h => h.wide).length : 0, movementJointSpacingMm, off,
+    openingCount: openings.length, wideOpenings: g ? g.headers.filter(h => h.wide).length : 0, movementJointSpacingMm, off, labour: labourIsPriced(labourLines, labourTrades),
   }
   const description = descriptionOverride ?? describeTimberFrameBrickShort(descInput)
   const detail = detailOverride ?? describeTimberFrameBrick(descInput)

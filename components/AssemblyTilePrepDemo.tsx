@@ -166,7 +166,7 @@ export default function AssemblyTilePrepDemo({ onClose, onSave, labourTrades = [
   const r = result.ok ? result.r : null
 
   const descInput: TilingDescriptionInput | null = r ? {
-    rooms: r.rooms.map(x => ({ id: x.roomId, name: x.name, parts: x.parts, zones: rooms.find(y => y.id === x.roomId)?.zones.map(z => ({ id: z.id, label: z.label })) })),
+    rooms: r.rooms.map(x => ({ id: x.roomId, name: x.name, parts: x.parts, zones: rooms.find(y => y.id === x.roomId)?.zones.map(z => ({ id: z.id, label: z.label })), protect: r.lines.some(l => l.id === `protect|${x.roomId}`) })),
     occupied: jobSituationId === 'occupied' || rooms.some(x => x.situationId === 'occupied'),
   } : null
 
@@ -186,8 +186,8 @@ export default function AssemblyTilePrepDemo({ onClose, onSave, labourTrades = [
       id={ID} defaultName="Tiling preparation" subject="tiling preparation" lines={r?.lines ?? []} labourTasks={r?.labour ?? []}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeTilePrepShort(descInput) : ''} descFull={descInput ? describeTilePrep(descInput) : ''}
-      // a line unticked in the breakdown is not in the price: the words leave it out
-      describe={descInput ? off => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off } }; return { short: describeTilePrepShort(d), full: describeTilePrep(d) } } : undefined}
+      // a line unticked in the breakdown is not in the price: the words leave it out (with labour priced, an unticked material is only its supply)
+      describe={descInput ? (off, { labourPriced }) => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off, supply: new Set(labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id)).map(l => l.id) : []) } }; return { short: describeTilePrepShort(d), full: describeTilePrep(d) } } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost, partCost }) => ({

@@ -127,7 +127,9 @@ export default function AssemblySoakawayDemo({ onClose, onSave, labourTrades = [
     channelLight: gone('channel-light'), haunchLight: gone('haunch-light'), channelHeavy: gone('channel-heavy'), haunchHeavy: gone('haunch-heavy'), outlet: gone('channel-outlet'),
     gullies: gone('gullies'), downpipes: gone('downpipe-connections'), butts: gone('water-butts'),
   }
-  const descInput: SoakawayDescriptionInput | null = r ? { off, count: r.storageM3 > 0 ? count : 0, kindWords: KIND_WORDS[kind], kind, roofAreaM2, pavedAreaM2, storageM3: r.storageM3, channelLightLm, channelHeavyLm, gullies, downpipeConnections, waterButts } : null
+  /** is the labour for this task priced? (a line added by hand may be either) */
+  const works = (key: string) => labourCostedLines.some(l => l.layerId === `suggested-${key}` || !l.layerId.startsWith('suggested-'))
+  const descInput: SoakawayDescriptionInput | null = r ? { off, fits: { build: works('soak-build'), fit: works('soak-fit') }, count: r.storageM3 > 0 ? count : 0, kindWords: KIND_WORDS[kind], kind, roofAreaM2, pavedAreaM2, storageM3: r.storageM3, channelLightLm, channelHeavyLm, gullies, downpipeConnections, waterButts } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeSoakawayShort(descInput) : '')

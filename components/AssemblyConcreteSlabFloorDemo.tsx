@@ -171,7 +171,7 @@ export default function AssemblyConcreteSlabFloorDemo({ onClose, onSave, labourT
   }
   const descInput = g ? {
     areaM2: g.areaM2, digDepthMm, hardcoreMm, blindingMm, dpm: g.dpmAreaM2 > 0, insulationMm: g.insulationMm, slabMm, mix, meshLayers: g.meshLayers, edgeStrip: g.edgeStripLm > 0,
-    powerFloat: g.powerFloatDays > 0, placing: placingMethod, insulated, off,
+    powerFloat: g.powerFloatDays > 0, placing: placingMethod, insulated, off, labourPriced: labourCostedLines.length > 0,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

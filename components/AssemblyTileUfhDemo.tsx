@@ -105,18 +105,19 @@ export default function AssemblyTileUfhDemo({ onClose, onSave, labourTrades = []
   const r = result.ok ? result.r : null
 
   const descInput: TilingDescriptionInput | null = r ? {
-    rooms: r.rooms.map(x => ({ id: x.roomId, name: x.name, parts: x.parts })),
+    rooms: r.rooms.map(x => ({ id: x.roomId, name: x.name, parts: x.parts, primer: r.lines.some(l => l.id === `primer|${x.roomId}`) })),
     occupied: jobSituationId === 'occupied' || rooms.some(x => x.situationId === 'occupied'),
     electricianByOthers: !electricianIncluded,
   } : null
+  const circuitWarning = electricianIncluded && r && r.thermostats > 0 ? ['The electrician\'s price connects each thermostat to a dedicated circuit that is already there: a new circuit, supply cable or consumer unit work is not priced here (price it under Electrics).'] : []
 
   return (
     <TilingCalcFrame
       id={ID} defaultName="Electric underfloor heating" subject="underfloor heating" lines={r?.lines ?? []} labourTasks={r?.labour ?? []}
-      error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
+      error={result.ok ? null : result.error} warnings={[...(r?.warnings ?? []), ...circuitWarning]}
       descShort={descInput ? describeTileUfhShort(descInput) : ''} descFull={descInput ? describeTileUfh(descInput) : ''}
-      // a line unticked in the breakdown is not in the price: the words leave it out
-      describe={descInput ? off => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off } }; return { short: describeTileUfhShort(d), full: describeTileUfh(d) } } : undefined}
+      // a line unticked in the breakdown is not in the price: the words leave it out (with labour priced, an unticked material is only its supply; no time is priced for the floor protection)
+      describe={descInput ? (off, { labourPriced }) => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off, supply: new Set(labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id) && !l.id.startsWith('protect|')).map(l => l.id) : []) } }; return { short: describeTileUfhShort(d), full: describeTileUfh(d) } } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost }) => ({

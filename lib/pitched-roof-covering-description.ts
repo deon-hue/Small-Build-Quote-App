@@ -30,6 +30,10 @@ export interface PitchedRoofCoveringDescriptionInput {
   makeGoodM2?: number
   /** What is unticked, so the words do not promise it. Left out, the words are as they always were. */
   off?: PitchedCoveringOff
+  /** True when labour is priced: an unticked material is then still fitted by us, and only its supply is left out. */
+  labourPriced?: boolean
+  /** What goes under the battens; a breather membrane when not given. */
+  underlay?: 'breather' | 'felt'
 }
 
 /** Each true means every cost line of that kind is unticked in the breakdown. */
@@ -47,7 +51,9 @@ const listOf = (items: (string | false | undefined)[]) => {
 
 export function describePitchedRoofCoveringShort(i: PitchedRoofCoveringDescriptionInput): string {
   if (i.slopeAreaM2 === 0) return 'Pitched roof covering — not set up yet.'
-  const off = i.off ?? {}
+  // with labour priced every line is still fitted: the line claims them all and notes whose supply is left out
+  const un = i.off ?? {}
+  const off: PitchedCoveringOff = i.labourPriced ? {} : un
   const gauge = off.battens ? '' : ` at a ${i.battenGaugeMm}mm gauge`
   const area = i.slopeAreaM2.toFixed(1)
   const bits: string[] = [!off.covering ? `${MATERIAL_PHRASE[i.material]}, ${area}m²${gauge}` : off.battens ? `${area}m² of roof slope` : `battens${gauge}, ${area}m²`]
@@ -56,15 +62,19 @@ export function describePitchedRoofCoveringShort(i: PitchedRoofCoveringDescripti
   if (i.vergeLm > 0 && !off.verge) bits.push(`${i.vergeLm.toFixed(1)}m verge`)
   if (i.abutmentLm > 0 && !off.flashing) bits.push(`${i.abutmentLm.toFixed(1)}m abutment flashing`)
   if ((i.valleyLm ?? 0) > 0 && !off.valley) bits.push(`${(i.valleyLm ?? 0).toFixed(1)}m of lead valleys`)
-  const left = listOf([off.covering && MATERIAL_PHRASE[i.material], off.battens && 'battens'])
-  return `Pitched roof covering: ${bits.join(', ')}${left ? ` (${left} not included)` : ''}.`
+  const left = listOf([un.covering && MATERIAL_PHRASE[i.material], un.battens && 'battens', ...(i.labourPriced ? [
+    i.ridgeLm > 0 && un.ridge && 'ridge capping', i.hipLm > 0 && un.hipCap && 'hip capping', i.vergeLm > 0 && un.verge && 'verge trim', i.abutmentLm > 0 && un.flashing && 'abutment flashing',
+    (i.valleyLm ?? 0) > 0 && un.valley && 'valley linings',
+  ] : [])])
+  return `Pitched roof covering: ${bits.join(', ')}${left ? ` (${i.labourPriced ? 'supply of ' : ''}${left} not included)` : ''}.`
 }
 
 export function describePitchedRoofCovering(i: PitchedRoofCoveringDescriptionInput): string {
   if (i.slopeAreaM2 === 0) return 'Nothing is set up yet, so there is nothing to describe.'
-  const off = i.off ?? {}
+  const off: PitchedCoveringOff = i.labourPriced ? {} : i.off ?? {}
+  const felt = i.underlay === 'felt'
   const lines: string[] = []
-  const under = listOf([!off.battens && `battens at a ${i.battenGaugeMm}mm gauge`, !off.membrane && 'a breather membrane'])
+  const under = listOf([!off.battens && `battens at a ${i.battenGaugeMm}mm gauge`, !off.membrane && (felt ? 'roofing felt' : 'a breather membrane')])
   if (!off.covering) lines.push(`Covering: ${MATERIAL_PHRASE[i.material]}${under ? ` over ${under}` : ''}, ${i.slopeAreaM2.toFixed(1)}m² in all.`)
   else if (under) lines.push(`Under the covering: ${under}, ${i.slopeAreaM2.toFixed(1)}m² in all.`)
   const trims: string[] = []
@@ -86,11 +96,14 @@ export function describePitchedRoofCovering(i: PitchedRoofCoveringDescriptionInp
     lines.push(`Trims: ${joined}.`)
   }
   if ((i.makeGoodM2 ?? 0) > 0 && !off.makeGood) lines.push(`Where the new roof joins the existing roof, about ${(i.makeGoodM2 ?? 0).toFixed(1)}m² of the existing tiling is lifted and relaid, with any broken tiles replaced.`)
-  const missing = listOf([
-    off.covering && `the ${MATERIAL_PHRASE[i.material]}`, off.battens && 'the battens', off.membrane && 'the roofing membrane', off.ridge && 'the ridge capping', off.hipCap && 'the hip capping',
-    off.verge && 'the verge trim', off.flashing && 'the flashing', off.soakers && 'the lead soakers', off.chase && 'the wedges, mortar and sealant for the flashing chase',
-    off.valley && 'the valley linings', off.makeGood && 'making good the existing tiling at the join', off.eaves && 'the eaves support trays',
-  ])
+  // every line here is a material: with labour priced it is only its supply that is left out
+  const un = i.off ?? {}
+  const unticked = [
+    un.covering && `the ${MATERIAL_PHRASE[i.material]}`, un.battens && 'the battens', un.membrane && (felt ? 'the roofing felt' : 'the roofing membrane'), un.ridge && 'the ridge capping', un.hipCap && 'the hip capping',
+    un.verge && 'the verge trim', un.flashing && 'the flashing', un.soakers && 'the lead soakers', un.chase && 'the wedges, mortar and sealant for the flashing chase',
+    un.valley && 'the valley linings', un.makeGood && (i.labourPriced ? 'the replacement materials to make good the existing roof at the join' : 'making good the existing tiling at the join'), un.eaves && 'the eaves support trays',
+  ].filter((s): s is string => !!s)
+  const missing = i.labourPriced && unticked.length ? `the supply of ${listOf(unticked)} (we fit it)` : listOf(unticked)
   lines.push(`Not included: the roof structure, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

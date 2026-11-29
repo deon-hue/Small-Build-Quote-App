@@ -24,6 +24,8 @@ export interface PipeworkDescriptionInput {
   hasGas: boolean
   /** whole-job cost lines unticked in the breakdown */
   off?: { valves?: boolean; boxing?: boolean; test?: boolean }
+  /** our own labour is priced: boxing whose materials line is unticked is still done */
+  labourPriced?: boolean
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -52,11 +54,12 @@ export function describePipework(i: PipeworkDescriptionInput): string {
     if (r.lagged && r.lagOff) missing.push(`lagging to ${r.name}`)
   }
   if (i.valves > 0 && !off.valves) lines.push(`Fit ${plural(i.valves, 'isolation valve', 'isolation valves')}.`)
-  if (i.boxingLm > 0 && !off.boxing) lines.push(`Box in ${i.boxingLm}m of the pipework.`)
+  const boxFitOnly = !!off.boxing && !!i.labourPriced
+  if (i.boxingLm > 0 && (!off.boxing || boxFitOnly)) lines.push(`Box in ${i.boxingLm}m of the pipework${boxFitOnly ? ' (supply of the boxing materials not included)' : ''}.`)
   if (i.pressureTest && !off.test) lines.push('Pressure test the pipework before it is covered.')
   if (i.hasGas) lines.push(`Gas pipework is installed${off.test ? '' : ', tested'} and signed off by a Gas Safe registered engineer.`)
   if (off.valves) missing.push('isolation valves')
-  if (off.boxing) missing.push('boxing in the pipework')
+  if (off.boxing) missing.push(boxFitOnly ? 'the supply of the boxing materials (we box the pipework in)' : 'boxing in the pipework')
   if (off.test) missing.push('a pressure test of the pipework')
   lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}the fittings these runs serve (priced room by room), the boiler or cylinder, making good plaster and decoration after chasing, or drainage outside the building.`)
   return lines.join('\n')

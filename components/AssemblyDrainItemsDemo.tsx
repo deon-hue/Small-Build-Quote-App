@@ -83,7 +83,7 @@ export default function AssemblyDrainItemsDemo({ onClose, onSave, labourTrades =
 
   // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
   const lineIds = [...(r?.lines ?? []), ...diggerLines].map(l => l.id)
-  const describe = (disabled: ReadonlySet<string>) => {
+  const describe = (disabled: ReadonlySet<string>, work: { labourPriced: boolean }) => {
     if (!r) return { short: '', full: '' }
     const gone = (id: string) => switchedOff(lineIds, disabled, id)
     const input = {
@@ -94,7 +94,7 @@ export default function AssemblyDrainItemsDemo({ onClose, onSave, labourTrades =
           bed: switchedOff(lineIds, disabled, id => id === `gravel|${x.id}` || id === `conc|${x.id}`), connection: gone(`connect|${x.id}`),
         },
       }))),
-      off: { digger: gone('excavator'), spoil: gone('spoil') },
+      off: { digger: gone('excavator'), spoil: gone('spoil') }, labourPriced: work.labourPriced,
     }
     return { short: describeDrainItemsShort(input), full: describeDrainItems(input) }
   }

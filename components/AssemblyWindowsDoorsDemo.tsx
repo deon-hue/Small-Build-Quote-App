@@ -194,26 +194,28 @@ export default function AssemblyWindowsDoorsDemo({ onClose, onSave, labourTrades
   const count = (g: 'Windows' | 'External doors' | 'Internal doors') => openings.filter(o => KIND_BY_ID[o.kind]?.group === g).reduce((s, o) => s + (o.qty || 0), 0)
   // the words are written from what is in the schedule: each opening that made a line, with what it is and what goes with it
   const enginePartsOf = (id: string) => r?.openings.find(x => x.openingId === id)?.parts ?? []
-  const wordsFrom = (listed: WdOpening[], partsOf: (id: string) => string[], unitOff: ReadonlySet<string>, unsealed: ReadonlySet<string>): WdDescriptionInput => {
+  const wordsFrom = (listed: WdOpening[], partsOf: (id: string) => string[], unitOff: ReadonlySet<string>, unsealed: ReadonlySet<string>, unsupplied: ReadonlySet<string> = new Set()): WdDescriptionInput => {
     const worded = listed.map(o => ({ o, parts: partsOf(o.id) })).filter(x => x.parts.length > 0 || unitOff.has(x.o.id))
     return {
       openings: worded.filter(x => x.parts.length > 0).map(({ o, parts }) => ({ ref: o.ref, location: o.location, parts })),
       units: worded.map(({ o }) => ({
         kind: currentKind(o.kind) as OpeningKind, qty: o.qty, client: o.supply === 'client', lining: o.lining, architrave: o.architrave, ironmongery: o.ironmongery,
-        clientFurniture: o.ironmongerySupply === 'client', existingFrame: o.existingFrame, work: o.work?.formed, ...(unitOff.has(o.id) ? { unitOff: true } : {}), ...(unsealed.has(o.id) ? { unsealed: true } : {}),
+        clientFurniture: o.ironmongerySupply === 'client', existingFrame: o.existingFrame, work: o.work?.formed, ...(unitOff.has(o.id) ? { unitOff: true } : {}), ...(unsealed.has(o.id) ? { unsealed: true } : {}), ...(unsupplied.has(o.id) ? { supplyOff: true } : {}),
       })),
-      anyProvisional: listed.some(o => o.supply === 'pc' && !unitOff.has(o.id)), scope,
+      anyProvisional: listed.some(o => o.supply === 'pc' && !unitOff.has(o.id) && !unsupplied.has(o.id)), scope,
     }
   }
   const descInput: WdDescriptionInput | null = r ? wordsFrom(openings, enginePartsOf, new Set(), new Set()) : null
   /** the words with the unticked cost lines left out: what is not in the price is not promised */
-  const describe = (off: ReadonlySet<string>) => {
+  const describe = (off: ReadonlySet<string>, work: { labourPriced: boolean }) => {
     const ids = (r?.lines ?? []).map(l => l.id)
+    // with labour priced, an unticked material is only its supply (rubble, skips, galvanising and offcuts stay not included)
+    const supply = new Set(work.labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id) && !/^(st-)?(rubble|waste|pad-spoil|galv)(?=[-|])|^offcut/.test(l.id)).map(l => l.id) : [])
     const p = pricedWd(openings, ids, off, {
       parts: o => calculateWindowsDoors({ openings: [o], jobSituationId, situations: DEFAULT_WD_SITUATIONS, rates: {} }).openings[0]?.parts ?? [],
-      steel: (spec, openingId) => pricedWallSteel(cleanWallSteel(spec), openingId, ids, off),
-    })
-    const d: WdDescriptionInput = { ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id), p.unitOff, p.unsealed), notIncluded: p.notIncluded, engineerOff: p.engineerOff }
+      steel: (spec, openingId, gone) => pricedWallSteel(cleanWallSteel(spec), openingId, ids, gone),
+    }, supply)
+    const d: WdDescriptionInput = { ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id), p.unitOff, p.unsealed, p.unsupplied), notIncluded: p.notIncluded, engineerOff: p.engineerOff, supply: p.supply }
     return { short: describeWdShort(d), full: describeWd(d) }
   }
 

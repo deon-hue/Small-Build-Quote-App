@@ -132,13 +132,15 @@ export function describeRoofJoin(g: RoofJoinGeometry, off: RoofJoinOff = {}): st
     const x = bits.filter((b): b is string => !!b)
     return `${x.length > 2 ? `${x.slice(0, -1).join(', ')}, and ${x[x.length - 1]}` : x.join(', and ')}.`
   }
-  if (g.kind === 'roof-abut') return `The new roof goes up onto the existing roof: ${sentence([`the existing tiles are opened up along the ${g.joinLm.toFixed(1)}m join`, !off.bearer && 'a bearer is fixed to the existing rafters', 'the join is flashed in lead and the existing tiling made good'])}`
+  // the lead and the making good are priced with the roof covering, never on this structure line
+  const covering = (lead: string) => ` The ${lead} and making good the existing tiling belong to the roof covering and are not included in this price.`
+  if (g.kind === 'roof-abut') return `The new roof goes up onto the existing roof: ${sentence([`the existing tiles are opened up along the ${g.joinLm.toFixed(1)}m join`, !off.bearer && 'a bearer is fixed to the existing rafters'])}${covering('lead flashing along the join')}`
   if (g.kind === 'roof-valley') {
     const valleys = !off.valley && `valley rafters are fitted (${g.valleyCount} valleys, about ${g.valleyEachLm.toFixed(1)}m each)`
-    return `The new roof joins into the existing roof: ${sentence([`the existing roof is opened up${off.trimmers ? '' : ' and its rafters trimmed'}`, valleys, 'the valleys are lined in lead'])}`
+    return `The new roof joins into the existing roof: ${sentence([`the existing roof is opened up${off.trimmers ? '' : ' and its rafters trimmed'}`, valleys])}${covering('lead lining to the valleys')}`
   }
   const tied = !(off.bearer && off.fixings) && 'the new roof is tied to the existing structure'
-  return `The new roof is built over part of the existing roof: ${sentence([`about ${g.strippedAreaM2.toFixed(1)}m² of the existing covering is stripped`, tied, 'the edge is flashed in lead'])}`
+  return `The new roof is built over part of the existing roof: ${sentence([`about ${g.strippedAreaM2.toFixed(1)}m² of the existing covering is stripped`, tied])}${covering('lead flashing at the edge')}`
 }
 
 /** What is unticked of the joins' own lines, in plain words, for the quote's 'Also not included' sentence. */

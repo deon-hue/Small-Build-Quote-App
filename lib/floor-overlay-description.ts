@@ -9,6 +9,8 @@ export interface FloorOverlayDescriptionInput {
   edgeStrip: boolean
   /** What is unticked in the cost breakdown, so the words do not promise it. Left out, the words are as they always were. */
   off?: FloorOverlayOff
+  /** True when labour is priced: an unticked material is then still laid or fitted by us, and only its supply is left out. */
+  labourPriced?: boolean
 }
 
 /** Each true means that cost line is unticked. */
@@ -20,15 +22,20 @@ const listOf = (items: (string | false | undefined)[]) => {
 }
 
 export function describeFloorOverlayShort(i: FloorOverlayDescriptionInput): string {
-  const off = i.off ?? {}
-  if (i.kind === 'plywood' ? off.ply : off.compound) return `Existing floor preparation, ${i.areaM2.toFixed(1)}m² (${i.kind === 'plywood' ? 'plywood' : 'self-levelling compound'} not included).`
+  const un = i.off ?? {}
+  const mainUnticked = i.kind === 'plywood' ? !!un.ply : !!un.compound
+  const main = i.kind === 'plywood' ? 'plywood' : 'self-levelling compound'
+  if (mainUnticked && !i.labourPriced) return `Existing floor preparation, ${i.areaM2.toFixed(1)}m² (${main} not included).`
+  // with labour priced the overlay is still laid: only the supply of its material is left out
+  const note = mainUnticked ? ` (supply of ${main} not included)` : ''
   return i.kind === 'plywood'
-    ? `${i.thicknessMm}mm plywood overlay to the existing floor, ${i.areaM2.toFixed(1)}m².`
-    : `${i.thicknessMm}mm self-levelling compound over the existing floor, ${i.areaM2.toFixed(1)}m².`
+    ? `${i.thicknessMm}mm plywood overlay to the existing floor, ${i.areaM2.toFixed(1)}m²${note}.`
+    : `${i.thicknessMm}mm self-levelling compound over the existing floor, ${i.areaM2.toFixed(1)}m²${note}.`
 }
 
 export function describeFloorOverlay(i: FloorOverlayDescriptionInput): string {
-  const off = i.off ?? {}
+  const un = i.off ?? {}
+  const off: FloorOverlayOff = i.labourPriced ? {} : un
   const mainOff = i.kind === 'plywood' ? !!off.ply : !!off.compound
   const lines: string[] = []
   if (i.kind === 'plywood') {
@@ -40,9 +47,11 @@ export function describeFloorOverlay(i: FloorOverlayDescriptionInput): string {
     if (i.edgeStrip && !off.edgeStrip) lines.push('Fit edge foam strip round the edge of the floor.')
     if (!off.compound) lines.push(`Pour and spread ${i.thicknessMm}mm of self-levelling compound over ${i.areaM2.toFixed(1)}m², leaving a flat, level surface ready for the floor covering.`)
   }
-  const missing = listOf([
-    off.ply && 'the plywood sheets', off.fixings && 'the screws and fixings', off.compound && 'the self-levelling compound', off.primer && 'the primer', off.edgeStrip && 'the edge foam strip',
+  // every line here is a material: with labour priced it is only its supply that is left out
+  const unticked = listOf([
+    un.ply && 'the plywood sheets', un.fixings && 'the screws and fixings', un.compound && 'the self-levelling compound', un.primer && 'the primer', un.edgeStrip && 'the edge foam strip',
   ])
+  const missing = i.labourPriced && unticked ? `the supply of ${unticked} (we fit it)` : unticked
   lines.push(`${mainOff ? '' : `The floor level rises by about ${i.thicknessMm}mm. `}Not included: the floor covering, or any repair to the floor beneath beyond filling small holes${i.kind === 'self-levelling' ? ' and drying time before a floor covering is laid' : ''}.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

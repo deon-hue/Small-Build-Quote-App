@@ -148,8 +148,10 @@ export default function AssemblyRooflightsDemo({ onClose, onSave, labourTrades =
   // The customer's description follows the items until it's edited by hand. A line unticked in the breakdown is not promised in it.
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyRooflightsDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyRooflightsDemo', 'detailOverride', null)
-  const description = descriptionOverride ?? describeRooflightsShort(items, offs)
-  const detail = detailOverride ?? describeRooflights(items, offs)
+  // fitting is only promised when its labour is in the price; with it, an unticked unit or kit is only not supplied
+  const labourPriced = labourCostedLines.length > 0
+  const description = descriptionOverride ?? describeRooflightsShort(items, offs, labourPriced)
+  const detail = detailOverride ?? describeRooflights(items, offs, labourPriced)
 
   const numInput = (v: number, set: (n: number) => void, min = 0) => (
     <NumInput type="number" min={min} value={v} onChange={e => set(Math.max(min, +e.target.value || 0))} style={propInput} />

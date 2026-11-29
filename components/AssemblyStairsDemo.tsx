@@ -61,8 +61,8 @@ export default function AssemblyStairsDemo({ onClose, onSave, labourTrades = [] 
       id={ID} defaultName="Staircase and balustrade" subject="staircases" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestStairsLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeStairsShort(descInput) : ''} descFull={descInput ? describeStairs(descInput) : ''}
-      // a line unticked in the breakdown is not in the price: the words leave it out
-      describe={descInput ? off => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off } }; return { short: describeStairsShort(d), full: describeStairs(d) } } : undefined}
+      // a line unticked in the breakdown is not in the price: the words leave it out (with labour priced, an unticked material is only its supply)
+      describe={descInput ? (off, { labourPriced }) => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off, supply: new Set(labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id)).map(l => l.id) : []) } }; return { short: describeStairsShort(d), full: describeStairs(d) } } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost }) => ({

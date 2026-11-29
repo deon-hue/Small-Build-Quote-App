@@ -33,7 +33,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import {
-  EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, excludingSentence, mortarLeftOut,
+  EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, excludingSentence, mortarLeftOut, labourIsPriced, notSupplied,
   type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
@@ -232,12 +232,16 @@ export default function AssemblyDwarfWallDemo({ onClose, onSave, labourTrades = 
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, type, blockWidthMm, insulation, externalFinish, hardcoreThicknessMm, wallPlate, coping, rateOverrides])
 
-  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed.
-  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds): string {
+  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed; with labour priced we still build or fit it, so only its supply is left out.
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
     const g = geometryResult.ok ? geometryResult.geometry : null
     const ids = layers.map(l => l.id)
-    const gone = (id: string) => switchedOff(ids, off, id)
-    const cavityFill = gone('insulation') ? '' : insulation === 'wool' ? ' fully filled with mineral wool' : insulation === 'pir' ? ` with ${insulationThicknessMm}mm rigid insulation` : ''
+    const out = (id: string) => switchedOff(ids, off, id)
+    const gone = (id: string) => !labour && out(id)                                                       // the materials: with labour priced they are still built or fitted
+    const left = (id: string, what: string, weStill: string) => (out(id) ? notSupplied(what, weStill, labour) : null)
+    // a board thicker than the cavity is priced (and so worded) at the cavity width
+    const cavityFill = gone('insulation') ? '' : insulation === 'wool' ? ' fully filled with mineral wool' : insulation === 'pir' ? ` with ${Math.min(insulationThicknessMm, cavityWidthMm)}mm rigid insulation` : ''
     const leaves = (outside: string | null) => [outside, gone('inner_blocks') ? null : `${blockWidthMm}mm block inside`].filter(Boolean).join(' and ')
     const cavityWall = (outside: string | null) => ['cavity dwarf wall', leaves(outside), `${cavityWidthMm}mm cavity${cavityFill}`].filter(Boolean).join(', ')
     const wall = type === 'cavity-brick-block' ? cavityWall(gone('outer_bricks') ? null : 'facing brick outside')
@@ -256,30 +260,31 @@ export default function AssemblyDwarfWallDemo({ onClose, onSave, labourTrades = 
     if (wallPlate && !gone('wall_plate')) parts.push('timber wall plate')
     if (coping && !gone('coping')) parts.push('coping')
     const leftOut = [
-      gone('excavation') ? 'the excavation' : null,
-      gone('spoil') ? 'taking the spoil away' : null,
-      gone('hardcore') ? 'the hardcore' : null,
-      gone('concrete') ? 'the foundation concrete' : null,
-      gone('foundation_blocks') ? 'the blockwork below the DPC' : null,
-      gone('cavity_fill') ? 'the concrete cavity fill' : null,
-      gone('outer_bricks') ? 'the facing bricks of the outer leaf' : null,
-      gone('outer_blocks') ? 'the outer leaf blocks' : null,
-      gone('inner_blocks') ? 'the inner leaf blocks' : null,
-      gone('solid_blocks') ? 'the blocks above the DPC' : null,
-      gone('eng_bricks') ? 'the engineering bricks above the DPC' : null,
-      gone('ties') ? 'the wall ties' : null,
-      gone('insulation') ? 'the cavity insulation' : null,
-      mortarLeftOut(gone('cement'), gone('sand')),
-      gone('dpc') ? 'the damp-proof course' : null,
-      gone('wall_plate') ? 'the timber wall plate' : null,
-      gone('coping') ? 'the coping' : null,
+      // digging and carting away are plant, not materials: unticked they are not included, whatever the labour
+      out('excavation') ? 'the excavation' : null,
+      out('spoil') ? 'taking the spoil away' : null,
+      left('hardcore', 'the hardcore', 'lay it'),
+      left('concrete', 'the foundation concrete', 'pour it'),
+      left('foundation_blocks', 'the blockwork below the DPC', 'build it'),
+      left('cavity_fill', 'the concrete cavity fill', 'pour it'),
+      left('outer_bricks', 'the facing bricks of the outer leaf', 'lay them'),
+      left('outer_blocks', 'the outer leaf blocks', 'lay them'),
+      left('inner_blocks', 'the inner leaf blocks', 'lay them'),
+      left('solid_blocks', 'the blocks above the DPC', 'lay them'),
+      left('eng_bricks', 'the engineering bricks above the DPC', 'lay them'),
+      left('ties', 'the wall ties', 'fit them'),
+      left('insulation', 'the cavity insulation', 'fit it'),
+      mortarLeftOut(out('cement'), out('sand'), '', labour),
+      left('dpc', 'the damp-proof course', 'lay it'),
+      left('wall_plate', 'the timber wall plate', 'fix it'),
+      left('coping', 'the coping', 'fit it'),
     ].filter(Boolean) as string[]
     return parts.join(', ') + '.' + excludingSentence(leftOut)
   }
-  const [description, setDescription] = useCalcState('AssemblyDwarfWallDemo', 'description', buildAutoDescription)
-  // One saved with a line unticked, before the words knew about that, is the generated text with nothing unticked: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const [description, setDescription] = useCalcState('AssemblyDwarfWallDemo', 'description', () => buildAutoDescription())
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
   const autoDescription = buildAutoDescription()
-  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()))
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
   const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
   useEffect(() => {
     if (autoDescription === lastAutoDescription.current) return

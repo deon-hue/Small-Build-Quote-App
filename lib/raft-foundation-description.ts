@@ -16,6 +16,8 @@ export interface RaftDescriptionInput {
   pumped: boolean
   /** the cost lines unticked in the breakdown: the words claim none of them (left out: everything is in the price) */
   off?: RaftOff
+  /** labour is in the price: an unticked material is still laid, fixed or poured, and only its supply is left out (plant and carting away stay not included) */
+  labour?: boolean
 }
 
 export interface RaftOff {
@@ -36,50 +38,62 @@ export interface RaftOff {
 
 const listWords = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 
+/** What the words may no longer claim: everything unticked, or with labour priced only what is not a material (the materials are still laid, fixed or poured). */
+const claimOff = (i: RaftDescriptionInput): RaftOff => {
+  const off = i.off ?? {}
+  return i.labour ? { excavator: off.excavator, spoil: off.spoil, compaction: off.compaction, pump: off.pump } : off
+}
+
 export function describeRaftFoundationShort(i: RaftDescriptionInput): string {
   const off = i.off ?? {}
+  const claim = claimOff(i)
   const parts = [
-    off.concrete ? '' : `${i.slabThicknessMm}mm ${i.concreteMix} ${off.mesh ? '' : 'reinforced '}slab`,
-    off.hardcore ? '' : `on ${i.hardcoreMm}mm of ${off.compaction ? '' : 'compacted '}hardcore`,
-    i.edgeBeam && !off.concrete ? `with a thickened edge beam` : '',
+    claim.concrete ? '' : `${i.slabThicknessMm}mm ${i.concreteMix} ${claim.mesh || i.meshLayers === 0 ? '' : 'reinforced '}slab`,
+    claim.hardcore || i.hardcoreMm <= 0 ? '' : `on ${i.hardcoreMm}mm of ${claim.compaction ? '' : 'compacted '}hardcore`,
+    i.edgeBeam && !claim.concrete ? `with a thickened edge beam` : '',
   ].filter(Boolean)
-  const left = [off.excavator ? 'machine excavation' : '', off.concrete ? 'the concrete' : ''].filter(Boolean)
-  return `Raft foundation, ${i.lengthM.toFixed(1)}m × ${i.widthM.toFixed(1)}m (${(i.lengthM * i.widthM).toFixed(0)} m²)${parts.length ? `: ${parts.join(', ')}` : ''}.${left.length ? ` Excluding ${listWords(left)}.` : ''}`
+  const left = [claim.excavator ? 'machine excavation' : '', claim.concrete ? 'the concrete' : ''].filter(Boolean)
+  const supply = !i.labour ? [] : [off.concrete ? 'the concrete' : '', off.mesh && i.meshLayers > 0 ? 'the reinforcement mesh' : '', off.hardcore && i.hardcoreMm > 0 ? 'the hardcore' : ''].filter(Boolean)
+  return `Raft foundation, ${i.lengthM.toFixed(1)}m × ${i.widthM.toFixed(1)}m (${(i.lengthM * i.widthM).toFixed(0)} m²)${parts.length ? `: ${parts.join(', ')}` : ''}.${left.length ? ` Excluding ${listWords(left)}.` : ''}${supply.length ? ` Supply of ${listWords(supply)} not included.` : ''}`
 }
 
 export function describeRaftFoundation(i: RaftDescriptionInput): string {
   const off = i.off ?? {}
+  const claim = claimOff(i)
   const lines: string[] = []
   const area = `${i.lengthM.toFixed(1)}m × ${i.widthM.toFixed(1)}m area`
-  if (!off.excavator) lines.push(`Strip the topsoil and excavate the ${area} by machine to formation level${off.spoil ? '' : ', taking the soil away from site'}.`)
-  else if (!off.spoil) lines.push('Take the excavated soil away from site.')
+  if (!claim.excavator) lines.push(`Strip the topsoil and excavate the ${area} by machine to formation level${claim.spoil ? '' : ', taking the soil away from site'}.`)
+  else if (!claim.spoil) lines.push('Take the excavated soil away from site.')
   const bed: string[] = []
-  if (!off.hardcore) bed.push(`${off.compaction ? 'Lay' : 'Lay and compact'} ${i.hardcoreMm}mm of hardcore`)
-  if (!off.blinding) bed.push(bed.length ? `then ${i.blindingMm}mm of sand blinding` : `Lay ${i.blindingMm}mm of sand blinding`)
-  if (!off.dpm) bed.push(bed.length ? 'and lay a damp-proof membrane over it, lapped and taped' : 'Lay a damp-proof membrane, lapped and taped')
+  // (a thickness of 0 means none: nothing is said of it)
+  if (!claim.hardcore && i.hardcoreMm > 0) bed.push(`${claim.compaction ? 'Lay' : 'Lay and compact'} ${i.hardcoreMm}mm of hardcore`)
+  if (!claim.blinding && i.blindingMm > 0) bed.push(bed.length ? `then ${i.blindingMm}mm of sand blinding` : `Lay ${i.blindingMm}mm of sand blinding`)
+  if (!claim.dpm) bed.push(bed.length ? 'and lay a damp-proof membrane over it, lapped and taped' : 'Lay a damp-proof membrane, lapped and taped')
   if (bed.length) lines.push(`${bed.join(', ')}.`)
-  if (i.underSlabInsulationMm > 0 && !off.underSlabInsulation) lines.push(`Lay ${i.underSlabInsulationMm}mm of insulation board ${off.dpm ? '' : 'over the membrane, '}under the whole slab.`)
-  if (i.edgeInsulation && !off.edgeInsulation) lines.push('Fix edge insulation board round the perimeter.')
-  const mesh = off.mesh ? '' : `fix ${i.meshLayers === 0 ? 'no reinforcement mesh' : i.meshLayers === 1 ? 'one layer of A393 mesh' : 'two layers of A393 mesh (top and bottom)'}${off.chairs ? '' : ' on chairs'}${i.meshLayers === 0 ? '' : ', lapped'}`
-  if (!off.formwork) lines.push(mesh ? `Form the edges and ${mesh}.` : 'Form the edges.')
-  else if (mesh && i.meshLayers > 0) lines.push(`${mesh.charAt(0).toUpperCase() + mesh.slice(1)}.`)
-  if (i.edgeBeam && !off.concrete) lines.push(`Form a thickened edge beam round the perimeter, ${i.edgeBeam.widthMm}mm wide and ${i.edgeBeam.depthMm}mm deep.`)
-  if (!off.concrete) lines.push(`Pour the ${i.slabThicknessMm}mm ${i.concreteMix} ready-mixed concrete slab${i.pumped && !off.pump ? ' by pump' : ''}, level it and power-float the surface.`)
+  if (i.underSlabInsulationMm > 0 && !claim.underSlabInsulation) lines.push(`Lay ${i.underSlabInsulationMm}mm of insulation board ${claim.dpm ? '' : 'over the membrane, '}under the whole slab.`)
+  if (i.edgeInsulation && !claim.edgeInsulation) lines.push('Fix edge insulation board round the perimeter.')
+  const mesh = claim.mesh || i.meshLayers === 0 ? '' : `fix ${i.meshLayers === 1 ? 'one layer of A393 mesh' : 'two layers of A393 mesh (top and bottom)'}${claim.chairs ? '' : ' on chairs'}, lapped`
+  if (!claim.formwork) lines.push(mesh ? `Form the edges and ${mesh}.` : 'Form the edges.')
+  else if (mesh) lines.push(`${mesh.charAt(0).toUpperCase() + mesh.slice(1)}.`)
+  if (i.edgeBeam && !claim.concrete) lines.push(`Form a thickened edge beam round the perimeter, ${i.edgeBeam.widthMm}mm wide and ${i.edgeBeam.depthMm}mm deep.`)
+  if (!claim.concrete) lines.push(`Pour the ${i.slabThicknessMm}mm ${i.concreteMix} ready-mixed concrete slab${i.pumped && !claim.pump ? ' by pump' : ''}, level it and power-float the surface.`)
+  const supply = (what: string, weStill: string) => (i.labour ? `the supply of ${what} (we ${weStill})` : what)
   const left = [
     off.excavator ? 'stripping the topsoil and excavating by machine' : '',
     off.spoil ? 'taking the soil away from site' : '',
-    off.hardcore ? 'the hardcore' : '',
+    off.hardcore ? supply('the hardcore', 'lay it') : '',
     off.compaction ? 'mechanical compaction of the hardcore' : '',
-    off.blinding ? 'the sand blinding' : '',
-    off.dpm ? 'the damp-proof membrane' : '',
-    off.underSlabInsulation ? 'the insulation under the slab' : '',
-    off.edgeInsulation ? 'the edge insulation' : '',
-    off.formwork ? 'the edge formwork' : '',
-    off.mesh ? 'the reinforcement mesh' : '',
-    off.chairs ? 'the mesh chairs and spacers' : '',
-    off.concrete ? (i.edgeBeam ? 'the ready-mixed concrete for the slab and edge beam' : 'the ready-mixed concrete for the slab') : '',
+    off.blinding ? supply('the sand blinding', 'lay it') : '',
+    off.dpm ? supply('the damp-proof membrane', 'lay it') : '',
+    off.underSlabInsulation ? supply('the insulation under the slab', 'lay it') : '',
+    off.edgeInsulation ? supply('the edge insulation', 'fix it') : '',
+    off.formwork ? supply('the edge formwork', 'fix it') : '',
+    off.mesh ? supply('the reinforcement mesh', 'fix it') : '',
+    off.chairs ? supply('the mesh chairs and spacers', 'fix them') : '',
+    off.concrete ? supply(i.edgeBeam ? 'the ready-mixed concrete for the slab and edge beam' : 'the ready-mixed concrete for the slab', 'pour it') : '',
     off.pump ? 'pumping the concrete' : '',
   ].filter(Boolean)
-  lines.push(`Not included: ${left.map(x => `${x}, `).join('')}the engineer\'s design, any changes to the mesh or thickness they require, services passing through the slab, or the walls and floor finishes on top of it.`)
+  const changes = i.meshLayers === 0 ? 'any reinforcement or change to the thickness they require' : 'any changes to the mesh or thickness they require'
+  lines.push(`Not included: ${left.map(x => `${x}, `).join('')}the engineer\'s design, ${changes}, services passing through the slab, or the walls and floor finishes on top of it.`)
   return lines.join('\n')
 }

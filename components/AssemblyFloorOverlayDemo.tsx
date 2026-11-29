@@ -128,7 +128,7 @@ export default function AssemblyFloorOverlayDemo({ onClose, onSave, labourTrades
   const lineIds = materialLines.map(l => l.layerId)
   const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
   const off = { compound: isOff('compound'), primer: isOff('primer'), edgeStrip: isOff('edge-strip'), ply: isOff('ply'), fixings: isOff('ply-fixings') }
-  const descInput = g ? { areaM2: g.areaM2, kind, thicknessMm, primer: g.primerLitres > 0, edgeStrip: g.edgeStripLm > 0, off } : null
+  const descInput = g ? { areaM2: g.areaM2, kind, thicknessMm, primer: g.primerLitres > 0, edgeStrip: g.edgeStripLm > 0, off, labourPriced: labourCostedLines.length > 0 } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeFloorOverlayShort(descInput) : '')

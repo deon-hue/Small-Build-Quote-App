@@ -138,37 +138,45 @@ export const listWords = (a: string[]): string => (a.length <= 1 ? a.join('') : 
 /** The sentence a quote line ends with, naming what was unticked and would otherwise be expected ('' when nothing). */
 export const excludingSentence = (a: string[]): string => (a.length ? ` Excluding ${listWords(a)}.` : '')
 
+/** Is any labour in the price (a labour line with a trade and hours above 0)? */
+export const labourIsPriced = (lines: readonly { tradeId: string; hours: number }[], trades: readonly { id: string }[]): boolean => lines.some(l => l.hours > 0 && trades.some(t => t.id === l.tradeId))
+
+/** A material unticked: while labour is priced we still build or fit it and only its supply is left out ('the supply of the blocks (we lay them)'); with no labour priced it is simply not included. `weStill` finishes 'we …'. */
+export const notSupplied = (what: string, weStill: string, labour: boolean): string => (labour ? `the supply of ${what} (we ${weStill})` : what)
+
 /** The mortar lines left out, in words; null when the cement and the sand are both in the price. `of` names whose mortar, e.g. 'inner leaf '. */
-export function mortarLeftOut(cementOff: boolean, sandOff: boolean, of = ''): string | null {
-  if (cementOff && sandOff) return `the ${of}mortar materials`
-  if (cementOff) return `the cement for the ${of}mortar`
-  if (sandOff) return `the sand for the ${of}mortar`
+export function mortarLeftOut(cementOff: boolean, sandOff: boolean, of = '', labour = false): string | null {
+  if (cementOff && sandOff) return notSupplied(`the ${of}mortar materials`, 'mix them', labour)
+  if (cementOff) return notSupplied(`the cement for the ${of}mortar`, 'mix it', labour)
+  if (sandOff) return notSupplied(`the sand for the ${of}mortar`, 'mix it', labour)
   return null
 }
 
-/** What of a chosen finish is still priced: the words to claim (null: claim nothing) and what to name as left out. */
+/** What of a chosen finish is still priced: the words to claim (null: claim nothing) and what to name as left out. With labour priced the finish is still done, so it is still claimed and only the supply is left out. */
 export interface FinishPriced { claim: string | null; leftOut: string[] }
 
-export function insideFinishPriced(finish: FinishType, ids: readonly string[], off: ReadonlySet<string>, where = ''): FinishPriced {
+export function insideFinishPriced(finish: FinishType, ids: readonly string[], off: ReadonlySet<string>, where = '', labour = false): FinishPriced {
   const full = FINISH_TYPE_CONFIG[finish].label.toLowerCase()
   const gone = (id: string) => switchedOff(ids, off, id)
+  const without = (claim: string | null, what: string, weStill: string): FinishPriced => ({ claim: labour ? full : claim, leftOut: [notSupplied(what, weStill, labour)] })
   if (finish === 'none') return { claim: full, leftOut: [] }
-  if (finish === 'wet-plaster') return gone('plaster') ? { claim: null, leftOut: [`wet plaster${where}`] } : { claim: full, leftOut: [] }
+  if (finish === 'wet-plaster') return gone('plaster') ? without(null, `wet plaster${where}`, 'apply it') : { claim: full, leftOut: [] }
   const board = gone('lining')
   const fixing = gone(finish === 'dot-dab' ? 'adhesive' : 'battens')
-  if (board && fixing) return { claim: null, leftOut: [`${finish === 'dot-dab' ? 'dot and dab plasterboard' : 'battens and plasterboard'}${where}`] }
-  if (board) return { claim: finish === 'dot-dab' ? null : 'timber battens', leftOut: [`plasterboard${where}`] }
-  if (fixing) return { claim: 'plasterboard lining', leftOut: [`${finish === 'dot-dab' ? 'dot and dab adhesive' : 'timber battens'}${where}`] }
+  if (board && fixing) return without(null, `${finish === 'dot-dab' ? 'dot and dab plasterboard' : 'battens and plasterboard'}${where}`, 'fix them')
+  if (board) return without(finish === 'dot-dab' ? null : 'timber battens', `plasterboard${where}`, 'fix it')
+  if (fixing) return without('plasterboard lining', `${finish === 'dot-dab' ? 'dot and dab adhesive' : 'timber battens'}${where}`, finish === 'dot-dab' ? 'fix the boards' : 'fix them')
   return { claim: full, leftOut: [] }
 }
 
-export function outsideFinishPriced(finish: ExternalFinishType, ids: readonly string[], off: ReadonlySet<string>): FinishPriced {
+export function outsideFinishPriced(finish: ExternalFinishType, ids: readonly string[], off: ReadonlySet<string>, labour = false): FinishPriced {
   const full = EXTERNAL_FINISH_CONFIG[finish].label.toLowerCase()
   const gone = (id: string) => switchedOff(ids, off, id)
-  if (finish === 'render' && gone('render_ext')) return { claim: null, leftOut: ['external render'] }
-  if (finish === 'brick-slip' && gone('brick_slip')) return { claim: null, leftOut: ['brick slip cladding'] }
+  const without = (claim: string | null, what: string, weStill: string): FinishPriced => ({ claim: labour ? full : claim, leftOut: [notSupplied(what, weStill, labour)] })
+  if (finish === 'render' && gone('render_ext')) return without(null, 'external render', 'apply it')
+  if (finish === 'brick-slip' && gone('brick_slip')) return without(null, 'brick slip cladding', 'fix it')
   // the block face is still there, unpainted
-  if (finish === 'painted-block' && gone('masonry_paint')) return { claim: 'fair-faced block', leftOut: ['masonry paint'] }
+  if (finish === 'painted-block' && gone('masonry_paint')) return without('fair-faced block', 'masonry paint', 'apply it')
   return { claim: full, leftOut: [] }
 }
 
@@ -276,12 +284,14 @@ export default function AssemblyMasonryWallDemo({ context = 'partition', onClose
     })
   }, [wastePct, blockType, finishType, isExternal, externalFinish, rateOverrides, layerSides, sidesEligibleLayerIds])
 
-  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds): string {
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
     const ids = layers.map(l => l.id)
-    const gone = (id: string) => switchedOff(ids, off, id)
+    const out = (id: string) => switchedOff(ids, off, id)   // unticked: its supply is not in the price
+    const gone = (id: string) => !labour && out(id)         // not claimed at all: with labour priced we still build or fit it
     const noBlocks = gone('blocks')
-    const inner = insideFinishPriced(finishType, ids, off, isExternal ? ' inside' : '')
-    const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, ids, off)
+    const inner = insideFinishPriced(finishType, ids, off, isExternal ? ' inside' : '', labour)
+    const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, ids, off, labour)
     const parts = (isExternal
       ? [
           `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high external blockwork wall`,
@@ -301,20 +311,20 @@ export default function AssemblyMasonryWallDemo({ context = 'partition', onClose
       text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
     }
     const leftOut = [
-      noBlocks ? 'the blocks' : null,
-      mortarLeftOut(gone('cement'), gone('sand')),
-      openings.length && gone('lintel') ? 'the lintels over the openings' : null,
-      isExternal && gone('dpc') ? 'the damp-proof course' : null,
+      out('blocks') ? notSupplied('the blocks', 'lay them', labour) : null,
+      mortarLeftOut(out('cement'), out('sand'), '', labour),
+      openings.length && out('lintel') ? notSupplied('the lintels over the openings', 'fit them', labour) : null,
+      isExternal && out('dpc') ? notSupplied('the damp-proof course', 'lay it', labour) : null,
       ...(outer ? outer.leftOut : []),
       ...inner.leftOut,
     ].filter(Boolean) as string[]
     return text + excludingSentence(leftOut)
   }
-  const [description, setDescription] = useCalcState('AssemblyMasonryWallDemo', 'description', buildAutoDescription)
+  const [description, setDescription] = useCalcState('AssemblyMasonryWallDemo', 'description', () => buildAutoDescription())
   // the quote wording follows the settings until it is edited by hand (it used to be a snapshot, only changed by the regenerate button).
-  // One saved with a line unticked, before the words knew about that, is the generated text with nothing unticked: it follows too.
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too.
   const autoDescription = buildAutoDescription()
-  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()))
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
   const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
   useEffect(() => {
     if (autoDescription === lastAutoDescription.current) return

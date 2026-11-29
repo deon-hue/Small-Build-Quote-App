@@ -31,6 +31,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
+import { labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 import { costFromBasics, type PricedFromBasics } from '@/components/assembly-basics-pricing'
 import type { AssemblyBasics } from '@/lib/assembly-basics'
 
@@ -181,7 +182,7 @@ export default function AssemblyPadFoundationDemo({ onClose, onSave, labourTrade
     excavator: gone('excavator'), spoil: gone('spoil'), blinding: gone('blinding'), formwork: gone('formwork'), rebar: gone('rebar'), starters: gone('starters'), concrete: gone('concrete'),
     compaction: gone('plate'), pump: gone('pump-visit') || gone('pump-m3'), barrows: gone('barrows'),
   }
-  const descInput = g ? { groups: groups.map(x => ({ count: x.count, lengthMm: x.lengthMm, widthMm: x.widthMm, depthMm: x.depthMm })), blindingMm, concreteMix: mix, formwork, rebar: rebarOn && rebarKg > 0, starters, placing: placingMethod, off } : null
+  const descInput = g ? { groups: groups.map(x => ({ count: x.count, lengthMm: x.lengthMm, widthMm: x.widthMm, depthMm: x.depthMm })), blindingMm, concreteMix: mix, formwork, rebar: rebarOn && rebarKg > 0, starters, placing: placingMethod, off, labour: labourIsPriced(labourLines, labourTrades) } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyPadFoundationDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyPadFoundationDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describePadFoundationShort(descInput) : '')

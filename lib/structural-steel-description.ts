@@ -1,7 +1,7 @@
 // The words for the Steel Beams, Columns & Posts calculator on the quote: a short line (printed on the quote) and the full member-by-member description (the "What's included" text). Pure, so they follow the members
 // until edited by hand. No imports needed from the engine: the screen passes in each member already worded (its `parts`).
 // A cost line unticked in the breakdown is not in the price, so nothing here promises it and it is listed under "Not included": pricedSteelwork gives the members with those things taken out (the screen asks the
-// engine only for their words).
+// engine only for their words). With the labour still priced, an unticked material is only its SUPPLY: we still fix it, and the supply is listed as not included.
 
 import type { SteelMember } from './structural-steel-units'
 
@@ -11,6 +11,10 @@ export interface SteelDescriptionMember {
   /** plain phrases from the engine: "203 × 133 UB 25 steel beam, 4.20m long, bearing on padstones, shop primed" */
   parts: string[]
   name: string
+  /** no padstones are priced under this beam's ends */
+  noPadstones?: boolean
+  /** no base plate is priced to this post (only a cap plate is welded to it) */
+  noBasePlate?: boolean
 }
 export interface SteelDescriptionInput {
   members: SteelDescriptionMember[]
@@ -23,28 +27,46 @@ export interface SteelDescriptionInput {
   engineerOff?: boolean
   /** the unticked things in plain words */
   notIncluded?: string[]
+  /** things we still fix whose supply is not in the price, in plain words */
+  supply?: string[]
 }
 
 const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 const withParts = (i: SteelDescriptionInput) => i.members.filter(x => x.parts.length > 0)
 const nameOf = (x: SteelDescriptionMember) => `${x.ref.trim() || x.name}${x.location.trim() ? ` (${x.location.trim()})` : ''}`
 
+/** "the supply of the steel beam (we fix it)" for a thing we fix but do not supply */
+function supplyOnlyWords(thing: string): string {
+  const bare = thing.replace(/ \([^()]*\)$/, '')
+  const we = bare.startsWith('the concrete pads') ? 'we cast them' : /^(padstones|base plates|holding-down bolts|end plates|the fixings)/.test(bare) ? 'we fix them' : 'we fix it'
+  return `the supply of ${thing} (${we})`
+}
+/** a member's phrase without the padstones or the base plate it does not have priced */
+function asPriced(p: string, x: SteelDescriptionMember): string {
+  let out = p
+  if (x.noPadstones) out = out.replace(', bearing on padstones', '')
+  if (x.noBasePlate) out = out.includes(' on base plates on concrete pads') ? out.replace(' on base plates', '') : out.replace(', on base plates', '')
+  return out
+}
+
 export function describeSteelworkShort(i: SteelDescriptionInput): string {
   const m = withParts(i)
   if (m.length === 0) return i.notIncluded?.length ? 'Structural steelwork: see what is not included.' : 'Structural steelwork: beams, columns and posts.'
-  return `Structural steelwork: ${list(m.map(nameOf))}.`
+  const supply = i.supply?.length ? ` (supply of ${i.supply.length > 3 ? 'some materials' : list(i.supply)} not included)` : ''
+  return `Structural steelwork: ${list(m.map(nameOf))}${supply}.`
 }
 
 export function describeSteelwork(i: SteelDescriptionInput): string {
   const m = withParts(i)
-  const notIncluded = `Not included: ${(i.notIncluded ?? []).map(x => `${x}, `).join('')}the foundations beyond any pads listed, floor or roof timbers carried by the members, making good, plastering or decorating.`
+  const notIncluded = `Not included: ${[...(i.supply ?? []).map(supplyOnlyWords), ...(i.notIncluded ?? [])].map(x => `${x}, `).join('')}the foundations beyond any pads listed, floor or roof timbers carried by the members, making good, plastering or decorating.`
   if (m.length === 0) return i.notIncluded?.length ? notIncluded : 'Structural steelwork: beams, columns and posts.'
-  const lines: string[] = ['Supply and fix the structural members below.']
-  for (const x of m) lines.push(`${nameOf(x)}: ${x.parts.join('; ')}.`)
+  const lines: string[] = [i.supply?.length ? 'Fix the structural members below.' : 'Supply and fix the structural members below.']
+  for (const x of m) lines.push(`${nameOf(x)}: ${x.parts.map(p => asPriced(p, x)).join('; ')}.`)
   if (i.anySteelContractor) lines.push('Where a steelwork contractor supplies and fixes the steel, their price covers the supply, delivery and fixing of the steel.')
   if (i.hiabVisits > 0) lines.push(`${i.hiabVisits === 1 ? 'A Hiab or lorry crane lifts' : `${i.hiabVisits} Hiab or lorry crane visits lift`} the steel into place.`)
   if (i.engineer) lines.push(`The steel is to the structural engineer's design and calculations${i.buildingControl ? ', with the Building Control notice and inspections' : ''}; the sections priced are indicative until the design is issued.`)
-  else if (i.engineerOff && i.buildingControl) lines.push('The Building Control notice and inspections are included.')
+  // the notice is still priced when the engineer is not (unticked, or not asked for)
+  else if (i.buildingControl) lines.push('The Building Control notice and inspections are included.')
   if (i.occupied) lines.push('The house is lived in: floors and furniture are protected and the dust is kept down.')
   lines.push(notIncluded)
   return lines.join('\n')
@@ -77,10 +99,20 @@ export interface PricedSteelwork {
   hiabOff: boolean
   engineerOff: boolean
   buildingControlOff: boolean
+  /** the things we still fix whose supply is unticked, in plain words */
+  supply?: string[]
 }
 
-/** `words` asks the engine for one member's phrases (the `parts` of lib/structural-steel-units.ts calculateSteelwork for that member alone) */
-export function pricedSteelwork(members: SteelMember[], ids: readonly string[], off: ReadonlySet<string>, words: (m: SteelMember) => string[]): PricedSteelwork {
+/**
+ * `words` asks the engine for one member's phrases (the `parts` of lib/structural-steel-units.ts calculateSteelwork for that member alone). `supply`: the unticked material lines whose work is still priced, so
+ * they stay in the words and only their supply is left out.
+ */
+export function pricedSteelwork(members: SteelMember[], ids: readonly string[], off: ReadonlySet<string>, words: (m: SteelMember) => string[], supply?: ReadonlySet<string>): PricedSteelwork {
+  const supplied = new Set([...(supply ?? [])].filter(id => off.has(id) && ids.includes(id)))
+  if (supplied.size > 0) {
+    const gone = new Set([...off].filter(id => !supplied.has(id)))
+    return { ...pricedSteelwork(members, ids, gone, words), supply: pricedSteelwork(members, ids, supplied, words).notIncluded }
+  }
   const parts: Record<string, string[]> = {}
   const claims = new Map<string, { off: string[]; kept: boolean }>()
   const views = members.flatMap((m): SteelMember[] => {

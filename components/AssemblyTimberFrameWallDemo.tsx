@@ -21,7 +21,7 @@ import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
 import { switchedOff } from '@/lib/switched-off'
-import { excludingSentence } from '@/components/AssemblyMasonryWallDemo'
+import { excludingSentence, labourIsPriced, notSupplied } from '@/components/AssemblyMasonryWallDemo'
 import {
   calculateTimberFrameGeometry, calculateTimberFrameWallCost,
   type TimberFrameWallInput, type CladdingOrientation, type AssemblyOpening, type AssemblyLayerDef, type CostedLine,
@@ -267,10 +267,13 @@ export default function AssemblyTimberFrameWallDemo({ onClose, onSave, labourTra
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, section, sheathing, cladding, orientation, insulation, insulationMm, extraInsulationMm, vcl, lining, rateOverrides])
 
-  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed.
-  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds): string {
+  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed; with labour priced we still build or fit it, so only its supply is left out.
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
     const ids = layers.map(l => l.id)
-    const gone = (id: string) => switchedOff(ids, off, id)
+    const out = (id: string) => switchedOff(ids, off, id)
+    const gone = (id: string) => !labour && out(id)
+    const left = (id: string, what: string, weStill: string) => (out(id) ? notSupplied(what, weStill, labour) : null)
     const parts = [`${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high timber frame wall`]
     if (!gone('studs')) parts.push(`${section.label} studs at ${centresMm}mm centres`)
     const sheathed = sheathing !== 'none' && !gone('sheathing')
@@ -289,26 +292,26 @@ export default function AssemblyTimberFrameWallDemo({ onClose, onSave, labourTra
       text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
     }
     const leftOut = [
-      gone('studs') ? 'the studs' : null,
-      gone('plates') ? 'the sole and top plates' : null,
-      openings.length && gone('headers') ? 'the header timber over the openings' : null,
-      gone('dpc') ? 'the damp-proof course' : null,
-      gone('sheathing') ? 'the sheathing' : null,
-      gone('membrane') ? 'the breather membrane' : null,
-      gone('insulation') ? 'the insulation between the studs' : null,
-      gone('extra_insulation') ? 'the insulation over the studs' : null,
-      gone('vcl') ? 'the vapour control layer' : null,
-      gone('lining') ? 'the internal lining' : null,
-      gone('cladding') ? 'the cladding' : null,
-      gone('battens') ? 'the cavity battens' : null,
-      gone('counter_battens') ? 'the counter-battens' : null,
+      left('studs', 'the studs', 'fit them'),
+      left('plates', 'the sole and top plates', 'fit them'),
+      openings.length ? left('headers', 'the header timber over the openings', 'fit it') : null,
+      left('dpc', 'the damp-proof course', 'lay it'),
+      left('sheathing', 'the sheathing', 'fix it'),
+      left('membrane', 'the breather membrane', 'fix it'),
+      left('insulation', 'the insulation between the studs', 'fit it'),
+      left('extra_insulation', 'the insulation over the studs', 'fit it'),
+      left('vcl', 'the vapour control layer', 'fix it'),
+      left('lining', 'the internal lining', 'fix it'),
+      left('cladding', 'the cladding', 'fix it'),
+      left('battens', 'the cavity battens', 'fix them'),
+      left('counter_battens', 'the counter-battens', 'fix them'),
     ].filter(Boolean) as string[]
     return text + excludingSentence(leftOut)
   }
-  const [description, setDescription] = useCalcState('AssemblyTimberFrameWallDemo', 'description', buildAutoDescription)
-  // One saved with a line unticked, before the words knew about that, is the generated text with nothing unticked: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const [description, setDescription] = useCalcState('AssemblyTimberFrameWallDemo', 'description', () => buildAutoDescription())
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
   const autoDescription = buildAutoDescription()
-  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()))
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
   const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
   useEffect(() => {
     if (autoDescription === lastAutoDescription.current) return

@@ -34,7 +34,7 @@ import {
   OpeningsEditor, newOpeningId, MaterialsListButtons,
 } from '@/components/assembly-ui'
 import {
-  FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, MasonryElevationSvg, insideFinishPriced, outsideFinishPriced,
+  FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, MasonryElevationSvg, insideFinishPriced, outsideFinishPriced, labourIsPriced,
   type FinishType, type FinishTypeConfig, type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
@@ -169,11 +169,12 @@ export default function AssemblySolidBrickWallDemo({ onClose, onSave, labourTrad
   // The customer's description follows the settings until it is edited by hand
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(NS, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(NS, 'detailOverride', null)
-  // (a cost line unticked in the breakdown is not claimed)
+  // (a cost line unticked in the breakdown is not claimed; with labour priced a material is still built or fitted, so only its supply is left out)
+  const labour = labourIsPriced(labourLines, labourTrades)
   const layerIds = layers.map(l => l.id)
   const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
-  const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, layerIds, disabledLayerIds)
-  const inner = internalFinish === 'none' ? null : insideFinishPriced(internalFinish, layerIds, disabledLayerIds, ' inside')
+  const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, layerIds, disabledLayerIds, labour)
+  const inner = internalFinish === 'none' ? null : insideFinishPriced(internalFinish, layerIds, disabledLayerIds, ' inside', labour)
   const off = {
     facingBricks: gone('facing_bricks'), commonBricks: gone('common_bricks'), mortarBinder: gone('mortar_binder'), mortarSand: gone('mortar_sand'),
     lintel: gone('lintel'), padstones: gone('padstones'), arch: gone('arch'), dpc: gone('dpc'), movementJoints: gone('movement_joints'),
@@ -183,9 +184,9 @@ export default function AssemblySolidBrickWallDemo({ onClose, onSave, labourTrad
     lengthMm, heightMm, thickness, bond, facing, backing, mortar, lintel,
     openingCount: openings.length,
     // (unpainted, the brick is simply the brick: there is no "fair-faced block" finish to name on a brick wall)
-    outsideFinish: outer && outer.leftOut.length === 0 ? outer.claim! : 'none',
+    outsideFinish: outer && (labour || outer.leftOut.length === 0) ? outer.claim! : 'none',
     insideFinish: inner?.claim || 'none',
-    movementJointSpacingMm, off,
+    movementJointSpacingMm, off, labour,
   }
   const description = descriptionOverride ?? describeSolidBrickShort(descInput)
   const detail = detailOverride ?? describeSolidBrick(descInput)

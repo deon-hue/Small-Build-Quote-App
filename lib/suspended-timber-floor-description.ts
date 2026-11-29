@@ -19,6 +19,8 @@ export interface SuspendedTimberDescriptionInput {
   groundCover: 'none' | 'gravel' | 'concrete'
   /** What is unticked in the cost breakdown, so the words do not promise it. Left out, the words are as they always were. */
   off?: SuspendedTimberOff
+  /** True when labour is priced: an unticked material is then still laid or fitted by us, and only its supply is left out. */
+  labourPriced?: boolean
 }
 
 /** Each true means that cost line is unticked. */
@@ -40,16 +42,19 @@ const KIND_NAME: Record<SuspendedTimberDescriptionInput['kind'], string> = {
 const DECK_NAME = { 'chipboard-22': '22mm T&G P5 chipboard', 'ply-18': '18mm T&G plywood' }
 
 export function describeSuspendedTimberFloorShort(i: SuspendedTimberDescriptionInput): string {
-  const off = i.off ?? {}
+  // with labour priced every line is still fitted: the line claims them all and notes whose supply is left out
+  const un = i.off ?? {}
+  const off: SuspendedTimberOff = i.labourPriced ? {} : un
   const joists = off.joists ? '' : `47 × ${i.joistDepthMm}mm ${i.grade} joists at ${i.centresMm}mm centres spanning ${i.spanM.toFixed(1)}m`
   const rest = listOf([!off.deck && `${DECK_NAME[i.deck]} decking`, i.insulationMm > 0 && !off.insulation && `${i.insulationMm}mm insulation`])
   const body = joists && rest ? `${joists}, with ${rest}` : joists || rest
-  const left = listOf([off.joists && 'joists', off.deck && 'decking', i.insulationMm > 0 && off.insulation && 'insulation'])
-  return `Suspended timber ${KIND_NAME[i.kind]}, ${i.areaM2.toFixed(1)}m²${body ? `: ${body}` : ''}${left ? ` (${left} not included)` : ''}.`
+  const left = listOf([un.joists && 'joists', un.deck && 'decking', i.insulationMm > 0 && un.insulation && 'insulation'])
+  return `Suspended timber ${KIND_NAME[i.kind]}, ${i.areaM2.toFixed(1)}m²${body ? `: ${body}` : ''}${left ? ` (${i.labourPriced ? 'supply of ' : ''}${left} not included)` : ''}.`
 }
 
 export function describeSuspendedTimberFloor(i: SuspendedTimberDescriptionInput): string {
-  const off = i.off ?? {}
+  const un = i.off ?? {}
+  const off: SuspendedTimberOff = i.labourPriced ? {} : un
   const lines: string[] = []
   if (i.kind === 'ground') {
     if (i.groundCover !== 'none') {
@@ -76,11 +81,13 @@ export function describeSuspendedTimberFloor(i: SuspendedTimberDescriptionInput)
   if (i.insulationMm > 0 && !off.insulation) lines.push(`Fit ${i.insulationMm}mm mineral wool insulation between the joists${i.kind === 'ground' ? (off.netting ? '' : ', held up on netting') : ' for sound and warmth'}.`)
   if (i.vcl && !off.vcl) lines.push('Lay a vapour control layer over the joists.')
   if (!off.deck) lines.push(`Fix ${DECK_NAME[i.deck]} over the whole floor (${i.areaM2.toFixed(1)}m²), ${off.deckFixings ? 'with the joints staggered' : 'glued and screwed with the joints staggered'}, leaving it ready for the floor covering.`)
-  const missing = listOf([
-    off.coverMembrane && 'the membrane over the ground', off.cover && (i.groundCover === 'concrete' ? 'the concrete oversite' : 'the gravel'), off.plates && 'the wall plates', off.dpc && 'the DPC',
-    off.hangers && 'the joist hangers', off.joists && 'the joists', off.strutting && 'the strutting', off.insulation && 'the insulation', off.netting && 'the netting to hold the insulation',
-    off.vcl && 'the vapour control layer', off.deck && 'the decking', off.deckFixings && 'the screws and adhesive for the decking',
+  // every line here is a material: with labour priced it is only its supply that is left out
+  const unticked = listOf([
+    un.coverMembrane && 'the membrane over the ground', un.cover && (i.groundCover === 'concrete' ? 'the concrete oversite' : 'the gravel'), un.plates && 'the wall plates', un.dpc && 'the DPC',
+    un.hangers && 'the joist hangers', un.joists && 'the joists', un.strutting && 'the strutting', un.insulation && 'the insulation', un.netting && 'the netting to hold the insulation',
+    un.vcl && 'the vapour control layer', un.deck && 'the decking', un.deckFixings && 'the screws and adhesive for the decking',
   ])
+  const missing = i.labourPriced && unticked ? `the supply of ${unticked} (we fit it)` : unticked
   lines.push(`Not included: ${i.kind === 'ground' ? 'the sleeper walls and the air bricks and vents through the walls (priced separately), ' : 'the ceiling under the floor (priced under Plastering & Boarding), any steel beams the joists bear on, '}or the floor finish on top.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

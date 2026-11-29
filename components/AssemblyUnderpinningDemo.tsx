@@ -27,6 +27,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
+import { labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 import { costFromBasics, type PricedFromBasics } from '@/components/assembly-basics-pricing'
 import type { AssemblyBasics } from '@/lib/assembly-basics'
 
@@ -161,8 +162,10 @@ export default function AssemblyUnderpinningDemo({ onClose, onSave, labourTrades
   // The customer's description follows the pins until it's edited by hand; a cost line unticked in the breakdown is not claimed
   const layerIds = layers.map(l => l.id)
   const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
-  const off = { skips: gone('skips'), concrete: gone('concrete'), dryPack: gone('dry_pack'), formwork: gone('formwork'), rebar: gone('rebar'), props: gone('props') }
-  const descInput = g ? { lengthM: g.lengthM, pinCount: g.pinCount, pinLengthMm, pinWidthMm, depthMm, dryPackMm, concreteMix: mix, rebar: rebarOn && rebarKg > 0, support: supportOn, off } : null
+  // props ticked with no props or no weeks on hire price nothing: that is not claimed, it is named as not included
+  const noPropsPriced = supportOn && !!g && g.propWeeks <= 0
+  const off = { skips: gone('skips'), concrete: gone('concrete'), dryPack: gone('dry_pack'), formwork: gone('formwork'), rebar: gone('rebar'), props: gone('props') || noPropsPriced }
+  const descInput = g ? { lengthM: g.lengthM, pinCount: g.pinCount, pinLengthMm, pinWidthMm, depthMm, dryPackMm, concreteMix: mix, rebar: rebarOn && rebarKg > 0, support: supportOn, off, labour: labourIsPriced(labourLines, labourTrades) } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyUnderpinningDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyUnderpinningDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeUnderpinningShort(descInput) : '')
@@ -228,7 +231,7 @@ export default function AssemblyUnderpinningDemo({ onClose, onSave, labourTrades
         <div>
           {g && (<>
             <UnderpinSectionSvg depthMm={depthMm} dryPackMm={dryPackMm} pinWidthMm={pinWidthMm} support={supportOn} />
-            {g.warnings.map((w, i) => (
+            {[...g.warnings, ...(noPropsPriced ? ['Props and needles are ticked, but the number of props or the weeks on hire is 0: none is priced, and the quote says propping is not included.'] : [])].map((w, i) => (
               <div key={i} style={{ fontSize: 11, color: '#c0392b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '4px 8px', marginTop: 6 }}>⚠ {w}</div>
             ))}
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8, lineHeight: 1.5 }}>

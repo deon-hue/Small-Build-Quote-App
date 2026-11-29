@@ -44,7 +44,7 @@ export const LAID: Record<UfhFloor, string> = {
   joisted: 'between the joists on spreader plates',
 }
 
-/** how the pipe is laid when the floor fixing (clip rail, panels or plates) is unticked, so it is not claimed */
+/** how the pipe is laid when neither the floor fixing (clip rail, panels or plates) nor laying it is priced, so it is not claimed */
 const PLAIN_LAID: Record<UfhFloor, string> = { screed: 'in the screed', overlay: 'over the existing floor', joisted: 'between the joists' }
 
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -151,7 +151,8 @@ export default function AssemblyUfhDemo({ onClose, onSave, labourTrades = [], ex
   const zoneWords = (zoneId: string, floor: UfhFloor) => {
     const fixingOff = switchedOff(lineIds, disabledLayerIds, `fix|${zoneId}`)
     return {
-      laid: fixingOff ? PLAIN_LAID[floor] : LAID[floor],
+      // the fixing is still fitted while the laying is priced, so how the pipe is laid is still said then
+      laid: fixingOff && gone(`fit|${zoneId}`) ? PLAIN_LAID[floor] : LAID[floor],
       ...(fixingOff ? { fixingOff: UFH_FLOORS[floor].fixingName.toLowerCase() } : {}),
       pipeOff: gone(`pipe|${zoneId}`), layOff: gone(`fit|${zoneId}`), actuatorsOff: gone(`actuators|${zoneId}`), thermostatOff: gone(`stat|${zoneId}`),
     }
@@ -223,7 +224,7 @@ export default function AssemblyUfhDemo({ onClose, onSave, labourTrades = [], ex
 
       {/* An engine error is a banner above the controls, never instead of them: typing a value digit by digit passes through invalid ones. */}
       {!result.ok && <div style={{ color: '#c0392b', fontSize: 12, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '6px 10px', marginBottom: 10 }}>⚠ {result.error}</div>}
-      {r && r.warnings.map((w, i) => (
+      {r && [...(r.zoneSummaries.length > 0 && r.manifolds === 0 ? ['The manifolds are set to 0: no manifold, fitting, mixing group, wiring centre or commissioning is priced (the manifold actuators still are), and the words list the manifold and commissioning as not included.'] : []), ...r.warnings].map((w, i) => (
         <div key={i} style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 4, padding: '4px 8px', marginBottom: 6 }}>⚠ {w}</div>
       ))}
 

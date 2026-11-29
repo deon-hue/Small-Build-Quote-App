@@ -10,9 +10,17 @@ export interface PlumbingDescriptionRoom {
   specials: string[]
   /** plumber days when the room is priced by the day, otherwise null */
   days: number | null
-  /** true when we supply the sanitaryware and radiators in this room */
+  /** true when `items` are things we supply and fit: their supply is priced */
   weSupply: boolean
-  /** in a room we supply: fittings whose supply line is unticked, so they are fitted only */
+  /** fittings we supply as an allowance (a PC sum, no product chosen) and fit */
+  allowance?: string[]
+  /** in a room where we supply something: connections and the like with nothing to supply */
+  plain?: string[]
+  /** in a room where we supply something: the fittings the client supplies */
+  client?: string[]
+  /** the client supplies something in this room */
+  clientSupplies?: boolean
+  /** fittings whose supply is not in the price (unticked, or no price), so they are fitted only */
   fitOnly?: string[]
   /** items whose supply is priced but whose fitting line is unticked */
   supplyOnly?: string[]
@@ -32,8 +40,12 @@ export interface PlumbingDescriptionInput {
   notIncluded?: string[]
   /** the pressure test line is unticked: nothing is said to be tested */
   testOff?: boolean
-  /** every room's own fitting work is unticked */
+  /** no room work is priced: there are no rooms with fittings, days or special fittings (none added, or all unticked) */
   noRoomWork?: boolean
+  /** there is room work, but no fitting priced one by one (only days or special fittings) */
+  noFittings?: boolean
+  /** none of the fittings priced needs a waste pipe (radiators, an outside tap...) */
+  noWaste?: boolean
   /** heating pipework drawn on the plan and priced, when there is some */
   pipework?: {
     /** 'copper' or 'plastic' */
@@ -53,10 +65,10 @@ export interface PlumbingDescriptionInput {
     supply?: boolean
     /** false when every pipe laying line is unticked */
     install?: boolean
-    /** the elbow and tee lines are all unticked */
+    /** the elbow and tee lines are all unticked, and so is making the joints */
     fittingsOff?: boolean
-    /** the clips and sundries line is unticked */
-    clipsOff?: boolean
+    /** the elbow and tee lines are all unticked but making the joints is priced: they are fitted, not supplied */
+    fittingsFitOnly?: boolean
     /** connecting the radiators is unticked */
     connectOff?: boolean
   }
@@ -64,8 +76,11 @@ export interface PlumbingDescriptionInput {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
+/** every fitting this room says we fit, however it is supplied */
+const fitted = (r: PlumbingDescriptionRoom) => [...r.items, ...(r.allowance ?? []), ...(r.plain ?? []), ...(r.client ?? []), ...(r.fitOnly ?? [])]
+
 export function describePlumbingShort(i: PlumbingDescriptionInput): string {
-  const rooms = i.rooms.filter(r => r.items.length > 0 || r.specials.length > 0 || r.days !== null || (r.fitOnly?.length ?? 0) > 0 || (r.supplyOnly?.length ?? 0) > 0)
+  const rooms = i.rooms.filter(r => fitted(r).length > 0 || r.specials.length > 0 || r.days !== null || (r.supplyOnly?.length ?? 0) > 0)
   if (rooms.length === 0 && i.wholeHouse.length === 0 && !i.pipework) return (i.notIncluded?.length ?? 0) > 0 && !i.tested ? 'Plumbing installation: nothing is included in this price.' : 'Plumbing installation.'
   const parts: string[] = []
   if (rooms.length > 0) {
@@ -81,18 +96,24 @@ export function describePlumbing(i: PlumbingDescriptionInput): string {
   const lines: string[] = []
   lines.push(i.noRoomWork
     ? 'Plumbing work as listed below.'
-    : `Supply and install the plumbing to each room below: hot, cold and waste pipework to each fitting, with the fittings ${i.testOff ? 'connected and left working' : 'connected, tested and left working'}.`)
+    : i.noFittings
+      ? 'Plumbing work to each room below, as listed.'
+      : `Supply and install the plumbing to each room below: ${i.noWaste ? 'pipework' : 'hot, cold and waste pipework'} to each fitting, with the fittings ${i.tested ? 'connected, tested and left working' : 'connected and left working'}.`)
   for (const r of i.rooms) {
     const supplyOnly = (r.supplyOnly?.length ?? 0) > 0 ? ` Supply only, not fitted: ${r.supplyOnly!.join(', ')}.` : ''
     if (r.days !== null) {
       lines.push(`${r.name}: plumbing work by a plumber for ${plural(r.days, 'day', 'days')}.${r.specials.length > 0 ? ` Install ${r.specials.join(', ')}.` : ''}${supplyOnly}`)
       continue
     }
-    const fitOnly = r.fitOnly ?? []
-    if (r.items.length === 0 && r.specials.length === 0 && fitOnly.length === 0 && !supplyOnly) continue
+    if (fitted(r).length === 0 && r.specials.length === 0 && !supplyOnly) continue
+    const group = (list: string[] | undefined, tag: string) => (list?.length ? `${list.join(', ')}${tag}` : '')
+    // supply is said group by group, so one tag never covers an item it is not true of
     const body = [
-      r.items.length > 0 ? `${r.items.join(', ')}${r.weSupply ? ' (supplied and fitted)' : ''}` : '',
-      fitOnly.length > 0 ? `${fitOnly.join(', ')} (fitted only)` : '',
+      group(r.items, r.weSupply ? ' (supplied and fitted)' : ''),
+      group(r.allowance, ' (supplied as an allowance and fitted)'),
+      group(r.plain, ''),
+      group(r.client, ' (client-supplied)'),
+      group(r.fitOnly, ' (fitted only)'),
     ].filter(Boolean).join('; ')
     // "no standard fittings" is only said of a room that never had any, not of one whose fittings are unticked
     let line = body ? `${r.name}: ${body}.` : r.unticked ? `${r.name}:` : `${r.name}: no standard fittings.`
@@ -109,13 +130,15 @@ export function describePlumbing(i: PlumbingDescriptionInput): string {
     const list = per.length > 0 ? per.length > 1 ? `${per.slice(0, -1).join(', ')} and ${per[per.length - 1]}` : per[0] : `about ${Math.round(p.pipeM)} m of ${sizes}`
     const verb = p.supply === false ? 'install' : p.install === false ? 'supply' : 'supply and install'
     const who = `${p.install === false ? 'for' : p.connectOff ? 'to' : 'connecting'} ${plural(p.radiators, 'radiator or towel rail', 'radiators or towel rails')}${p.kW > 0 ? ` (about ${p.kW.toFixed(1)} kW in all)` : ''}`
-    const done = [p.install !== false && !p.clipsOff ? 'clipped' : '', i.testOff ? '' : 'tested'].filter(Boolean).join(' and ')
+    // (the pipe is still clipped when only the clips themselves are left out)
+    const done = [p.install !== false ? 'clipped' : '', i.tested ? 'tested' : ''].filter(Boolean).join(' and ')
+    const bends = p.fittingsOff ? '' : p.fittingsFitOnly ? ', with its elbows and tees fitted (their supply not included)' : ', with its elbows and tees'
     // (with no kW there is no plan behind it, so the pipe is not claimed to be sized section by section)
-    lines.push(`Heating pipework: ${verb} ${p.material} heating pipe, flow and return${p.kW > 0 ? ', sized for the heat each section carries' : ''}: ${list}${p.fittingsOff ? '' : ', with its elbows and tees'}, ${who}${done ? `, ${done}` : ''}.`)
+    lines.push(`Heating pipework: ${verb} ${p.material} heating pipe, flow and return${p.kW > 0 ? ', sized for the heat each section carries' : ''}: ${list}${bends}, ${who}${done ? `, ${done}` : ''}.`)
   }
   if (i.wholeHouse.length > 0) lines.push(`Whole house: ${i.wholeHouse.join(', ')}.`)
   if (i.tested) lines.push('On completion the pipework is pressure tested and commissioned.')
-  const anyClient = i.rooms.some(r => !r.weSupply && r.items.length > 0)
+  const anyClient = i.rooms.some(r => r.clientSupplies ?? (!r.weSupply && r.items.length > 0))
   const off = (i.notIncluded ?? []).map(x => `${x}, `).join('')
   lines.push(`Not included: ${off}${anyClient ? 'sanitaryware, taps and radiators where the client supplies them, ' : ''}the boiler, hot water cylinder or heat pump and their gas, flue and electrical connections (priced separately), tiling, making good plaster and decoration after pipe runs, or any drainage outside the building.`)
   return lines.join('\n')

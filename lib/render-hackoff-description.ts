@@ -7,6 +7,8 @@ export interface RenderHackoffDescriptionWall {
   parts: string[]
   /** cost lines of this wall unticked in the breakdown */
   off?: { protect?: boolean; wash?: boolean; repoint?: boolean; scaffold?: boolean }
+  /** is the labour for this wall's work still priced? Unticked materials are then "supply not included, we do it" */
+  fits?: { protect?: boolean; wash?: boolean; repoint?: boolean }
 }
 
 export interface RenderHackoffDescriptionInput {
@@ -38,22 +40,34 @@ export function describeRenderHackoff(i: RenderHackoffDescriptionInput): string 
   const off = i.off ?? {}
   const lines: string[] = [off.rubble ? 'Hack off the existing render from the outside walls below.' : 'Hack off the existing render from the outside walls below and take the rubble away from site.']
   // a phrase whose materials line is unticked is cut back to what is still priced
-  for (const w of walls) lines.push(`${w.name}: ${list(w.parts.map(p =>
-    w.off?.wash && p === 'the bare masonry brushed down and washed' ? 'the bare masonry brushed down'
-      : w.off?.repoint && p.endsWith('of the brickwork repointed') ? `${p} (mortar and materials not included)` : p))}.`)
-  if (!walls.every(w => w.off?.protect)) lines.push('Windows, doors and the ground are masked up and sheeted to keep the dust and stones off them while we work.')
+  /** an unticked material that is still used: its labour is priced */
+  const unsupplied = (w: RenderHackoffDescriptionWall, k: 'protect' | 'wash' | 'repoint') => !!w.off?.[k] && !!w.fits?.[k]
+  const dropped = (w: RenderHackoffDescriptionWall, k: 'protect' | 'wash' | 'repoint') => !!w.off?.[k] && !w.fits?.[k]
+  for (const w of walls) lines.push(`${w.name}: ${list(w.parts.flatMap(p => {
+    if (p === 'the bare masonry brushed down and washed') return [dropped(w, 'wash') ? 'the bare masonry brushed down' : unsupplied(w, 'wash') ? `${p} (supply of the fungicide wash not included)` : p]
+    if (p.endsWith('of the brickwork repointed')) return dropped(w, 'repoint') ? [] : [unsupplied(w, 'repoint') ? `${p} (mortar and materials not included)` : p]
+    return [p]
+  }))}.`)
+  // "dust sheeting to Front wall", or without the names when it is every wall
+  const to = (some: RenderHackoffDescriptionWall[]) => (some.length === walls.length ? '' : ` to ${list(some.map(w => w.name))}`)
+  if (!walls.every(w => dropped(w, 'protect'))) {
+    const own = walls.filter(w => unsupplied(w, 'protect'))
+    lines.push(`Windows, doors and the ground are masked up and sheeted to keep the dust and stones off them while we work${own.length ? ` (supply of the sheeting and masking${to(own)} not included)` : ''}.`)
+  }
   if (i.asbestosTests > 0) lines.push(`${plural(i.asbestosTests, 'sample', 'samples')} of the old coating ${i.asbestosTests === 1 ? 'is' : 'are'} tested for asbestos before it is hacked off.`)
   const away = [i.skips > 0 ? plural(i.skips, 'skip', 'skips') : '', i.grabLoads > 0 ? plural(i.grabLoads, 'grab lorry load', 'grab lorry loads') : ''].filter(Boolean).join(' and ')
   if (away) lines.push(`The rubble is cleared to ${away} and taken away by a licensed carrier.`)
   const noScaffold = walls.filter(w => w.off?.scaffold)
   if (i.scaffold && noScaffold.length < walls.length) lines.push(`Scaffold is included for the work${noScaffold.length > 0 ? `, except to ${list(noScaffold.map(w => w.name))}` : ''}.`)
-  // "dust sheeting to Front wall", or without the names when it is every wall
-  const to = (some: RenderHackoffDescriptionWall[]) => (some.length === walls.length ? '' : ` to ${list(some.map(w => w.name))}`)
   const missing: string[] = []
-  const noProtect = walls.filter(w => w.off?.protect), noWash = walls.filter(w => w.off?.wash), noRepoint = walls.filter(w => w.off?.repoint)
-  if (noProtect.length) missing.push(`dust sheeting and masking${to(noProtect)}`)
-  if (noWash.length) missing.push(`a fungicide wash${to(noWash)}`)
-  if (noRepoint.length) missing.push(`mortar and materials for the repointing${to(noRepoint)}`)
+  const each = (k: 'protect' | 'wash' | 'repoint', own: (where: string) => string, none: (where: string) => string) => {
+    const supply = walls.filter(w => unsupplied(w, k)), gone = walls.filter(w => dropped(w, k))
+    if (supply.length) missing.push(own(to(supply)))
+    if (gone.length) missing.push(none(to(gone)))
+  }
+  each('protect', w => `the supply of dust sheeting and masking${w} (we put it up)`, w => `dust sheeting and masking${w}`)
+  each('wash', w => `the supply of the fungicide wash${w} (we apply it)`, w => `a fungicide wash${w}`)
+  each('repoint', w => `the supply of mortar and materials for the repointing${w} (we do the repointing)`, w => `repointing${w}`)
   if (i.scaffold && noScaffold.length) missing.push(`scaffold${to(noScaffold)}`)
   if (off.rubble) missing.push('skips or a grab lorry and taking the rubble away')
   if (off.asbestos) missing.push('testing the old coating for asbestos')

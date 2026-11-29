@@ -21,7 +21,7 @@ import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
 import { switchedOff } from '@/lib/switched-off'
-import { excludingSentence } from '@/components/AssemblyMasonryWallDemo'
+import { excludingSentence, labourIsPriced, notSupplied } from '@/components/AssemblyMasonryWallDemo'
 import {
   calculateWallCost, studPositionsMm,
   type WallInput, type AssemblyOpening, type AssemblyLayerDef, type CostedLine,
@@ -221,16 +221,19 @@ export default function AssemblyWallDemo({ system = 'timber', onClose, onSave, l
   }, [cfg, wastePct, rateOverrides, layerSides, insulationType, insulationMm, studDepth])
 
   // A quote-facing description — sizing and openings, in plain language. It follows the settings until it is typed over; "↻ Regenerate" writes it again from the current numbers.
-  // A cost line unticked in the breakdown is not claimed.
-  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds): string {
+  // A cost line unticked in the breakdown is not claimed; with labour priced we still build or fit it, so only its supply is left out.
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
     const ids = layers.map(l => l.id)
-    const gone = (id: string) => switchedOff(ids, off, id)
+    const out = (id: string) => switchedOff(ids, off, id)
+    const gone = (id: string) => !labour && out(id)
     const parts = [`${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high ${cfg.descriptor}`]
     if (!gone('studs')) parts.push(`studs at ${centresMm}mm centres`)
     if (doubleTopPlate && !gone('plates')) parts.push(cfg.topPlateLabel.toLowerCase())
     if ((layerSides.sheathing ?? 1) === 2 && !gone('sheathing')) parts.push('sheathed both faces')
     if (!gone('lining')) parts.push((layerSides.lining ?? 2) === 2 ? 'plasterboard both faces' : 'plasterboard one face')
-    if (!gone('insulation')) parts.push(`${insulationMm}mm ${STUD_INSULATION_TYPES[insulationType].label.toLowerCase()} between the studs`)   // (a new calculator starts with the insulation on)
+    // the insulation's tick is the same switch as its 'None' choice, so unticked there is none at all (never 'we fit it')
+    if (!out('insulation')) parts.push(`${insulationMm}mm ${STUD_INSULATION_TYPES[insulationType].label.toLowerCase()} between the studs`)   // (a new calculator starts with the insulation on)
     let text = parts.join(', ') + '.'
     if (openings.length) {
       const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
@@ -238,17 +241,18 @@ export default function AssemblyWallDemo({ system = 'timber', onClose, onSave, l
     }
     const metal = system === 'metal'
     const leftOut = [
-      gone('studs') ? (metal ? 'the metal studs' : 'the studs') : null,
-      gone('plates') ? (metal ? 'the head and sole track' : 'the head and sole plates') : null,
-      openings.length && gone('headers') ? (metal ? 'the boxed head track over the openings' : 'the header timber over the openings') : null,
-      gone('lining') ? 'plasterboard' : null,
+      out('studs') ? notSupplied(metal ? 'the metal studs' : 'the studs', 'fit them', labour) : null,
+      out('plates') ? notSupplied(metal ? 'the head and sole track' : 'the head and sole plates', 'fit them', labour) : null,
+      openings.length && out('headers') ? notSupplied(metal ? 'the boxed head track over the openings' : 'the header timber over the openings', 'fit it', labour) : null,
+      labour && (layerSides.sheathing ?? 1) === 2 && out('sheathing') ? notSupplied('the sheathing', 'fix it', labour) : null,
+      out('lining') ? (labour ? notSupplied('the plasterboard', 'fix it', labour) : 'plasterboard') : null,
     ].filter(Boolean) as string[]
     return text + excludingSentence(leftOut)
   }
-  const [description, setDescription] = useCalcState('AssemblyWallDemo', 'description', buildAutoDescription)
-  // One saved with a line unticked, before the words knew about that, is the generated text with nothing unticked: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const [description, setDescription] = useCalcState('AssemblyWallDemo', 'description', () => buildAutoDescription())
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
   const autoDescription = buildAutoDescription()
-  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()))
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
   const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
   useEffect(() => {
     if (autoDescription === lastAutoDescription.current) return

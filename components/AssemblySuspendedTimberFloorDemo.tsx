@@ -179,7 +179,7 @@ export default function AssemblySuspendedTimberFloorDemo({ onClose, onSave, labo
   }
   const descInput = g ? {
     kind, areaM2: g.areaM2, spanM: g.spanM, centresMm, joistDepthMm, grade: grade.toUpperCase(), carry, extraJoists: g.extraJoists, sleeperRows: g.sleeperRows, strutting: g.struttingLm > 0,
-    insulationMm: g.insulationMm, vcl: g.vclAreaM2 > 0, deck, groundCover: g.groundCover, off,
+    insulationMm: g.insulationMm, vcl: g.vclAreaM2 > 0, deck, groundCover: g.groundCover, off, labourPriced: labourCostedLines.length > 0,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

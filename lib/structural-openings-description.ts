@@ -1,7 +1,8 @@
 // The words for the Structural Openings calculator on the quote: a short line (printed on the quote) and the full opening-by-opening description (the "What's included" text). Pure, so they follow the openings until
 // edited by hand. No imports needed from the engine: the screen passes in each opening already worded (its `parts`).
 // A cost line unticked in the breakdown is not in the price, so nothing here promises it and it is listed under "Not included": pricedStructural gives the openings with those things taken out (the screen asks the
-// engine only for their words), and pricedWallSteel does the same for the steel set up with the steel calculators' options (Windows and Doors uses it too).
+// engine only for their words), and pricedWallSteel does the same for the steel set up with the steel calculators' options (Windows and Doors uses it too). With the labour still priced, an unticked material is
+// only its SUPPLY: we still fit it, and the supply is listed as not included.
 
 import type { StructuralOpening } from './structural-openings-units'
 import type { WallMember, WallSteel } from './wall-steel'
@@ -12,6 +13,10 @@ export interface StructuralDescriptionOpening {
   /** plain phrases from the engine: "a new opening 2.40 x 2.10m cut in the existing solid brick wall (load-bearing), with a 203 × 133 UB 25 steel beam, two padstones, ..." */
   parts: string[]
   name: string
+  /** it carries load */
+  loadBearing?: boolean
+  /** the engineer's calculations for this opening: in the price, unticked, or not asked for at all (not said = in the price) */
+  engineer?: 'priced' | 'unticked' | 'none'
 }
 export interface StructuralDescriptionInput {
   openings: StructuralDescriptionOpening[]
@@ -29,32 +34,63 @@ export interface StructuralDescriptionInput {
   dustOff?: boolean
   /** the unticked things in plain words */
   notIncluded?: string[]
+  /** a cut in a load-bearing wall, which is what needs temporary support (not said = any cut) */
+  anySupport?: boolean
+  /** a lintel goes over an opening (with no steel either, nothing is said to carry the load) */
+  anyLintel?: boolean
+  /** things we still fit whose supply is not in the price, in plain words */
+  supply?: string[]
 }
 
 const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 const withParts = (i: StructuralDescriptionInput) => i.openings.filter(x => x.parts.length > 0)
 const nameOf = (x: StructuralDescriptionOpening) => `${x.ref.trim() || x.name}${x.location.trim() ? ` (${x.location.trim()})` : ''}`
+/** neither steel nor a lintel is in the price over any opening */
+const nothingOver = (i: StructuralDescriptionInput) => !!i.nothingOver || (i.anySteel === false && i.anyLintel === false)
+
+/** "the supply of the steel beam (we fit it)" for a thing we fit but do not supply */
+export function supplyOnlyWords(thing: string): string {
+  const bare = thing.replace(/ \([^()]*\)$/, '')
+  if (bare === 'making good the jambs') return 'the supply of the materials to make good the jambs (we make good)'
+  const we = bare.startsWith('the concrete pads') ? 'we cast them' : /^(padstones|base plates|weep vents|cavity closers|end plates|connections|the steel posts)/.test(bare) ? 'we fit them' : 'we fit it'
+  return `the supply of ${thing} (${we})`
+}
+/** " (supply of the steel beam not included)" for the short line ('' = everything is supplied) */
+export const supplyShortWords = (things: string[]) => (things.length ? ` (supply of ${things.length > 3 ? 'some materials' : list(things)} not included)` : '')
 
 export function describeStructuralOpeningsShort(i: StructuralDescriptionInput): string {
   const o = withParts(i)
   if (o.length === 0) return 'Structural openings in walls, with the steelwork to carry the load above.'
-  const what = i.nothingOver ? '' : ` with ${i.anySteel === false ? 'lintels' : 'steelwork'}`
-  return `Structural ${o.length === 1 ? 'opening' : 'openings'} in walls${what}: ${list(o.map(nameOf))}.`
+  const what = nothingOver(i) ? '' : ` with ${i.anySteel === false ? 'lintels' : 'steelwork'}`
+  return `Structural ${o.length === 1 ? 'opening' : 'openings'} in walls${what}: ${list(o.map(nameOf))}${supplyShortWords(i.supply ?? [])}.`
 }
 
 export function describeStructuralOpenings(i: StructuralDescriptionInput): string {
   const o = withParts(i)
   if (o.length === 0) return 'Structural openings in walls, with the steelwork to carry the load above.'
   const over = i.anySteel === false ? 'lintels' : 'steelwork'
-  const withWhat = [i.anyCut && !i.propsOff && 'temporary support while the wall is cut', !i.nothingOver && `the ${over} to carry the load above`].filter(Boolean) as string[]
+  const withWhat = [(i.anySupport ?? i.anyCut) && !i.propsOff && 'temporary support while the wall is cut', !nothingOver(i) && `the ${over} to carry the load above`].filter(Boolean) as string[]
   const lines: string[] = [`Form the structural openings below${withWhat.length ? `, with ${withWhat.join(' and ')}` : ''}.`]
   for (const x of o) lines.push(`${nameOf(x)}: ${x.parts.join('; ')}.`)
   if (i.anySteelContractor) lines.push('Where a steelwork contractor supplies and fixes the steel, their price covers the supply, delivery and fixing of the steel.')
-  if (i.anyLoadBearing && i.engineerOff) { if (i.buildingControl) lines.push('The Building Control notice and inspections are included.') }
-  else if (i.anyLoadBearing && i.anySteel === false) lines.push(`The openings are formed to the structural engineer's advice${i.buildingControl ? ', with the Building Control notice and inspections' : ''}.`)
-  else if (i.anyLoadBearing) lines.push(`The steel is to the structural engineer's design and calculations${i.buildingControl ? ', with the Building Control notice and inspections' : ''}; the sections priced are indicative until the design is issued.`)
+  // the engineer is only claimed for the load-bearing openings that have the calculations in the price
+  const bearing = o.filter(x => x.loadBearing)
+  const told = bearing.some(x => x.engineer !== undefined)
+  const designed = bearing.filter(x => (x.engineer ?? 'priced') === 'priced')
+  const without = bearing.filter(x => x.engineer === 'unticked' || x.engineer === 'none')
+  const bc = i.buildingControl ? ', with the Building Control notice and inspections' : ''
+  if (i.anyLoadBearing && (i.engineerOff || (told && designed.length === 0))) { if (i.buildingControl) lines.push('The Building Control notice and inspections are included.') }
+  else if (i.anyLoadBearing && told && without.length > 0) lines.push(`The structural engineer's design and calculations are included for ${list(designed.map(nameOf))}${bc}; any steel sections priced are indicative until the design is issued.`)
+  else if (i.anyLoadBearing && i.anySteel === false) lines.push(`The openings are formed to the structural engineer's advice${bc}.`)
+  else if (i.anyLoadBearing) lines.push(`The steel is to the structural engineer's design and calculations${bc}; the sections priced are indicative until the design is issued.`)
   if (i.occupied && !i.dustOff) lines.push('The house is lived in: floors and furniture are protected and the dust is kept down.')
-  lines.push(`Not included: ${(i.notIncluded ?? []).map(x => `${x}, `).join('')}the door or window and its frame, plastering the reveals, decorating, or making good the floor and ceiling.`)
+  let left = i.notIncluded ?? []
+  // calculations that were never asked for are said to be left out too
+  if (bearing.some(x => x.engineer === 'none')) {
+    const words = "the structural engineer's calculations"
+    left = [...left.filter(x => !x.startsWith(words)), designed.length > 0 ? `${words} (${without.map(x => x.ref.trim() || x.name).join(', ')})` : words]
+  }
+  lines.push(`Not included: ${[...(i.supply ?? []).map(supplyOnlyWords), ...left].map(x => `${x}, `).join('')}the door or window and its frame, plastering the reveals, decorating, or making good the floor and ceiling.`)
   return lines.join('\n')
 }
 
@@ -145,9 +181,17 @@ export interface PricedStructural {
   engineerOff: boolean
   dustOff: boolean
   buildingControlOff: boolean
+  /** the things we still fit whose supply is unticked, in plain words */
+  supply?: string[]
 }
 
-export function pricedStructural(openings: StructuralOpening[], ids: readonly string[], off: ReadonlySet<string>, tools: StructuralTools): PricedStructural {
+/** `supply`: the unticked material lines whose work is still priced, so they stay in the words and only their supply is left out */
+export function pricedStructural(openings: StructuralOpening[], ids: readonly string[], off: ReadonlySet<string>, tools: StructuralTools, supply?: ReadonlySet<string>): PricedStructural {
+  const supplied = new Set([...(supply ?? [])].filter(id => off.has(id) && ids.includes(id)))
+  if (supplied.size > 0) {
+    const gone = new Set([...off].filter(id => !supplied.has(id)))
+    return { ...pricedStructural(openings, ids, gone, tools), supply: pricedStructural(openings, ids, supplied, tools).notIncluded }
+  }
   const parts: Record<string, string[]> = {}
   const claims: { words: string; off: boolean; ref: string }[] = []
   const views = openings.map(o => {

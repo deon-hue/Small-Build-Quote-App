@@ -109,6 +109,8 @@ export function priceDrainageCalcFromScope(o: { canonicalId: string; spec: unkno
           items: ai.items.map(x => ({
             name: x.name.trim() || `${UTILITIES[x.utility].label} ${WORK_LABEL[x.work].toLowerCase()}`, utility: UTILITY_WORDS[x.utility], work: x.work, lengthM: x.lengthM,
             dug: x.dig === 'machine' ? 'by machine' : 'by hand', crosses: SVC_SURFACE_LABEL[x.surface].split(' (')[0].toLowerCase(), box: x.box && UTILITIES[x.utility].boxEach > 0, laid: UTILITIES[x.utility].laid,
+            // (some work has no utility charge at all, so none is said to be included)
+            off: { charge: !r.lines.some(l => l.id === `charge|${x.id}` && l.unitCost > 0) },
           })), totalLm: r.totalLm,
         }
         return {

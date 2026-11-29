@@ -97,10 +97,14 @@ export default function AssemblyStructuralOpeningsDemo({ onClose, onSave, labour
   }, [openings, jobSituationId, buildingControl, dustProtection, stockState])
   const r = result.ok ? result.r : null
 
+  /** whether the engineer's calculations for an opening are in the price, unticked, or not asked for */
+  const engineerOf = (id: string, off: ReadonlySet<string>) => (!(r?.lines ?? []).some(l => l.id === `engineer|${id}`) ? 'none' as const : off.has(`engineer|${id}`) ? 'unticked' as const : 'priced' as const)
   /** what the words are written from: the openings as listed, and each one's phrase */
-  const wordsFrom = (listed: StructuralOpening[], partsOf: (id: string) => string[]): StructuralDescriptionInput => ({
-    openings: listed.map(x => ({ ref: x.ref, location: x.location, name: 'Structural opening', parts: partsOf(x.id) })).filter(x => x.parts.length > 0),
+  const wordsFrom = (listed: StructuralOpening[], partsOf: (id: string) => string[], off: ReadonlySet<string> = new Set()): StructuralDescriptionInput => ({
+    openings: listed.map(x => ({ ref: x.ref, location: x.location, name: 'Structural opening', parts: partsOf(x.id), loadBearing: x.loadBearing, engineer: engineerOf(x.id, off) })).filter(x => x.parts.length > 0),
     anyCut: listed.some(x => x.formed === 'cut-existing'),
+    anySupport: listed.some(x => x.formed === 'cut-existing' && x.loadBearing),
+    anyLintel: listed.some(x => x.over === 'concrete' || x.over === 'steel-cavity' || x.over === 'steel-box'),
     anyLoadBearing: listed.some(x => x.loadBearing),
     anySteelContractor: listed.some(x => (x.over === undefined ? x.steelBy === 'sub' && (x.beams > 0 || x.posts > 0) : x.over === 'steel' && cleanWallSteel(x.steelSpec).members.some(m => m.by === 'sub' && KIND_BY_ID[m.kind].steel))),
     anySteel: listed.some(x => (x.over === undefined ? x.beams > 0 || x.posts > 0 : x.over === 'steel' && cleanWallSteel(x.steelSpec).members.length > 0)),
@@ -110,15 +114,17 @@ export default function AssemblyStructuralOpeningsDemo({ onClose, onSave, labour
   const enginePartsOf = (id: string) => r?.openings.find(s => s.openingId === id)?.parts ?? []
   const descInput: StructuralDescriptionInput | null = r ? wordsFrom(openings, enginePartsOf) : null
   /** the words with the unticked cost lines left out: what is not in the price is not promised */
-  const describe = (off: ReadonlySet<string>) => {
+  const describe = (off: ReadonlySet<string>, work: { labourPriced: boolean }) => {
+    // with labour priced, an unticked material is only its supply (rubble, soil, galvanising, dust sheets and offcuts stay not included)
+    const supply = new Set(work.labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id) && !/^(st-)?(rubble|dust|pad-spoil|galv)(?=[-|])|^offcut/.test(l.id)).map(l => l.id) : [])
     const p = pricedStructural(openings, (r?.lines ?? []).map(l => l.id), off, {
       cleanSteel: cleanWallSteel,
       sectionFor: (spanM, load) => beamFor(spanM, load).section.label,
       words: o => priceOpenings({ openings: [o], jobSituationId, situations: DEFAULT_STRUCTURAL_SITUATIONS, buildingControl: false, dustProtection: false, rates: {} }).openings[0]?.parts[0] ?? '',
-    })
+    }, supply)
     const d: StructuralDescriptionInput = {
-      ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id)),
-      nothingOver: p.nothingOver, propsOff: p.propsOff, engineerOff: p.engineerOff, dustOff: p.dustOff, notIncluded: p.notIncluded,
+      ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id), off),
+      nothingOver: p.nothingOver, propsOff: p.propsOff, engineerOff: p.engineerOff, dustOff: p.dustOff, notIncluded: p.notIncluded, supply: p.supply,
     }
     if (p.buildingControlOff) d.buildingControl = false
     return { short: describeStructuralOpeningsShort(d), full: describeStructuralOpenings(d) }

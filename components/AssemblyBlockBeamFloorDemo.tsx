@@ -163,7 +163,7 @@ export default function AssemblyBlockBeamFloorDemo({ onClose, onSave, labourTrad
   }
   const descInput = g ? {
     areaM2: g.areaM2, spanM: g.spanM, beamCount: g.beamCount, extraBeams: g.extraBeams, centresMm, digDepthMm, hardcoreMm, blindingMm, insulationMm: g.insulationMm,
-    dpm: g.dpmAreaM2 > 0, edgeStrip: g.edgeStripLm > 0, dpcAtBearings: g.dpcLm > 0, crane: g.craneDays > 0, off,
+    dpm: g.dpmAreaM2 > 0, edgeStrip: g.edgeStripLm > 0, dpcAtBearings: g.dpcLm > 0, crane: g.craneDays > 0, off, labourPriced: labourCostedLines.length > 0,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

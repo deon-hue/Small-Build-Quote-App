@@ -149,7 +149,10 @@ export default function AssemblyDrainageDemo({ onClose, onSave, labourTrades = [
   const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
   const chamberWords = (k: ChamberKind) => `${chambers[k]} ${chambers[k] === 1 ? CHAMBER_WORDS[k][0] : CHAMBER_WORDS[k][1]}`
   const asked = CHAMBER_KINDS.filter(k => (chambers[k] ?? 0) > 0)
+  /** is the labour for this task priced? (a line added by hand may be any of them) */
+  const works = (key: string) => labourCostedLines.some(l => l.layerId === `suggested-${key}` || !l.layerId.startsWith('suggested-'))
   const descInput: DrainDescriptionInput | null = r ? {
+    fits: { lay: works('drain-lay'), surface: works('drain-surface'), chambers: works('drain-chambers') },
     runs: priced.map(x => ({ name: x.name.trim() || `${DRAIN_USE_LABEL[x.use]} drain`, what: `${x.size}mm ${DRAIN_USE_LABEL[x.use].toLowerCase()}`, lengthM: x.lengthM, depthMm: x.depthMm, dug: x.dig === 'machine' ? 'by machine' : 'by hand', crosses: SURFACE_LABEL[x.surface].split(' (')[0].toLowerCase(), pipeOff: gone(`pipe|${x.id}`), gravelOff: gone(`gravel|${x.id}`), reinstateOff: gone(`reinstate|${x.id}`) })),
     totalLm: r.totalLm, chambers: asked.filter(k => !gone(`chamber|${k}`)).map(chamberWords),
     connectExisting: gone('connect-existing') ? 0 : connectExisting, connectSewer: gone('connect-sewer') ? 0 : connectSewer, cctv: cctv && !gone('cctv'), importBackfill,

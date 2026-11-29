@@ -115,8 +115,10 @@ export default function AssemblyWasteDemo({ onClose, onSave, labourTrades = [] }
   const kindGone = (k: WasteKind) => switchedOff(lineIds, disabledLayerIds, id => id === `skip|${k}` || id === `grab|${k}`)
   const pricedQty = (start: string) => (r?.lines ?? []).filter(l => l.id.startsWith(start) && !disabledLayerIds.has(l.id)).reduce((s, l) => s + l.qty, 0)
   const kindWords = (k: WasteKind) => `${WASTE_KINDS[k].label.split(' (')[0].toLowerCase()}, ${r!.byKind[k].toFixed(1)}m³`
+  // our labour is the loading: the suggested task, or any labour while loading is asked for
+  const loading = labourCostedLines.some(l => loadLabour || l.layerId === 'suggested-waste-load')
   const descInput: WasteDescriptionInput | null = r ? {
-    kinds: KINDS.filter(k => r.byKind[k] > 0 && !kindGone(k)).map(kindWords),
+    loading, kinds: KINDS.filter(k => r.byKind[k] > 0 && !kindGone(k)).map(kindWords),
     skips: pricedQty('skip|'), grabLoads: pricedQty('grab|'), hazardous: gone('hazardous') ? 0 : hazardous, roadPermits: roadSkips > 0 && roadWeeks > 0 && !gone('permits'),
     off: { kinds: KINDS.filter(k => r.byKind[k] > 0 && kindGone(k)).map(kindWords), hazardous: gone('hazardous') ? hazardous : 0, permits: gone('permits') },
   } : null

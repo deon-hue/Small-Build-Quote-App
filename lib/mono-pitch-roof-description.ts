@@ -43,22 +43,41 @@ export interface MonoPitchDescriptionInput {
   openings: { kind: MonoPitchOpeningKind; widthMm: number; depthMm: number; trimmers: 2 | 3 }[]
   /** What is unticked, so the words do not promise it. Left out, the words are as they always were. */
   off?: MonoPitchOff
+  /** True when labour is priced: an unticked material is then still fitted by us, and only its supply is left out. */
+  labourPriced?: boolean
+  /** True when the labour to fit the rooflights is priced here: we fit them, and only their supply is left out. */
+  fittingRooflights?: boolean
 }
+
+// What is unticked in the breakdown, in plain words (every line here is a material)
+const leftOut = (off: MonoPitchOff) => [
+  off.rafters && 'the rafters', off.wallPlate && 'the wall plates', off.ledger && 'the ledger plate', off.ledgerBolts && 'the ledger anchor bolts', off.hangers && 'the joist hangers',
+  off.straps && 'the restraint straps', off.trimmers && 'the trimmers and headers round the rooflight openings', off.kerbTimber && 'the kerb timber to the rooflight openings', off.kerbCladding && 'the kerb cladding',
+  ...(off.other ?? []),
+].filter((s): s is string => !!s)
 
 export function describeMonoPitchRoofShort(i: MonoPitchDescriptionInput): string {
   if (i.rafterCount === 0) return 'Mono-pitch (lean-to) roof structure — not set up yet.'
-  const off = i.off ?? {}
+  // with labour priced every line is still fitted: the line claims them all and notes whose supply is left out
+  const un = i.off ?? {}
+  const off: MonoPitchOff = i.labourPriced ? {} : un
   const highOn = i.highWallConnection === 'ledger' ? !off.ledger : i.highWallConnection === 'roof' ? !off.joinTie : !off.wallPlate
   const highWall = i.highWallConnection === 'ledger' ? 'ledgered to the existing wall' : i.highWallConnection === 'roof' ? 'tied into the existing roof' : 'bearing on its own wall plate'
   const rafters = off.rafters ? '' : `${i.rafterCount} ${i.rafterSectionLabel} rafters${highOn ? `, ${highWall} at the high ${i.highWallConnection === 'roof' ? 'edge' : 'wall'}` : ''}`
   const openings = i.openings.length ? `${i.openings.length} rooflight ${plural(i.openings.length, 'opening', 'openings')}` : ''
   const body = rafters && openings ? `${rafters} and ${openings}` : rafters || openings
-  return `Mono-pitch (lean-to) roof structure, ${i.lengthM.toFixed(1)}m × ${i.spanM.toFixed(1)}m at ${i.pitchDeg}°${body ? `: ${body}` : ''}${i.ceiling === 'vaulted' ? ', with a vaulted ceiling' : ''}${off.rafters ? ' (rafters not included)' : ''}.`
+  const supply = i.labourPriced ? listOf([
+    un.rafters && 'rafters', i.highWallConnection === 'ledger' && un.ledger && 'ledger plate', i.highWallConnection === 'bearing' && un.wallPlate && 'wall plate',
+    i.highWallConnection === 'roof' && un.joinTie && 'ties to the existing roof',
+  ]) : ''
+  const left = supply ? ` (supply of ${supply} not included)` : off.rafters ? ' (rafters not included)' : ''
+  return `Mono-pitch (lean-to) roof structure, ${i.lengthM.toFixed(1)}m × ${i.spanM.toFixed(1)}m at ${i.pitchDeg}°${body ? `: ${body}` : ''}${i.ceiling === 'vaulted' ? ', with a vaulted ceiling' : ''}${left}.`
 }
 
 export function describeMonoPitchRoof(i: MonoPitchDescriptionInput): string {
   if (i.rafterCount === 0) return 'Nothing is set up yet, so there is nothing to describe.'
-  const off = i.off ?? {}
+  const supply = i.labourPriced ? leftOut(i.off ?? {}) : []
+  const off: MonoPitchOff = i.labourPriced ? {} : i.off ?? {}
   const lines: string[] = []
   lines.push(
     `${off.rafters ? 'Roof shape:' : `Rafters: ${i.rafterCount} × ${i.rafterSectionLabel} rafters at`} ${i.pitchDeg}° pitch, spanning ${i.spanM.toFixed(1)}m ` +
@@ -85,13 +104,13 @@ export function describeMonoPitchRoof(i: MonoPitchDescriptionInput): string {
     const joined = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]
     const kerb = !off.kerbTimber && !off.kerbCladding ? 'built up with a clad timber kerb' : !off.kerbTimber ? 'built up with a timber kerb' : !off.kerbCladding ? 'finished with plywood cladding to the kerb' : ''
     const how = [off.trimmers ? '' : 'framed with doubled or tripled rafters and headers', kerb].filter(Boolean).join(', and ')
-    lines.push(`Rooflight openings: ${plural(i.openings.length, 'an opening is', 'openings are')} formed in the roof for ${joined}.${how ? ` ${plural(i.openings.length, 'It is', 'Each is')} ${how}, ready for the rooflight to be fitted.` : ''} The rooflights themselves are supplied and fitted separately.`)
+    const after = i.fittingRooflights
+      ? `We fit the ${plural(i.openings.length, 'rooflight', 'rooflights')}; ${plural(i.openings.length, 'its', 'their')} supply is not included.`
+      : 'The rooflights themselves are supplied and fitted separately.'
+    lines.push(`Rooflight openings: ${plural(i.openings.length, 'an opening is', 'openings are')} formed in the roof for ${joined}.${how ? ` ${plural(i.openings.length, 'It is', 'Each is')} ${how}, ready for the rooflight to be fitted.` : ''} ${after}`)
   }
-  const missing = listOf([
-    off.rafters && 'the rafters', off.wallPlate && 'the wall plates', off.ledger && 'the ledger plate', off.ledgerBolts && 'the ledger anchor bolts', off.hangers && 'the joist hangers',
-    off.straps && 'the restraint straps', off.trimmers && 'the trimmers and headers round the rooflight openings', off.kerbTimber && 'the kerb timber to the rooflight openings', off.kerbCladding && 'the kerb cladding',
-    ...(off.other ?? []),
-  ])
-  lines.push(`Not included: ${i.openings.length ? 'the rooflights themselves, ' : ''}the roof covering, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
+  const missing = supply.length ? `the supply of ${listOf(supply)} (we fit it)` : listOf(leftOut(off))
+  const lights = !i.openings.length ? '' : i.fittingRooflights ? 'the supply of the rooflights, ' : 'the rooflights themselves, '
+  lines.push(`Not included: ${lights}the roof covering, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

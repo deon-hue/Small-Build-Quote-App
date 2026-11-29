@@ -34,16 +34,19 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 
+/** What is saved with the calculator, with the words the estimator typed over (absent or null = they follow the rooms; older saved calculators have neither) */
+type SavedElectrics = ElectricsSavedState & { descriptionOverride?: string | null; detailOverride?: string | null }
+
 interface Props {
   onClose?: () => void
-  onSave?: (result: { name: string; qty: number; location: string; description: string; detail?: string; lines: CostedLine[]; state?: ElectricsSavedState }) => void
+  onSave?: (result: { name: string; qty: number; location: string; description: string; detail?: string; lines: CostedLine[]; state?: SavedElectrics }) => void
   labourTrades?: BOLabourTrade[]
   /** Points placed on the Take-off plan, as room counts: they feed the rooms' counts, which follow the plan until typed over. */
   planRooms?: PlanRoom[]
   /** The rooms found on the Take-off plan (the Rooms tool): they can be added with their names and the usual points for their kind. A point placed in a room counts in the room of that name. */
   roomsOnPlan?: PlanRoomInfo[]
   /** What was saved with the Take-off item last time (rooms, fittings, situations, rates...), so reopening gives it back. */
-  initialState?: ElectricsSavedState
+  initialState?: SavedElectrics
 }
 
 const GROUP_COLOUR: Record<PointGroup, string> = { sockets: '#2563eb', switches: '#7c3aed', lighting: '#f59e0b', appliances: '#16a34a', safety: '#dc2626', data: '#0891b2' }
@@ -77,7 +80,8 @@ export function priceElectricsFromScope(o: { spec: unknown; labourTrades: BOLabo
     rooms: ai.rooms, wholeHouse: ai.wholeHouse, jobSituationId: ai.jobSituationId, situations: DEFAULT_SITUATIONS, pointRates: {}, fittingRates: {}, wholeHouseRates: {},
     profitPct: 20, rateOverrides: {}, disabledLayerIds: [], labourLines: [], miscMaterialLines: [], name: 'Electrical installation', location: '', qty: 1,
   }
-  const summary = `${r.roomCount} room${r.roomCount === 1 ? '' : 's'}, ${r.totalPoints} point${r.totalPoints === 1 ? '' : 's'}${r.fittingCount > 0 ? `, ${r.fittingCount} special fitting${r.fittingCount === 1 ? '' : 's'}` : ''}`
+  const unpriced = ai.rooms.some(x => x.fittings.some(f => f.supply === 'us' && !(f.fittingCost > 0)))
+  const summary = `${r.roomCount} room${r.roomCount === 1 ? '' : 's'}, ${r.totalPoints} point${r.totalPoints === 1 ? '' : 's'}${r.fittingCount > 0 ? `, ${r.fittingCount} special fitting${r.fittingCount === 1 ? '' : 's'}` : ''}${unpriced ? '; the fittings we supply have no price yet, so the words say their supply is not included until you add one' : ''}`
   return { name: 'Electrical installation', qty: 1, location: '', description: describeElectricsShort(d), detail: describeElectrics(d), lines, state, usualRooms: ai.usualRooms, summary }
 }
 
@@ -194,10 +198,10 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
   // the list that can be printed or downloaded: every priced line, as a schedule of the points
   const scheduleLines: CostedLine[] = enabledMaterialLines.map(l => ({ ...l, category: 'materials' as const }))
 
-  // The customer's description follows the rooms until it's edited by hand
-  const descInput: ElectricsDescriptionInput | null = r ? electricsDescriptionInput(rooms, wholeHouse, r, disabledLayerIds) : null
-  const [descriptionOverride, setDescriptionOverride] = useState<string | null>(null)
-  const [detailOverride, setDetailOverride] = useState<string | null>(null)
+  // The customer's description follows the rooms until it's edited by hand; what was typed over is saved with the calculator
+  const descInput: ElectricsDescriptionInput | null = r ? electricsDescriptionInput(rooms, wholeHouse, r, disabledLayerIds, rateOverrides) : null
+  const [descriptionOverride, setDescriptionOverride] = useState<string | null>(is?.descriptionOverride ?? null)
+  const [detailOverride, setDetailOverride] = useState<string | null>(is?.detailOverride ?? null)
   const description = descriptionOverride ?? (descInput ? describeElectricsShort(descInput) : '')
   const detail = detailOverride ?? (descInput ? describeElectrics(descInput) : '')
 
@@ -230,7 +234,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
         {r && <MaterialsListButtons qty={qty} lines={scheduleLines} title={`${name} — schedule of points`} location={location} description={description} compact />}
         {onSave && r && (
           <button onClick={() => onSave({ name, qty, location, description, detail, lines: [...enabledMaterialLines, ...labourCostedLines, ...(profitLine ? [profitLine] : [])],
-            state: { rooms, wholeHouse, jobSituationId, situations, pointRates, fittingRates, wholeHouseRates, profitPct, rateOverrides, disabledLayerIds: Array.from(disabledLayerIds), labourLines, miscMaterialLines, name, location, qty } })}
+            state: { rooms, wholeHouse, jobSituationId, situations, pointRates, fittingRates, wholeHouseRates, profitPct, rateOverrides, disabledLayerIds: Array.from(disabledLayerIds), labourLines, miscMaterialLines, name, location, qty, descriptionOverride, detailOverride } })}
             title="Replace this sub-phase's cost items with this calculation's costed lines"
             style={{ background: '#16a34a', border: 'none', borderRadius: 6, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: '6px 12px' }}>💾 Save &amp; Price</button>
         )}

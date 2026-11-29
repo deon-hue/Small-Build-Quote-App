@@ -139,7 +139,7 @@ export default function AssemblyScreedFloorDemo({ onClose, onSave, labourTrades 
   const lineIds = materialLines.map(l => l.layerId)
   const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
   const off = { screed: isOff('screed'), insulation: isOff('insulation'), dpm: isOff('dpm'), edgeStrip: isOff('edge-strip'), mesh: isOff('mesh') }
-  const descInput = g ? { areaM2: g.areaM2, screedType, thicknessMm, insulationMm, dpm, edgeStrip, mesh, off } : null
+  const descInput = g ? { areaM2: g.areaM2, screedType, thicknessMm, insulationMm, dpm, edgeStrip, mesh, off, labourPriced: labourCostedLines.length > 0 } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeScreedFloorShort(descInput) : '')

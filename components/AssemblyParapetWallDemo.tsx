@@ -32,7 +32,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
-import { EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE } from '@/components/AssemblyMasonryWallDemo'
+import { EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 
 // Mortar as a volume — the same calibration as the dwarf, sleeper and flat roof calculators.
 const CEMENT_M3_PER_BAG = +(CEMENT_M2_PER_BAG * 0.013).toFixed(4)
@@ -191,7 +191,7 @@ export default function AssemblyParapetWallDemo({ onClose, onSave, labourTrades 
     bricks: gone('parapet_bricks'), blocks: gone('parapet_blocks'), ties: gone('parapet_ties'), cement: gone('parapet_cement'), sand: gone('parapet_sand'),
     render: gone('render_ext'), tray: gone('parapet_tray'), coping: gone('coping'), copingDpc: gone('coping_dpc'), copingBase: gone('coping_base'),
   }
-  const descInput = g ? { lengthM: g.lengthM, heightAboveRoofMm: heightMm, build, coping, outletOpenings: g.outletOpenings, off } : null
+  const descInput = g ? { lengthM: g.lengthM, heightAboveRoofMm: heightMm, build, coping, outletOpenings: g.outletOpenings, off, labour: labourIsPriced(labourLines, labourTrades) } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyParapetWallDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyParapetWallDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeParapetWallShort(descInput) : '')
@@ -250,7 +250,7 @@ export default function AssemblyParapetWallDemo({ onClose, onSave, labourTrades 
         <div>
           {g && (<>
             <ParapetSectionSvg heightMm={heightMm} belowMm={belowMm} thicknessMm={g.wallThicknessMm} copingWidthMm={g.copingWidthMm} build={build} coping={coping} />
-            {g.warnings.map((w, i) => (
+            {[...g.warnings, ...(coping === 'brick-on-edge' ? ['Bricks laid on edge are priced with a DPC only: no drip or tile creasing course is priced, and the quote does not mention one. Add it under Misc materials if the wall needs one.'] : [])].map((w, i) => (
               <div key={i} style={{ fontSize: 11, color: '#c0392b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '4px 8px', marginTop: 6 }}>⚠ {w}</div>
             ))}
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8, lineHeight: 1.5 }}>

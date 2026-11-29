@@ -65,30 +65,63 @@ function itemPhrase(item: RooflightItem, off: RooflightOff = {}): string {
 // the rooflight named without its options, for saying it is not supplied
 const itemName = (item: RooflightItem) => itemPhrase(item, { electric: true, glass: true }).replace(' (manual opening)', '')
 
-/** The one-line version for the quote's phase line, e.g. "Rooflights — 1 roof lantern (2.00 × 1.50m) and
- * 2 MK04 roof windows." `offs` says, item by item, what is unticked in the breakdown. */
-export function describeRooflightsShort(items: RooflightItem[], offs?: (RooflightOff | undefined)[]): string {
-  const used = groupItems(items, offs)
-  if (used.length === 0) return 'Rooflights — none yet.'
-  const list = used.filter(u => !u.off.unit).map(u => itemPhrase(u.item, u.off))
-  const joined = list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
-  const gone = listOf(used.filter(u => u.off.unit).map(u => itemName(u.item)))
-  if (!gone) return `Rooflights — ${joined}.`
-  return joined ? `Rooflights — ${joined} (supply of ${gone} not included).` : `Rooflights — supply of ${gone} not included.`
+// What is unticked, in plain words (every cost line here is a unit or a kit). `unit` words an unticked rooflight itself.
+function untickedParts(used: { item: RooflightItem; off: RooflightOff }[], unit: (name: string) => string): string[] {
+  const out: string[] = []
+  const add = (s: string) => { if (!out.includes(s)) out.push(s) }
+  for (const { item, off } of used) {
+    const kind = KIND_LABEL[item.kind].toLowerCase()
+    if (off.unit) add(unit(itemName(item)))
+    if (item.kind !== 'lantern' && off.flashing) add(`the flashing kit for the ${kind}`)
+    if (off.electric && item.opening === 'electric') add('the electric opening kit')
+    if (item.kind === 'lantern' && !off.unit) {
+      if (off.glass) add('the glazed panels for the roof lantern')
+      if (off.bar) add('the roof lantern\'s aluminium bars')
+      if (off.hardware) add('the roof lantern\'s hardware kit (ridge, corner posts and jacking legs)')
+    }
+  }
+  return out
 }
 
-export function describeRooflights(items: RooflightItem[], offs?: (RooflightOff | undefined)[]): string {
+/** The one-line version for the quote's phase line, e.g. "Rooflights — 1 roof lantern (2.00 × 1.50m) and
+ * 2 MK04 roof windows." `offs` says, item by item, what is unticked in the breakdown. `labourPriced` says whether the fitting is in the price: when it is, an unticked part is only not
+ * supplied; when it is not (false), nothing is said about fitting. Left out, the words are as they always were. */
+export function describeRooflightsShort(items: RooflightItem[], offs?: (RooflightOff | undefined)[], labourPriced?: boolean): string {
+  const used = groupItems(items, offs)
+  if (used.length === 0) return 'Rooflights — none yet.'
+  const list = used.filter(u => labourPriced || !u.off.unit).map(u => itemPhrase(u.item, labourPriced ? {} : u.off))
+  const joined = list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
+  if (labourPriced) {
+    const supply = listOf([
+      ...used.filter(u => u.off.unit).map(u => itemName(u.item)),
+      used.some(u => u.item.kind === 'roof-window' && u.item.opening === 'electric' && u.off.electric) && 'the electric opening kit',
+      used.some(u => u.item.kind === 'lantern' && !u.off.unit && u.off.glass) && 'the glazed panels for the roof lantern',
+    ])
+    return `Rooflights — ${joined}${supply ? ` (supply of ${supply} not included)` : ''}.`
+  }
+  const gone = listOf(used.filter(u => u.off.unit).map(u => itemName(u.item)))
+  const noFit = labourPriced === false
+  if (!gone) return `Rooflights — ${joined}${noFit ? ' (fitting not included)' : ''}.`
+  return joined ? `Rooflights — ${joined} (supply of ${gone}${noFit ? ' and fitting' : ''} not included).` : `Rooflights — supply of ${gone} not included.`
+}
+
+export function describeRooflights(items: RooflightItem[], offs?: (RooflightOff | undefined)[], labourPriced?: boolean): string {
   const used = groupItems(items, offs)
   if (used.length === 0) return 'No rooflights are included yet.'
   const lines: string[] = []
+  const supply = labourPriced ? untickedParts(used, name => name) : []
   const anyUnit = used.some(u => !u.off.unit)
   const flashed = used.filter(u => u.item.kind !== 'lantern')
   const noFlashing = flashed.length > 0 && flashed.every(u => u.off.flashing)
   const opening = 'The opening, its trimmers and its kerb are formed under Roof Structure, and the roof covering is dressed up to the kerb under Roof Coverings'
-  lines.push(anyUnit
-    ? `Supply and fit the rooflights below. ${opening} — this covers the unit itself${noFlashing ? '' : ' and its flashing kit'}.`
+  if (supply.length) lines.push(`Fit the rooflights below. ${opening}. ${anyUnit ? 'Their supply is included except where listed as not included.' : 'The rooflights themselves are not supplied.'}`)
+  else lines.push(anyUnit
+    ? `${labourPriced === false ? 'Supply' : 'Supply and fit'} the rooflights below. ${opening} — this covers the unit itself${noFlashing ? '' : ' and its flashing kit'}.`
     : `The rooflights themselves are not included. ${opening}.`)
-  for (const { item, off } of used) {
+  for (const { item, off: unticked } of used) {
+    // with the fitting priced every part is still fitted, so the row describes it all
+    const off: RooflightOff = labourPriced ? {} : unticked
+    const notOurs = labourPriced && unticked.unit ? ` Supply of the ${KIND_LABEL[item.kind].toLowerCase()}${item.qty === 1 ? '' : item.kind === 'hatch' ? 'es' : 's'} not included (we fit ${item.qty === 1 ? 'it' : 'them'}).` : ''
     const label = KIND_LABEL[item.kind]
     const head = `${label}${item.qty === 1 ? '' : 's'} (${item.qty}):`
     const size = `${item.widthMm} × ${item.depthMm}mm`
@@ -100,7 +133,7 @@ export function describeRooflights(items: RooflightItem[], offs?: (RooflightOff 
       if (kits) lines.push(`${head} ${preset ?? size}, ${kits} only.`)
     } else if (item.kind === 'roof-window') {
       const how = item.opening === 'electric' ? (off.electric ? '' : ', electrically operated') : ', manually operated'
-      lines.push(`${head} ${preset ?? `bespoke, ${size}`}${how}, with ${off.flashing ? 'its internal lining' : 'its flashing kit and internal lining'}.`)
+      lines.push(`${head} ${preset ?? `bespoke, ${size}`}${how}${flashing}.`)
     } else if (item.kind === 'lantern') {
       const glass = off.glass ? '' : ` with ${item.glazing === 'triple' ? 'triple' : 'double'}-glazed self-cleaning, solar-control panels`
       lines.push(`${head} ${size}, ${off.bar ? 'a lantern' : 'an aluminium-framed lantern'}${glass}${off.hardware ? '' : ', on jacking legs to the kerb'}.`)
@@ -111,21 +144,11 @@ export function describeRooflights(items: RooflightItem[], offs?: (RooflightOff 
     } else {
       lines.push(`${head} ${size}, insulated${flashing}.`)
     }
+    if (notOurs) lines[lines.length - 1] += notOurs
   }
   const totalQty = used.reduce((s, u) => s + u.item.qty, 0)
-  const out: string[] = []
-  const add = (s: string) => { if (!out.includes(s)) out.push(s) }
-  for (const { item, off } of used) {
-    const kind = KIND_LABEL[item.kind].toLowerCase()
-    if (off.unit) add(`the supply of ${itemName(item)}`)
-    if (item.kind !== 'lantern' && off.flashing) add(`the flashing kit for the ${kind}`)
-    if (off.electric && item.opening === 'electric') add('the electric opening kit')
-    if (item.kind === 'lantern' && !off.unit) {
-      if (off.glass) add('the glazed panels for the roof lantern')
-      if (off.bar) add('the roof lantern\'s aluminium bars')
-      if (off.hardware) add('the roof lantern\'s hardware kit (ridge, corner posts and jacking legs)')
-    }
-  }
-  lines.push(`Not included: ${plural(totalQty, 'the opening, kerb and covering, which are', 'the openings, kerbs and covering, which are')} priced under Roof Structure and Roof Coverings.${out.length ? ` Also not included: ${listOf(out)}.` : ''}`)
+  const also = supply.length ? `the supply of ${listOf(supply)} (we fit it)`
+    : labourPriced ? '' : listOf([...untickedParts(used, name => `the supply of ${name}`), labourPriced === false && 'fitting the rooflights'])
+  lines.push(`Not included: ${plural(totalQty, 'the opening, kerb and covering, which are', 'the openings, kerbs and covering, which are')} priced under Roof Structure and Roof Coverings.${also ? ` Also not included: ${also}.` : ''}`)
   return lines.join('\n')
 }

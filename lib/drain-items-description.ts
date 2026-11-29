@@ -26,6 +26,8 @@ export interface DrainItemsDescriptionInput {
   items: DrainItemsDescriptionItem[]
   /** whole-job cost lines unticked in the breakdown */
   off?: { digger?: boolean; spoil?: boolean }
+  /** is the labour still priced? Unticked materials are then "supply not included, we fit them". Not given = priced */
+  labourPriced?: boolean
 }
 
 export function describeDrainItemsShort(i: DrainItemsDescriptionInput): string {
@@ -34,14 +36,14 @@ export function describeDrainItemsShort(i: DrainItemsDescriptionInput): string {
   const order: string[] = []
   const totals = new Map<string, { n: number; singular: string; plural: string; noSupply: boolean }>()
   for (const x of i.items.filter(x => !x.off?.connection)) {
-    const noSupply = !!x.off?.unit
+    const noSupply = !!x.off?.unit && x.group !== 'connection'
     const key = x.singular + (noSupply ? '|no-supply' : '')
     const t = totals.get(key)
     if (t) t.n += x.qty
     else { totals.set(key, { n: x.qty, singular: x.singular, plural: x.plural, noSupply }); order.push(key) }
   }
   if (order.length === 0) return 'Drainage chambers, gullies and connections: nothing is included in this price.'
-  const words = order.map(k => { const t = totals.get(k)!; return `${t.n} ${t.n === 1 ? t.singular : t.plural}${t.noSupply ? ' (supply not included)' : ''}` })
+  const words = order.map(k => { const t = totals.get(k)!; return `${t.n} ${t.n === 1 ? t.singular : t.plural}${t.noSupply ? i.labourPriced !== false ? ' (supply not included)' : ' (not included)' : ''}` })
   return `Drainage chambers, gullies and connections: ${words.join(', ')}.`
 }
 
@@ -52,14 +54,20 @@ export function describeDrainItems(i: DrainItemsDescriptionInput): string {
   const dug = shown.filter(x => x.dug !== null)
   const units = shown.filter(x => x.group !== 'connection')
   const covered = shown.filter(x => x.cover !== null)
-  // the opening sentence claims only what is still priced
-  const excavate = !(off.digger && dug.length > 0 && dug.every(x => x.dug === 'by machine'))
+  // the opening sentence claims only what is still priced: a rodding eye or a connection has no pit, bed, backfill or soil
+  const fit = i.labourPriced !== false
+  const empty = i.items.length === 0
+  const pits = empty || dug.length > 0
+  const excavate = pits && !(off.digger && dug.length > 0 && dug.every(x => x.dug === 'by machine'))
   const supply = !(units.length > 0 && units.every(x => x.off?.unit))
-  const bed = !(dug.length > 0 && dug.every(x => x.off?.bed))
-  const covers = !(covered.length > 0 && covered.every(x => x.off?.unit))
-  const start = excavate ? (supply ? 'Excavate for, supply and build in' : 'Excavate for and build in') : supply ? 'Supply and build in' : 'Build in'
-  if (i.items.length > 0 && shown.length === 0) lines.push('No chambers, gullies or connections are included in this price.')
-  else lines.push(`${start} the drainage chambers, manholes, gullies and connections below, ${bed ? 'each on its own bed, surrounded and backfilled' : 'each backfilled'}${covers ? ', with covers to suit where they sit' : ''}.`)
+  const built = supply || fit
+  const bed = empty || (dug.length > 0 && (fit || !dug.every(x => x.off?.bed)))
+  // (the light-duty cover is part of a chamber's own price; a gully has its grating)
+  const covers = covered.length > 0 ? !covered.every(x => x.off?.unit) : pits
+  const start = excavate ? (supply ? 'Excavate for, supply and build in' : built ? 'Excavate for and build in' : 'Excavate for') : supply ? 'Supply and build in' : built ? 'Build in' : 'Allow for'
+  if (!empty && shown.length === 0) lines.push('No chambers, gullies or connections are included in this price.')
+  else if (!empty && units.length === 0) lines.push('The drainage connections below.')
+  else lines.push(`${start} the drainage chambers, manholes, gullies and connections below${pits && built ? `, ${bed ? 'each on its own bed, surrounded and backfilled' : 'each backfilled'}` : ''}${covers && built ? ', with covers to suit where they sit' : ''}.`)
   for (const x of shown) {
     const label = [x.ref, x.where].filter(Boolean).join(' (') + (x.ref && x.where ? ')' : '')
     const head = label ? `${label}: ` : ''
@@ -70,7 +78,9 @@ export function describeDrainItems(i: DrainItemsDescriptionInput): string {
     // the light-duty cover is part of the chamber's own price; a better one is its own line
     if (x.cover && !x.off?.unit) bits.push(`with a ${x.off?.cover ? 'light-duty' : x.cover} cover`)
     if (x.dug && !(off.digger && x.dug === 'by machine')) bits.push(`pit dug ${x.dug}`)
-    const gone = [x.off?.unit ? `supply of the ${x.qty === 1 ? x.singular : x.plural}` : '', x.off?.extensions ? 'the extension sections' : '', x.off?.rings ? 'the concrete rings' : ''].filter(Boolean)
+    const thing = x.qty === 1 ? x.singular : x.plural
+    const supplyOf = (what: string) => (fit ? `supply of the ${what}` : `the ${what}`)
+    const gone = [x.off?.unit ? (fit ? `supply of the ${thing}` : `the ${thing} and building ${x.qty === 1 ? 'it' : 'them'} in`) : '', x.off?.extensions ? supplyOf('extension sections') : '', x.off?.rings ? supplyOf('concrete rings') : ''].filter(Boolean)
     const note = gone.length ? ` (not included: ${gone.join(', ')})` : ''
     if (x.group === 'connection') {
       const sewer = /sewer/.test(x.word)
@@ -79,16 +89,18 @@ export function describeDrainItems(i: DrainItemsDescriptionInput): string {
       lines.push(`${head}${what}${bits.length ? ', ' + bits.join(', ') : ''}${note}.`)
     }
   }
-  lines.push(off.spoil ? 'The excavated soil is used to backfill round each one.' : 'Surplus soil is taken away; the rest is used to backfill round each one.')
+  if (pits) lines.push(off.spoil ? 'The excavated soil is used to backfill round each one.' : 'Surplus soil is taken away; the rest is used to backfill round each one.')
   const missing: string[] = []
   for (const x of i.items) {
     const tag = x.ref || x.singular
     if (x.off?.connection) { missing.push(`the ${x.qty === 1 ? x.singular : x.plural}${x.ref ? ` (${x.ref})` : ''}`); continue }
-    if (x.off?.unit) missing.push(`the supply of the ${x.qty === 1 ? x.singular : x.plural}${x.ref ? ` ${x.ref}` : ''}`)
-    if (x.off?.extensions) missing.push(`the extension sections for ${tag}`)
-    if (x.off?.rings) missing.push(`the concrete rings for ${tag}`)
+    const them = x.qty === 1 ? 'it' : 'them'
+    const named = `${x.qty === 1 ? x.singular : x.plural}${x.ref ? ` ${x.ref}` : ''}`
+    if (x.off?.unit) missing.push(fit ? `the supply of the ${named} (we fit ${them})` : `the ${named} and building ${them} in`)
+    if (x.off?.extensions) missing.push(fit ? `the supply of the extension sections for ${tag} (we fit them)` : `the extension sections for ${tag}`)
+    if (x.off?.rings) missing.push(fit ? `the supply of the concrete rings for ${tag} (we set them)` : `the concrete rings for ${tag}`)
     if (x.off?.cover) missing.push(`the ${x.cover} cover for ${tag}`)
-    if (x.off?.bed) missing.push(`the bed and surround for ${tag}`)
+    if (x.off?.bed) missing.push(fit ? `the supply of the bed and surround materials for ${tag} (we place them)` : `the bed and surround for ${tag}`)
   }
   if (off.digger && dug.some(x => x.dug === 'by machine')) missing.push('machine digging of the pits (the mini excavator and operator)')
   if (off.spoil) missing.push('taking surplus soil away')

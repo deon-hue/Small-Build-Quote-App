@@ -29,6 +29,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
+import { labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 import { costFromBasics, type PricedFromBasics } from '@/components/assembly-basics-pricing'
 import type { AssemblyBasics } from '@/lib/assembly-basics'
 
@@ -178,7 +179,7 @@ export default function AssemblyPiledFoundationDemo({ onClose, onSave, labourTra
     piles: gone('piles'), rig: gone('rig'), excavator: gone('excavator'), spoil: gone('spoil'), blinding: gone('blinding'), voidFormer: gone('void'),
     formwork: gone('formwork'), cage: gone('cage'), concrete: gone('concrete'), compaction: gone('plate'),
   }
-  const descInput = g ? { lengthM: g.lengthM, pileCount: g.pileCount, pileDiameterMm: pileDiaMm, pileDepthMm, beamWidthMm: beamW, beamDepthMm: beamD, concreteMix: mix, voidFormer, blindingMm, off } : null
+  const descInput = g ? { lengthM: g.lengthM, pileCount: g.pileCount, pileDiameterMm: pileDiaMm, pileDepthMm, beamWidthMm: beamW, beamDepthMm: beamD, concreteMix: mix, voidFormer, blindingMm, off, labour: labourIsPriced(labourLines, labourTrades) } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyPiledFoundationDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyPiledFoundationDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describePiledFoundationShort(descInput) : '')

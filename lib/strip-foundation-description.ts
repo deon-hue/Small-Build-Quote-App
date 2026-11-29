@@ -24,6 +24,8 @@ export interface StripFoundationDescriptionInput {
   placing?: PlacingMethod
   /** the cost lines unticked in the breakdown: the words claim none of them (left out: everything is in the price) */
   off?: StripFoundationOff
+  /** labour is in the price: an unticked material is still built or poured, and only its supply is left out (plant and carting away stay not included) */
+  labour?: boolean
 }
 
 export interface StripFoundationOff {
@@ -45,36 +47,45 @@ export interface StripFoundationOff {
 const mm = (n: number) => n.toLocaleString('en-GB')
 const listWords = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 
+/** What the words may no longer claim: everything unticked, or with labour priced only what is not a material (the materials are still built or poured). */
+const claimOff = (i: StripFoundationDescriptionInput): StripFoundationOff => {
+  const off = i.off ?? {}
+  return i.labour ? { excavator: off.excavator, spoil: off.spoil, compaction: off.compaction, pump: off.pump, barrows: off.barrows } : off
+}
+
 export function describeStripFoundationShort(i: StripFoundationDescriptionInput): string {
   const off = i.off ?? {}
-  const wall = i.wall === 'solid-flat' ? '215mm solid blockwork' : i.wall === 'single-skin' ? `${i.skinThicknessMm ?? 215}mm single skin blockwork` : `300mm cavity blockwork${off.cavityFill ? '' : ' filled with concrete'}`
-  const concrete = off.concrete ? ''
+  const claim = claimOff(i)
+  const wall = i.wall === 'solid-flat' ? '215mm solid blockwork' : i.wall === 'single-skin' ? `${i.skinThicknessMm ?? 215}mm single skin blockwork` : `300mm cavity blockwork${claim.cavityFill ? '' : ' filled with concrete'}`
+  const concrete = claim.concrete ? ''
     : i.variant === 'trench-fill' ? `, filled with ${i.concreteMix} concrete to ${mm(i.depthMm - i.concreteThicknessMm)}mm below ground`
     : `, ${i.concreteThicknessMm}mm of ${i.concreteMix} concrete`
-  const upTo = off.blocks ? '' : `, with ${wall} up to ${off.dpc ? 'DPC level' : 'DPC'}`
-  const left = [off.excavator ? 'machine excavation' : '', off.concrete ? 'the concrete' : '', off.blocks ? 'the blockwork' : ''].filter(Boolean)
-  return `${i.variant === 'trench-fill' ? 'Trench fill foundation' : 'Strip foundation'}, ${i.lengthM.toFixed(1)}m long: ${mm(i.widthMm)}mm wide trench, ${mm(i.depthMm)}mm deep${concrete}${upTo}.${left.length ? ` Excluding ${listWords(left)}.` : ''}`
+  const upTo = claim.blocks ? '' : `, with ${wall} up to ${claim.dpc ? 'DPC level' : 'DPC'}`
+  const left = [claim.excavator ? 'machine excavation' : '', claim.concrete ? 'the concrete' : '', claim.blocks ? 'the blockwork' : ''].filter(Boolean)
+  const supply = !i.labour ? [] : [off.concrete ? 'the concrete' : '', off.blocks ? 'the blockwork' : '', off.cavityFill && i.wall === 'cavity-filled' ? 'the concrete to fill the cavity' : '', off.dpc ? 'the DPC' : ''].filter(Boolean)
+  return `${i.variant === 'trench-fill' ? 'Trench fill foundation' : 'Strip foundation'}, ${i.lengthM.toFixed(1)}m long: ${mm(i.widthMm)}mm wide trench, ${mm(i.depthMm)}mm deep${concrete}${upTo}.${left.length ? ` Excluding ${listWords(left)}.` : ''}${supply.length ? ` Supply of ${listWords(supply)} not included.` : ''}`
 }
 
 export function describeStripFoundation(i: StripFoundationDescriptionInput): string {
   const off = i.off ?? {}
+  const claim = claimOff(i)
   const lines: string[] = []
   const trench = `${i.lengthM.toFixed(1)}m long, ${mm(i.widthMm)}mm wide and ${mm(i.depthMm)}mm deep`
-  lines.push(off.excavator
+  lines.push(claim.excavator
     ? `Trim the bottom of the trench (${trench}) by hand to a level formation.`
     : `Excavate a trench ${trench} by machine, trimming the bottom by hand to a level formation.`)
-  if (!off.concrete) {
+  if (!claim.concrete) {
     if (i.variant === 'trench-fill') lines.push(`Fill the trench with ${i.concreteMix} ready-mixed concrete (${mm(i.concreteThicknessMm)}mm deep) to ${mm(i.depthMm - i.concreteThicknessMm)}mm below finished ground level, levelled to depth pegs.`)
     else lines.push(`Pour ${i.concreteThicknessMm}mm of ${i.concreteMix} ready-mixed concrete in the bottom of the trench, levelled to depth pegs.`)
   }
   const level = `${i.dpcAboveGroundMm}mm above finished ground level`
-  const from = off.concrete ? 'foundation' : 'concrete'
-  const toDpc = (where: string) => (off.dpc ? `to ${level}` : `to a DPC ${level}, with the DPC laid ${where}`)
+  const from = claim.concrete ? 'foundation' : 'concrete'
+  const toDpc = (where: string) => (claim.dpc ? `to ${level}` : `to a DPC ${level}, with the DPC laid ${where}`)
   const splash = i.courses && i.courses.brickCourses > 0 ? `${i.courses.brickCourses} course${i.courses.brickCourses === 1 ? '' : 's'} of facing brick (splash courses)` : ''
-  if (off.blocks) {
+  if (claim.blocks) {
     // no blockwork to describe: only what else of the wall is still priced
-    if (i.wall === 'cavity-filled' && splash && !off.bricks) lines.push(`${splash} at the top of the outer leaf.`)
-    if (!off.dpc) lines.push(`A DPC ${level}.`)
+    if (i.wall === 'cavity-filled' && splash && !claim.bricks) lines.push(`${splash} at the top of the outer leaf.`)
+    if (!claim.dpc) lines.push(`A DPC ${level}.`)
   } else if (i.wall === 'solid-flat') {
     lines.push(`Build the wall up from the ${from} in 215mm dense concrete blocks laid flat, ${toDpc('on the top course')}.`)
   } else if (i.wall === 'single-skin') {
@@ -82,29 +93,32 @@ export function describeStripFoundation(i: StripFoundationDescriptionInput): str
     const n = i.courses ? ` in ${i.courses.blockCourses} course${i.courses.blockCourses === 1 ? '' : 's'}` : ''
     lines.push(`Build the wall up from the ${from} as a single skin of ${t}mm dense concrete blocks laid on edge${n}, ${toDpc('on the top course')}.`)
   } else {
-    const facing = i.courses && splash && !off.bricks
-      ? ` The outer leaf is finished in ${splash} on ${i.courses.blockCourses} course${i.courses.blockCourses === 1 ? '' : 's'} of block; the inner leaf is block to ${off.dpc ? 'DPC level' : 'the DPC'}.`
+    // (a short trench fill can be all brick on the outer leaf: then there is no block under it to mention)
+    const under = i.courses && i.courses.blockCourses > 0 ? ` on ${i.courses.blockCourses} course${i.courses.blockCourses === 1 ? '' : 's'} of block` : ''
+    const facing = i.courses && splash && !claim.bricks
+      ? ` The outer leaf is finished in ${splash}${under}; the inner leaf is block to ${claim.dpc ? 'DPC level' : 'the DPC'}.`
       : ''
-    lines.push(`Build the wall up from the ${from} as two 100mm dense concrete block leaves with a 100mm cavity, ${off.ties ? '' : 'tied together, '}${off.cavityFill ? '' : 'the cavity filled with concrete, '}${toDpc('across both leaves')}.${facing}`)
+    lines.push(`Build the wall up from the ${from} as two 100mm dense concrete block leaves with a 100mm cavity, ${claim.ties ? '' : 'tied together, '}${claim.cavityFill ? '' : 'the cavity filled with concrete, '}${toDpc('across both leaves')}.${facing}`)
   }
-  if (i.placing === 'pump' && !off.pump) lines.push('The concrete is placed by pump, as the concrete lorry cannot get up to the trench.')
-  else if (i.placing === 'barrow' && !off.barrows) lines.push('The concrete is carried to the trench by wheelbarrow, as the concrete lorry cannot get up to it.')
+  if (i.placing === 'pump' && !claim.pump) lines.push('The concrete is placed by pump, as the concrete lorry cannot get up to the trench.')
+  else if (i.placing === 'barrow' && !claim.barrows) lines.push('The concrete is carried to the trench by wheelbarrow, as the concrete lorry cannot get up to it.')
   lines.push(i.variant === 'trench-fill'
-    ? `Backfill${off.compaction ? '' : ' and compact'} the top of the trench round the finished wall.`
-    : `Backfill round the finished wall in layers${off.compaction ? '' : ' and compact it'}.`)
-  if (!off.spoil) lines.push(i.takeAllSpoilAway
+    ? `Backfill${claim.compaction ? '' : ' and compact'} the top of the trench round the finished wall.`
+    : `Backfill round the finished wall in layers${claim.compaction ? '' : ' and compact it'}.`)
+  if (!claim.spoil) lines.push(i.takeAllSpoilAway
     ? 'All the soil dug out is taken away from site.'
     : 'The surplus soil (what the concrete and the wall displace) is taken away from site; the rest is used as backfill.')
+  const supply = (what: string, weStill: string) => (i.labour ? `the supply of ${what} (we ${weStill})` : what)
   const left = [
     off.excavator ? 'excavating the trench by machine' : '',
     off.spoil ? 'taking the soil away from site' : '',
-    off.concrete ? 'the ready-mixed concrete' : '',
-    off.blocks ? 'the foundation blockwork' : '',
-    off.bricks ? 'the facing bricks' : '',
-    off.ties ? 'the wall ties' : '',
-    off.cavityFill ? 'concrete to fill the cavity' : '',
-    off.cement && off.sand ? 'the mortar materials' : off.cement ? 'the cement for the mortar' : off.sand ? 'the sand for the mortar' : '',
-    off.dpc ? 'the DPC' : '',
+    off.concrete ? supply('the ready-mixed concrete', 'pour it') : '',
+    off.blocks ? supply('the foundation blockwork', 'build it') : '',
+    off.bricks ? supply('the facing bricks', 'lay them') : '',
+    off.ties ? supply('the wall ties', 'fit them') : '',
+    off.cavityFill ? supply(i.labour ? 'the concrete to fill the cavity' : 'concrete to fill the cavity', 'pour it') : '',
+    off.cement && off.sand ? supply('the mortar materials', 'mix them') : off.cement ? supply('the cement for the mortar', 'mix it') : off.sand ? supply('the sand for the mortar', 'mix it') : '',
+    off.dpc ? supply('the DPC', 'lay it') : '',
     off.compaction ? 'mechanical compaction of the backfill' : '',
     off.pump ? 'pumping the concrete' : '',
     off.barrows ? 'wheelbarrow hire' : '',

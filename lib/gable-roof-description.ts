@@ -23,6 +23,8 @@ export interface GableRoofDescriptionInput {
   extraLines?: string[]
   /** What is unticked, so the words do not promise it. Left out, the words are as they always were. */
   off?: GableRoofOff
+  /** True when labour is priced: an unticked material is then still fitted by us, and only its supply is left out. */
+  labourPriced?: boolean
 }
 
 /** Each true means every cost line of that kind is unticked in the breakdown. */
@@ -41,31 +43,36 @@ const listOf = (items: (string | false | undefined)[]) => {
   const x = items.filter((s): s is string => !!s)
   return x.length < 2 ? (x[0] ?? '') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`
 }
+// What is unticked in the breakdown, in plain words (every line here is a material)
+const leftOut = (off: GableRoofOff, vaulted: boolean) => [
+  off.rafters && 'the rafters', off.ridge && (vaulted ? 'the ridge beam' : 'the ridge board'), off.ridgeBearings && 'the bearings for the ridge beam', off.wallPlate && 'the wall plates',
+  off.straps && 'the restraint straps', !vaulted && off.ceilingJoists && 'the ceiling joists', ...(off.other ?? []),
+].filter((s): s is string => !!s)
 const bothGable = (i: GableRoofDescriptionInput) => i.endA === 'gable' && i.endB === 'gable'
 const isWall = (t: GableRoofEndTreatment) => t === 'existing-wall'
 const isRoofJoin = (t: GableRoofEndTreatment) => t === 'roof-abut' || t === 'roof-valley' || t === 'roof-over'
 
 export function describeGableRoofShort(i: GableRoofDescriptionInput): string {
   if (i.rafterCount === 0) return 'Gable roof structure — not set up yet.'
-  const off = i.off ?? {}
+  // with labour priced every line is still fitted: the line claims them all and notes whose supply is left out
+  const un = i.off ?? {}
+  const off: GableRoofOff = i.labourPriced ? {} : un
   const joins = isRoofJoin(i.endA) || isRoofJoin(i.endB)
   const ends = bothGable(i) ? '' : joins ? (off.joinTie ? '' : ' — joined into the existing roof') : i.endA === i.endB ? ' — each end against the existing wall' : ' — one end a new gable wall, the other against the existing wall'
   const vaulted = i.ceiling === 'vaulted'
   const rafters = !off.rafters ? `${i.rafterCount} ${i.rafterSectionLabel} rafters${off.ridge ? '' : ` to a ridge${vaulted ? ' beam' : ''}`}` : off.ridge ? '' : `a ridge ${vaulted ? 'beam' : 'board'}`
   const ceiling = vaulted ? 'a vaulted ceiling (no ceiling joists)' : off.ceilingJoists ? '' : `${i.ceilingJoistCount} ceiling joists`
   const body = [rafters, ceiling].filter(Boolean).join(', ')
-  const left = listOf([off.rafters && 'rafters', off.ridge && (vaulted ? 'ridge beam' : 'ridge board'), !vaulted && off.ceilingJoists && 'ceiling joists'])
-  return `Gable roof structure, ${i.lengthM.toFixed(1)}m × ${i.spanM.toFixed(1)}m at ${i.pitchDeg}°${body ? `: ${body}` : ''}${ends}${left ? ` (${left} not included)` : ''}.`
+  const left = listOf([un.rafters && 'rafters', un.ridge && (vaulted ? 'ridge beam' : 'ridge board'), !vaulted && un.ceilingJoists && 'ceiling joists', i.labourPriced && joins && un.joinTie && 'ties to the existing roof'])
+  return `Gable roof structure, ${i.lengthM.toFixed(1)}m × ${i.spanM.toFixed(1)}m at ${i.pitchDeg}°${body ? `: ${body}` : ''}${ends}${left ? ` (${i.labourPriced ? 'supply of ' : ''}${left} not included)` : ''}.`
 }
 
 export function describeGableRoof(i: GableRoofDescriptionInput): string {
   if (i.rafterCount === 0) return 'Nothing is set up yet, so there is nothing to describe.'
-  const off = i.off ?? {}
   const vaulted = i.ceiling === 'vaulted'
-  const missing = listOf([
-    off.rafters && 'the rafters', off.ridge && (vaulted ? 'the ridge beam' : 'the ridge board'), off.ridgeBearings && 'the bearings for the ridge beam', off.wallPlate && 'the wall plates',
-    off.straps && 'the restraint straps', !vaulted && off.ceilingJoists && 'the ceiling joists', ...(off.other ?? []),
-  ])
+  const supply = i.labourPriced ? leftOut(i.off ?? {}, vaulted) : []
+  const off: GableRoofOff = i.labourPriced ? {} : i.off ?? {}
+  const missing = supply.length ? `the supply of ${listOf(supply)} (we fit it)` : listOf(leftOut(off, vaulted))
   const alsoNot = missing ? ` Also not included: ${missing}.` : ''
   const lines: string[] = []
   const rafters = off.rafters ? 'Roof shape:' : `Rafters: ${i.rafterCount} × ${i.rafterSectionLabel} rafters at`
