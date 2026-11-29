@@ -47,7 +47,7 @@ interface FrameProps {
   descShort: string
   descFull: string
   /** the same, told which cost lines are unticked, so nothing left out of the price is promised (see lib/switched-off.ts); used instead of descShort / descFull when given */
-  describe?: (off: ReadonlySet<string>) => { short: string; full: string }
+  describe?: (off: ReadonlySet<string>, work: { labourPriced: boolean }) => { short: string; full: string }
   hasResult: boolean
   onClose?: () => void
   onSave?: (result: TilingSaveResult) => void
@@ -116,7 +116,8 @@ export default function TilingCalcFrame({ id, defaultName, subject, lines, labou
   // The customer's description follows the rooms until it's edited by hand
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(id, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(id, 'detailOverride', null)
-  const written = describe?.(disabledLayerIds)
+  // (labour priced: an unticked material is then "supply not included, we fit it", not "not included")
+  const written = describe?.(disabledLayerIds, { labourPriced: labourCostedLines.length > 0 })
   const description = descriptionOverride ?? written?.short ?? descShort
   const detail = detailOverride ?? written?.full ?? descFull
 
