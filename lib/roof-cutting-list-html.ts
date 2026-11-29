@@ -118,7 +118,20 @@ export interface RafterPicture {
   mark?: string
 }
 
-export function rafterSvg(o: RafterPicture): string {
+export function rafterSvg(o: RafterPicture): string { return rafterBuild(o, false).svg }
+
+/** where a box to type in sits on a picture: its left edge and its middle, in the picture's own pixels */
+export interface PicBoxAt { x: number; y: number }
+/** the width a typing box takes on a picture, px */
+export const PIC_BOX_W = 128
+export interface RafterMeasureLayout { svg: string; w: number; h: number; at: { A: PicBoxAt; B: PicBoxAt; C: PicBoxAt; pitch: PicBoxAt } }
+/** the 'what to measure' picture drawn at a FIXED size with room left for a typing box at A, B and C (and the pitch), so the sizes are typed where they are measured */
+export function rafterMeasureLayout(o: Omit<RafterPicture, 'mode' | 'overhang'>): RafterMeasureLayout {
+  const b = rafterBuild({ ...o, mode: 'measure', overhang: true }, true)
+  return { svg: b.svg, w: b.W, h: b.H, at: b.at }
+}
+
+function rafterBuild(o: RafterPicture, inputs: boolean): { svg: string; W: number; H: number; at: RafterMeasureLayout['at'] } {
   const p = (Math.min(60, Math.max(12, o.pitchDeg || 35)) * Math.PI) / 180
   const t = Math.tan(p), c = Math.cos(p), s = Math.sin(p)
   const k = Math.min(1, 210 / (400 * t))                       // keep a steep roof on the page
@@ -129,6 +142,7 @@ export function rafterSvg(o: RafterPicture): string {
   const und = (x: number) => top(x) + d
   const ySeat = und(xP) - seat * t
   const H = Math.round(ySeat + 150), W = Math.round(xR + 215)
+  const at = { A: { x: 0, y: 0 }, B: { x: 0, y: 0 }, C: { x: 0, y: 0 }, pitch: { x: 16, y: 26 } }
   const P: string[] = []
   const f = (n: number) => n.toFixed(1)
   const txt = (x: number, y: number, str: string, opt: { size?: number; anchor?: string; fill?: string; bold?: boolean; rot?: number } = {}) =>
@@ -157,16 +171,19 @@ export function rafterSvg(o: RafterPicture): string {
   const along = (x: number, extra = 0): [number, number] => [x - s * (off + extra), top(x) - c * (off + extra)]
   if (o.mode === 'measure') {
     const yA = ySeat + 62
-    dim(xP, yA, xR + 8, yA, 'A', '#b91c1c', 1)
+    dim(xP, yA, xR + 8, yA, inputs ? '' : 'A', '#b91c1c', 1)
+    at.A = { x: Math.max(xP + 2, (xP + xR + 8) / 2 - PIC_BOX_W / 2), y: yA }
     txt((xP + xR) / 2 + 60, yA + 30, 'A: level, outside of plate to centre of ridge', { size: 11, fill: '#b91c1c' })
     P.push(`<line x1="${f(xP)}" y1="${f(ySeat)}" x2="${f(xP)}" y2="${f(yA + 6)}" stroke="#b91c1c" stroke-dasharray="3 3"/><line x1="${f(xR + 8)}" y1="${f(yR + 74)}" x2="${f(xR + 8)}" y2="${f(yA + 6)}" stroke="#b91c1c" stroke-dasharray="3 3"/>`)
     const xB = xR + 52
     P.push(`<line x1="${f(xP + 46)}" y1="${f(ySeat)}" x2="${f(xB + 6)}" y2="${f(ySeat)}" stroke="#1d4ed8" stroke-dasharray="3 3"/><line x1="${f(xR + 16)}" y1="${f(yR)}" x2="${f(xB + 6)}" y2="${f(yR)}" stroke="#1d4ed8" stroke-dasharray="3 3"/>`)
-    dim(xB, ySeat, xB, yR, 'B', '#1d4ed8', 1)
-    txt(xB + 22, (ySeat + yR) / 2 + 22, o.byHeight ? 'top of ridge' : 'worked out', { size: 10, fill: '#1d4ed8', anchor: 'start' })
-    txt(xB + 22, (ySeat + yR) / 2 + 35, o.byHeight ? 'above top of plate' : 'from the pitch', { size: 10, fill: '#1d4ed8', anchor: 'start' })
-    if (o.overhang) { const yC = und(xL) + 26; dim(xL, yC, xP, yC, 'C', '#15803d', 1); txt(xL - 6, yC + 28, 'C: overhang, level', { size: 11, fill: '#15803d', anchor: 'start' }) }
-    if (!o.byHeight) txt(xP + seat + 70, ySeat - 6, 'pitch', { size: 11, fill: '#6d28d9', bold: true })
+    dim(xB, ySeat, xB, yR, inputs ? '' : 'B', '#1d4ed8', 1)
+    at.B = { x: xB + 8, y: (ySeat + yR) / 2 }
+    const bx = inputs ? xB + 10 : xB + 22, by = inputs ? 14 : 0
+    txt(bx, (ySeat + yR) / 2 + 22 + by, o.byHeight ? 'B: top of ridge' : (inputs ? 'B: worked out' : 'worked out'), { size: 10, fill: '#1d4ed8', anchor: 'start' })
+    txt(bx, (ySeat + yR) / 2 + 35 + by, o.byHeight ? 'above top of plate' : 'from the pitch', { size: 10, fill: '#1d4ed8', anchor: 'start' })
+    if (o.overhang) { const yC = und(xL) + 26; dim(xL, yC, xP, yC, inputs ? '' : 'C', '#15803d', 1); at.C = { x: xP - 12 - PIC_BOX_W, y: yC }; txt(inputs ? 10 : xL - 6, yC + 28 + (inputs ? 4 : 0), 'C: overhang, level', { size: 11, fill: '#15803d', anchor: 'start' }) }
+    if (!o.byHeight && !inputs) txt(xP + seat + 70, ySeat - 6, 'pitch', { size: 11, fill: '#6d28d9', bold: true })
   } else {
     const [ax, ay] = along(xL, 22), [bx, by] = along(xR, 22)
     dim(o.overhang ? ax : along(xP, 22)[0], o.overhang ? ay : along(xP, 22)[1], bx, by, `Length ${o.lengthMm ?? ''}`, '#b91c1c')
@@ -179,7 +196,8 @@ export function rafterSvg(o: RafterPicture): string {
     txt(xR + 26, yR + 59, 'above top of plate', { size: 10, fill: '#0f766e', anchor: 'start' })
     if (o.mark) txt((xL + xR) / 2, (top(xL) + yR) / 2 + d / 2 + 5, o.mark, { size: 13, bold: true, fill: '#78350f', rot: (-Math.atan(t) * 180) / Math.PI })
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;min-width:460px;background:#fff">${P.join('')}</svg>`
+  const size = inputs ? `width="${W}" height="${H}" style="display:block;background:#fff"` : `width="100%" style="max-width:${W}px;min-width:460px;background:#fff"`
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" ${size}>${P.join('')}</svg>`, W, H, at }
 }
 
 // ── The kinds of roof ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -229,7 +247,13 @@ export type HipOtherEnd = 'hip' | 'wall' | 'gable'
 export const hipOtherEnd = (roofType: string): HipOtherEnd => (roofType === 'hip-wall' ? 'wall' : roofType === 'hip-gable' ? 'gable' : 'hip')
 
 /** WHAT TO MEASURE on a hipped roof, seen from above (not to scale): the length, A to the ridge and E to the end of the ridge */
-export function hipMeasureSvg(other: HipOtherEnd): string {
+export function hipMeasureSvg(other: HipOtherEnd): string { return hipMeasureBuild(other, false).svg }
+
+export interface HipMeasureLayout { svg: string; w: number; h: number; at: { length: PicBoxAt; A: PicBoxAt; EA: PicBoxAt; EB: PicBoxAt | null } }
+/** the hipped roof's 'what to measure' plan at a FIXED size, with room for a typing box at the length, A and E */
+export function hipMeasureLayout(other: HipOtherEnd): HipMeasureLayout { const b = hipMeasureBuild(other, true); return { svg: b.svg, w: 560, h: b.h, at: b.at } }
+
+function hipMeasureBuild(other: HipOtherEnd, inputs: boolean): { svg: string; h: number; at: HipMeasureLayout['at'] } {
   const P: string[] = []
   const x0 = 70, x1 = 470, y0 = 50, y1 = 250, ym = 150, e = 100
   const L = (a: number, b: number, c: number, d: number, st: string) => P.push(`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" ${st}/>`)
@@ -246,14 +270,18 @@ export function hipMeasureSvg(other: HipOtherEnd): string {
   else { L(x1, y0, x1, y1, 'stroke="#111827" stroke-width="4"'); T(x1 + 8, ym + 4, 'gable', '#111827', 'start', false, 11) }
   T((x0 + e + rEnd) / 2, ym - 8, 'ridge', '#0f766e', 'middle', false, 11)
   T(x0 - 8, y0 - 8, 'End A', '#111827', 'start', false, 11); T(x1 + 2, y0 - 12, 'End B', '#111827', 'end', false, 11)
-  dim(x0, y1 + 24, x1, y1 + 24, '#111827'); T((x0 + x1) / 2, y1 + 42, 'Length, outside of plate to ' + (other === 'hip' ? 'outside of plate' : other === 'wall' ? 'the wall' : 'the gable rafter'), '#111827')
-  dim(300, y1, 300, ym, '#b91c1c'); T(308, (y1 + ym) / 2 + 4, 'A', '#b91c1c', 'start', true)
-  dim(x0, ym + 26, x0 + e, ym + 26, '#7c3aed'); T(x0 + e / 2, ym + 44, 'E', '#7c3aed', 'middle', true)
-  L(x0 + e, ym, x0 + e, ym + 32, 'stroke="#7c3aed" stroke-dasharray="3 3"')
-  if (other === 'hip') { dim(x1 - e, ym + 26, x1, ym + 26, '#7c3aed'); T(x1 - e / 2, ym + 44, 'E', '#7c3aed', 'middle', true); L(x1 - e, ym, x1 - e, ym + 32, 'stroke="#7c3aed" stroke-dasharray="3 3"') }
-  T(x0, y1 + 64, 'A: level, outside of the side plate to the centre of the ridge.', '#b91c1c', 'start', false, 11)
-  T(x0, y1 + 80, 'E: level, outside of the end plate to the end of the ridge.', '#7c3aed', 'start', false, 11)
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 ${y1 + 92}" width="100%" style="max-width:560px;min-width:460px;background:#fff">${P.join('')}</svg>`
+  dim(x0, y1 + 24, x1, y1 + 24, '#111827'); const dy = inputs ? 16 : 0, ey = inputs ? 14 : 0
+  T((x0 + x1) / 2, y1 + 42 + dy, 'Length, outside of plate to ' + (other === 'hip' ? 'outside of plate' : other === 'wall' ? 'the wall' : 'the gable rafter'), '#111827')
+  dim(250, y1, 250, ym, '#b91c1c'); if (!inputs) T(258, (y1 + ym) / 2 + 4, 'A', '#b91c1c', 'start', true)
+  dim(x0, ym + 26 + ey, x0 + e, ym + 26 + ey, '#7c3aed'); if (!inputs) T(x0 + e / 2, ym + 44, 'E', '#7c3aed', 'middle', true)
+  L(x0 + e, ym, x0 + e, ym + 32 + ey, 'stroke="#7c3aed" stroke-dasharray="3 3"')
+  if (other === 'hip') { dim(x1 - e, ym + 26 + ey, x1, ym + 26 + ey, '#7c3aed'); if (!inputs) T(x1 - e / 2, ym + 44, 'E', '#7c3aed', 'middle', true); L(x1 - e, ym, x1 - e, ym + 32 + ey, 'stroke="#7c3aed" stroke-dasharray="3 3"') }
+  T(x0, y1 + 64 + dy, 'A: level, outside of the side plate to the centre of the ridge.', '#b91c1c', 'start', false, 11)
+  T(x0, y1 + 80 + dy, 'E: level, outside of the end plate to the end of the ridge.', '#7c3aed', 'start', false, 11)
+  const h = y1 + 92 + dy
+  const at = { length: { x: (x0 + x1) / 2 - PIC_BOX_W / 2, y: y1 + 24 }, A: { x: 258, y: y1 - 24 }, EA: { x: x0 + 6, y: ym + 26 + ey }, EB: other === 'hip' ? { x: x1 - 6 - PIC_BOX_W, y: ym + 26 + ey } : null }
+  const size = inputs ? `width="560" height="${h}" style="display:block;background:#fff"` : 'width="100%" style="max-width:560px;min-width:460px;background:#fff"'
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 ${h}" ${size}>${P.join('')}</svg>`, h, at }
 }
 
 /** The hipped roof's framing plan: plates, ridge, hips, commons, crown and every jack at its place, the jacks marked. End A on the left, side 1 at the bottom. */

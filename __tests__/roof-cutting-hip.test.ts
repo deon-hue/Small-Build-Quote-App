@@ -6,7 +6,7 @@
 import { hipCuttingList, type HipCutInput } from '../lib/roof-cutting-hip'
 import { gableCuttingList } from '../lib/roof-cutting-list'
 import { DEFAULT_FORM, cleanForm, formMissing, isHipType, toHipInput } from '../lib/roof-cut-form'
-import { ROOF_TYPES, cuttingListHtml, hipMeasureSvg, hipOtherEnd, hipPlanSvg, memberSvg, rafterPictureTitle, roofTypeSvg } from '../lib/roof-cutting-list-html'
+import { ROOF_TYPES, cuttingListHtml, hipMeasureSvg, hipOtherEnd, hipMeasureLayout, hipPlanSvg, memberSvg, PIC_BOX_W, rafterMeasureLayout, rafterPictureTitle, rafterSvg, roofTypeSvg } from '../lib/roof-cutting-list-html'
 
 let ok = 0, bad = 0
 const t = (n: string, c: boolean, x?: unknown) => { c ? ok++ : (bad++, console.log('FAIL', n, x ?? '')) }
@@ -119,6 +119,23 @@ t('a height nothing reaches refused', throws({ pitchDeg: undefined, ridgeHeightM
   t('no overhang, a ridge board and a joist all draw, with no NaN', all.length === g.members.length && all.every(x => x.startsWith('<svg') && !x.includes('NaN')) && all.some(x => x.includes('square cut both ends')) && all.some(x => x.includes('top corners cut to the pitch')) && !all[0].includes('Birdsmouth at'))
   const html = cuttingListHtml({ title: 'Hip' }, base, a, hipPlanSvg(base, a, 'hip'))
   t('print-out has a picture for every line and still no pound sign', (html.match(/class="pic"/g) ?? []).length === a.members.length && html.includes('Cutting list in pictures') && !html.includes('£') && !html.includes('NaN')) }
+
+// typing boxes on the measuring pictures: each picture says where its boxes go, and every box sits inside the picture
+{ const inside = (at: { x: number; y: number } | null, w: number, h: number) => !at || (at.x >= 0 && at.x + PIC_BOX_W <= w && at.y - 18 >= 0 && at.y + 18 <= h)
+  const clear = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.abs(p.x - q.x) >= PIC_BOX_W || Math.abs(p.y - q.y) >= 36
+  let fine = true
+  for (const pitch of [12, 22.5, 35, 45, 60]) for (const byHeight of [true, false]) {
+    const r = rafterMeasureLayout({ pitchDeg: pitch, byHeight })
+    const boxes = [r.at.A, r.at.C, byHeight ? r.at.B : r.at.pitch]
+    if (!boxes.every(b => inside(b, r.w, r.h)) || !clear(boxes[0], boxes[1]) || !clear(boxes[0], boxes[2]) || !clear(boxes[1], boxes[2]) || r.svg.includes('NaN') || !r.svg.includes(`width="${r.w}"`)) fine = false
+  }
+  t('rafter picture: the A, B or pitch, and C boxes are inside the picture and clear of each other at every pitch', fine)
+  t('with boxes the bare letters are not drawn twice, and the overhang is always shown', !rafterMeasureLayout({ pitchDeg: 35, byHeight: true }).svg.includes('>A<') && rafterMeasureLayout({ pitchDeg: 35, byHeight: true }).svg.includes('C: overhang'))
+  t('the plain picture is unchanged: letters on it, scaled to fit', rafterSvg({ mode: 'measure', pitchDeg: 35, overhang: true, byHeight: true }).includes('>A<') && rafterSvg({ mode: 'measure', pitchDeg: 35, overhang: true, byHeight: true }).includes('width="100%"'))
+  let hipFine = true
+  for (const o of ['hip', 'wall', 'gable'] as const) { const hm = hipMeasureLayout(o); const bs = [hm.at.length, hm.at.A, hm.at.EA, ...(hm.at.EB ? [hm.at.EB] : [])]
+    if (!bs.every(b => inside(b, hm.w, hm.h)) || bs.some((b, i) => bs.some((c, j) => j > i && !clear(b, c))) || (o === 'hip') !== !!hm.at.EB) hipFine = false }
+  t('hip picture: length, A and E boxes inside and clear, a second E only when both ends are hipped', hipFine) }
 
 console.log(`${ok} passed, ${bad} failed`)
 if (bad) process.exit(1)
