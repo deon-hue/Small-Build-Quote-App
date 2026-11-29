@@ -41,6 +41,8 @@ import {
 type ExtFinish = ExternalFinishType | 'none'
 type IntFinish = FinishType | 'none'
 const NS = 'AssemblySolidBrickWallDemo'
+// what an unticked outside finish leaves out of the price, in the short line's words
+const OUTSIDE_MATERIAL: Record<Exclude<ExternalFinishType, 'none'>, string> = { render: 'the external render', 'brick-slip': 'the brick slip cladding', 'painted-block': 'the masonry paint' }
 
 interface Props {
   onClose?: () => void
@@ -186,6 +188,7 @@ export default function AssemblySolidBrickWallDemo({ onClose, onSave, labourTrad
     // (unpainted, the brick is simply the brick: there is no "fair-faced block" finish to name on a brick wall)
     outsideFinish: outer && (labour || outer.leftOut.length === 0) ? outer.claim! : 'none',
     insideFinish: inner?.claim || 'none',
+    outsideOff: externalFinish !== 'none' && outer && outer.leftOut.length > 0 ? OUTSIDE_MATERIAL[externalFinish] : undefined,
     movementJointSpacingMm, off, labour,
   }
   const description = descriptionOverride ?? describeSolidBrickShort(descInput)

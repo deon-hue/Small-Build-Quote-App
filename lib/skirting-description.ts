@@ -94,7 +94,7 @@ export function describeTrimShort(i: TrimDescriptionInput): string {
 
 export function describeTrim(i: TrimDescriptionInput): string {
   const p = priced(i)
-  const notIncluded = `Not included: ${p.notIncluded.map(x => `${x}, `).join('')}taking off the old skirting or doors, the door and window units themselves (priced with the windows and doors), painting and decorating, or making good the plaster or the floor.`
+  const notIncluded = `Not included: ${p.notIncluded.map(x => `${x}, `).join('')}taking off the old skirting or doors, the door and window units themselves, painting and decorating, or making good the plaster or the floor.`
   if (p.rooms.length === 0) return p.notIncluded.length ? notIncluded : 'Skirtings, architraves and trim.'
   const what = [p.skirting && 'skirting', p.architrave && 'architrave', p.other && (p.skirting || p.architrave ? 'other trim' : 'trim')].filter(Boolean) as string[]
   const how = [p.skirting && 'scribed to the floor and walls', p.externals && 'mitred at the external corners', !p.fixingsOff && 'fixed with adhesive and pins'].filter(Boolean) as string[]

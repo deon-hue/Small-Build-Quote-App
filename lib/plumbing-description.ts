@@ -80,7 +80,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const fitted = (r: PlumbingDescriptionRoom) => [...r.items, ...(r.allowance ?? []), ...(r.plain ?? []), ...(r.client ?? []), ...(r.fitOnly ?? [])]
 
 export function describePlumbingShort(i: PlumbingDescriptionInput): string {
-  const rooms = i.rooms.filter(r => fitted(r).length > 0 || r.specials.length > 0 || r.days !== null || (r.supplyOnly?.length ?? 0) > 0)
+  const rooms = i.rooms.filter(r => fitted(r).length > 0 || r.specials.length > 0 || (r.days ?? 0) > 0 || (r.supplyOnly?.length ?? 0) > 0)
   if (rooms.length === 0 && i.wholeHouse.length === 0 && !i.pipework) return (i.notIncluded?.length ?? 0) > 0 && !i.tested ? 'Plumbing installation: nothing is included in this price.' : 'Plumbing installation.'
   const parts: string[] = []
   if (rooms.length > 0) {
@@ -101,7 +101,8 @@ export function describePlumbing(i: PlumbingDescriptionInput): string {
       : `Supply and install the plumbing to each room below: ${i.noWaste ? 'pipework' : 'hot, cold and waste pipework'} to each fitting, with the fittings ${i.tested ? 'connected, tested and left working' : 'connected and left working'}.`)
   for (const r of i.rooms) {
     const supplyOnly = (r.supplyOnly?.length ?? 0) > 0 ? ` Supply only, not fitted: ${r.supplyOnly!.join(', ')}.` : ''
-    if (r.days !== null) {
+    // (a room set to be priced by the day with no days entered has no day work to word)
+    if (r.days !== null && r.days > 0) {
       lines.push(`${r.name}: plumbing work by a plumber for ${plural(r.days, 'day', 'days')}.${r.specials.length > 0 ? ` Install ${r.specials.join(', ')}.` : ''}${supplyOnly}`)
       continue
     }
@@ -116,7 +117,7 @@ export function describePlumbing(i: PlumbingDescriptionInput): string {
       group(r.fitOnly, ' (fitted only)'),
     ].filter(Boolean).join('; ')
     // "no standard fittings" is only said of a room that never had any, not of one whose fittings are unticked
-    let line = body ? `${r.name}: ${body}.` : r.unticked ? `${r.name}:` : `${r.name}: no standard fittings.`
+    let line = body ? `${r.name}: ${body}.` : r.unticked || r.days !== null ? `${r.name}:` : `${r.name}: no standard fittings.`
     if (r.specials.length > 0) line += ` Install ${r.specials.join(', ')}.`
     line += supplyOnly
     lines.push(line)
@@ -140,6 +141,6 @@ export function describePlumbing(i: PlumbingDescriptionInput): string {
   if (i.tested) lines.push('On completion the pipework is pressure tested and commissioned.')
   const anyClient = i.rooms.some(r => r.clientSupplies ?? (!r.weSupply && r.items.length > 0))
   const off = (i.notIncluded ?? []).map(x => `${x}, `).join('')
-  lines.push(`Not included: ${off}${anyClient ? 'sanitaryware, taps and radiators where the client supplies them, ' : ''}the boiler, hot water cylinder or heat pump and their gas, flue and electrical connections (priced separately), tiling, making good plaster and decoration after pipe runs, or any drainage outside the building.`)
+  lines.push(`Not included: ${off}${anyClient ? 'sanitaryware, taps and radiators where the client supplies them, ' : ''}the boiler, hot water cylinder or heat pump and their gas, flue and electrical connections, tiling, making good plaster and decoration after pipe runs, or any drainage outside the building.`)
   return lines.join('\n')
 }

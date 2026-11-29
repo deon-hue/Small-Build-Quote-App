@@ -11,7 +11,7 @@
  * See lib/timber-frame-brick-wall.ts.
  */
 
-import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
+import { usePlanWallOpenings, openingName } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
 import React, { useMemo } from 'react'
 import LocationInput from './LocationInput'
@@ -36,6 +36,17 @@ import {
 import { MasonryElevationSvg, labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 
 const NS = 'AssemblyTimberFrameBrickWallDemo'
+
+/** A header's cost line names its opening in words (it used to carry the calculator's internal id): numbered along the wall, with its width and kind. The line ids are unchanged. */
+function nameHeaders(layers: AssemblyLayerDef[], headers: readonly { openingId: string }[], openings: readonly AssemblyOpening[]): AssemblyLayerDef[] {
+  return layers.map(l => {
+    const n = headers.findIndex(h => l.id === `header_${h.openingId}`)
+    const o = n < 0 ? undefined : openings.find(x => x.id === headers[n].openingId)
+    if (!o) return l
+    const kind = o.kind === 'bifold' ? 'bi-fold door' : openingName(o) === 'custom' ? 'wide' : openingName(o)
+    return { ...l, name: l.name.replace(`"${o.id}"`, `opening ${n + 1}, ${(o.widthMm / 1000).toFixed(2)}m ${kind}`) }
+  })
+}
 
 interface Props {
   onClose?: () => void
@@ -107,7 +118,7 @@ export default function AssemblyTimberFrameBrickWallDemo({ onClose, onSave, labo
 
   const layers = useMemo((): AssemblyLayerDef[] => {
     if (!geometryResult.ok) return []
-    const base = buildTimberFrameBrickLayers(geometryResult.geometry, { wastePct, brick, mortar, studKey, sheathing, insulation, outerInsulationMm, vcl, lining })
+    const base = nameHeaders(buildTimberFrameBrickLayers(geometryResult.geometry, { wastePct, brick, mortar, studKey, sheathing, insulation, outerInsulationMm, vcl, lining }), geometryResult.geometry.headers, openings)
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, brick, mortar, studKey, sheathing, insulation, outerInsulationMm, vcl, lining, rateOverrides])
 

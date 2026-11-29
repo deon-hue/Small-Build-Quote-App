@@ -72,8 +72,8 @@ t('piers: neither', place({ endPiers: 0, piersBesideOpenings: false }).includes(
 
 // wet plaster chosen inside is not listed as left out
 const wet = describeSingleSkin({ ...ssIn, insideFinish: 'direct (wet) plaster' })
-t('wet plaster: only painting is left out', wet.includes('the door or window units, and painting inside, unless priced separately.') && !wet.includes('plastering'), wet)
-for (const f of ['none', 'dot & dab + plasterboard', 'battened + plasterboard']) t(`${f}: plastering still left out`, describeSingleSkin({ ...ssIn, insideFinish: f }).includes('and plastering or painting inside, unless priced separately.'))
+t('wet plaster: only painting is left out', wet.includes('the door or window units, and painting inside. The pier size') && !wet.includes('plastering'), wet)
+for (const f of ['none', 'dot & dab + plasterboard', 'battened + plasterboard']) t(`${f}: plastering still left out`, describeSingleSkin({ ...ssIn, insideFinish: f }).includes('and plastering or painting inside. The pier size'))
 
 // ── timber frame with brick ──
 const tfIn: TimberFrameBrickDescriptionInput = { lengthMm: 6000, heightMm: 2400, brick: 'machine', mortar: 'cement', studLabel: '38 × 140', studDepthMm: 140, studCentresMm: 400, cavityMm: 50, sheathing: 'osb', insulation: 'mineral', outerInsulationMm: 50, vcl: true, lining: 'one', openingCount: 2, wideOpenings: 0, movementJointSpacingMm: 3000 }
@@ -98,7 +98,7 @@ const pwIn: ParapetDescriptionInput = { lengthM: 8.2, heightAboveRoofMm: 450, bu
 const pw = module('parapet', describeParapetWallShort, describeParapetWall, pwIn, ['blocks', 'cement', 'sand', 'render', 'tray', 'coping', 'copingDpc'], [])
 module('parapet cavity, lead', describeParapetWallShort, describeParapetWall, { ...pwIn, build: 'cavity-brick-block', coping: 'lead' }, ['bricks', 'blocks', 'ties', 'cement', 'sand', 'tray', 'coping', 'copingBase'], [])
 t('parapet: "Build", not "Supply and build"', pw.full('coping').startsWith('Build 8.2m of parapet wall in solid blockwork, rendered, standing 450mm') && pw.full('coping').includes('Capping: the wall is finished with concrete coping stones'), pw.full('coping'))
-t('parapet: the supply sentence', left(pw.full('coping')) === 'Not included: the supply of the coping (we fit it); nor the roof structure, covering and drainage, which are priced separately.', left(pw.full('coping')))
+t('parapet: the supply sentence', left(pw.full('coping')) === 'Not included: the supply of the coping (we fit it); nor the roof structure, covering and drainage.', left(pw.full('coping')))
 t('parapet: the short line', pw.short('blocks', 'render') === `${describeParapetWallShort(pwIn)} Supply of the blocks and the render not included.`, pw.short('blocks', 'render'))
 const edge = describeParapetWall({ ...pwIn, coping: 'brick-on-edge' })
 t('bricks on edge: no drip claimed', edge.includes('Capping: the wall is finished with a course of bricks laid on edge bedded in mortar over a DPC.\n') && !/drip/.test(edge), edge)

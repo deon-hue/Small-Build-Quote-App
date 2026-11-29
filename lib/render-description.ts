@@ -130,7 +130,7 @@ export function describeRenderShort(i: RenderDescriptionInput): string {
 
 export function describeRender(i: RenderDescriptionInput): string {
   const p = priced(i)
-  const notIncluded = `Not included: ${p.notIncluded.map(x => `${x}, `).join('')}${i.scaffold ? '' : 'scaffold (priced separately), '}external wall insulation, repairs to the brickwork or damp-proof course, painting (unless stated), or changes to roof or rainwater details.`
+  const notIncluded = `Not included: ${p.notIncluded.map(x => `${x}, `).join('')}${i.scaffold ? '' : 'scaffold, '}external wall insulation, repairs to the brickwork or damp-proof course, painting (unless stated), or changes to roof or rainwater details.`
   if (p.walls.length === 0) return p.notIncluded.length ? notIncluded : 'External rendering.'
   const lines: string[] = [`${p.renderOff ? 'Work to' : 'Render'} the outside walls below${p.beads ? ', with beads fixed to the corners, reveals and base' : ''}.`]
   for (const w of p.walls) lines.push(`${w.name}: ${list(w.parts)}.`)

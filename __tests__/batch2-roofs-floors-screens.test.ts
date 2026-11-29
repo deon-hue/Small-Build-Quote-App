@@ -77,7 +77,7 @@ t('aluminium gutter on a uPVC system', w.short.startsWith('Gutters and downpipes
 w = screen(Flat, F, { trimPicks: { gutter_edge: 'none', free_low_edge: 'none', raised_edge: 'none' } }, [], { part: 'covering' })
 t('every edge trim None', !/edge trim/.test(`${w.short}${w.full}`), w)
 w = screen(Flat, F, { buildUp: 'cold', insulationMm: 125 }, [], { part: 'covering' })
-t('cold covering', w.full.includes('not included in this price: they go with the roof structure') && !w.full.includes('ventilated air gap'), w.full)
+t('cold covering', w.full.includes('the ventilation strips at the eaves, and ceiling') && !w.full.includes('ventilated air gap'), w.full)
 w = screen(Flat, F, { insulationMm: 0 }, [], { part: 'covering' })
 t('warm roof at 0mm', !/warm/.test(`${w.short}${w.full}`) && w.page.includes('The insulation thickness is 0') && w.page.includes('Lay the vapour control layer') && !w.page.includes('Lay the vapour control layer and the insulation'), w)
 
@@ -87,15 +87,15 @@ for (const [name, C, ns, props] of [['flat', Flat, F, { part: 'structure' }], ['
   w = screen(C, ns, { openings: opening, includeFitting: true }, [], props)
   t(`${name}: fitting ticked and priced`, w.full.includes('We fit the rooflight; its supply is not included.') && !w.full.includes('fitted separately'), w.full)
   w = screen(C, ns, { openings: opening, includeFitting: true }, [], props, false)
-  t(`${name}: fitting ticked but not priced`, w.full.includes('supplied and fitted separately'), w.full)
+  t(`${name}: fitting ticked but not priced`, w.full.includes('Not included: the rooflights themselves, ') && !w.full.includes('separately'), w.full)
   w = screen(C, ns, { openings: opening }, [], props)
-  t(`${name}: fitting not ticked`, w.full.includes('supplied and fitted separately'), w.full)
+  t(`${name}: fitting not ticked`, w.full.includes('Not included: the rooflights themselves, ') && !w.full.includes('separately'), w.full)
 }
 
 w = screen(Hip, 'AssemblyHipRoofDemo', { endA: 'gable', endB: 'gable' })
 t('hip with no hipped ends', !/\bhips?\b|hipped|jack/i.test(`${w.short}${w.full}`) && w.page.includes('cut and fix the common rafters') && !w.page.includes('common, hip and jack rafters'), w)
 w = screen(Gable, 'AssemblyGableRoofDemo', { endA: 'roof-valley' })
-t('gable valley join', w.full.includes('belong to the roof covering and are not included in this price') && !w.full.includes('lined in lead'), w.full)
+t('gable valley join', w.full.includes('making good the existing tiling are not included in this price') && !w.full.includes('lined in lead'), w.full)
 w = screen(Covering, 'AssemblyPitchedRoofCoveringDemo', { membraneType: 'felt', gableEndB: 'roof-abut' })
 t('felt is called felt', w.full.includes('roofing felt') && !/breather/i.test(`${w.short}${w.full}`) && !w.page.includes('Lay the breather membrane') && w.page.includes('battens and felt to make good'), w.full)
 w = screen(Fascia, 'AssemblyFasciaSoffitDemo', { fasciaMaterial: 'timber' })

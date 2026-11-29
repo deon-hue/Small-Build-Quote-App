@@ -35,6 +35,8 @@ export interface SolidBrickDescriptionInput {
   /** the outside / inside finish put over the brick: names, or 'none' */
   outsideFinish: string
   insideFinish: string
+  /** the outside finish's material when its line is unticked, in words ('the external render'): named on the short line */
+  outsideOff?: string
   movementJointSpacingMm: number
   /** the cost lines unticked in the breakdown: the words claim none of them (left out: everything is in the price) */
   off?: SolidBrickOff
@@ -79,9 +81,10 @@ export function describeSolidBrickShort(i: SolidBrickDescriptionInput): string {
   const claim = claimOff(i)
   const parts = [`${m(i.lengthMm)}m long × ${m(i.heightMm)}m high solid brick wall`, `${THICKNESS_PHRASE[i.thickness]} thick`, BOND_PHRASE[i.bond], bricksPriced(i)].filter(Boolean)
   const mortar = claim.mortarBinder || claim.mortarSand ? '' : `, in ${MORTAR_PHRASE[i.mortar]}`
-  const left = [claim.facingBricks ? 'the facing bricks' : '', claim.commonBricks && i.backing !== 'all-facing' ? 'the common bricks' : ''].filter(Boolean)
-  const supply = !i.labour ? [] : [off.facingBricks ? 'the facing bricks' : '', off.commonBricks && i.backing !== 'all-facing' ? 'the common bricks' : '', off.mortarBinder || off.mortarSand ? 'the mortar materials' : ''].filter(Boolean)
-  return `${parts.join(', ')}${mortar}.${left.length ? ` Excluding ${listWords(left)}.` : ''}${supply.length ? ` Supply of ${listWords(supply)} not included.` : ''}`
+  const outside = i.outsideFinish === 'none' ? '' : `, with ${i.outsideFinish} outside`
+  const left = [claim.facingBricks ? 'the facing bricks' : '', claim.commonBricks && i.backing !== 'all-facing' ? 'the common bricks' : '', !i.labour && i.outsideOff ? i.outsideOff : ''].filter(Boolean)
+  const supply = !i.labour ? [] : [off.facingBricks ? 'the facing bricks' : '', off.commonBricks && i.backing !== 'all-facing' ? 'the common bricks' : '', off.mortarBinder || off.mortarSand ? 'the mortar materials' : '', i.outsideOff ?? ''].filter(Boolean)
+  return `${parts.join(', ')}${mortar}${outside}.${left.length ? ` Excluding ${listWords(left)}.` : ''}${supply.length ? ` Supply of ${listWords(supply)} not included.` : ''}`
 }
 
 /** The full text, a paragraph a part, for the "What's included" toggle. */

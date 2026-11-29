@@ -61,7 +61,7 @@ export function describeFasciaSoffit(i: FasciaSoffitDescriptionInput): string {
   const lines: string[] = []
   if (i.eavesLm > 0) {
     if (!off.fascia) lines.push(
-      `Fascia: ${i.eavesLm.toFixed(1)}m of ${MATERIAL_LABEL[i.fasciaMaterial]} fascia board, ${i.fasciaDepthMm}mm deep, fixed along the eaves — the gutter is fixed to it, priced separately.`,
+      `Fascia: ${i.eavesLm.toFixed(1)}m of ${MATERIAL_LABEL[i.fasciaMaterial]} fascia board, ${i.fasciaDepthMm}mm deep, fixed along the eaves.`,
     )
     if (!off.soffit) lines.push(
       `Soffit: ${i.eavesLm.toFixed(1)}m of ${MATERIAL_LABEL[i.soffitMaterial]} soffit board, ${i.soffitWidthMm}mm wide, boxing in the underside of the eaves` +
@@ -84,6 +84,6 @@ export function describeFasciaSoffit(i: FasciaSoffitDescriptionInput): string {
     un.corners && 'the corner trims', un.stopEnds && 'the end caps', un.joints && 'the joint trims',
   ].filter((s): s is string => !!s)
   const missing = i.labourPriced && unticked.length ? `the supply of ${listOf(unticked)} (we fit it)` : listOf(unticked)
-  lines.push(`Not included: the roof structure, covering and drainage, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
+  lines.push(`Not included: the roof structure, covering and drainage.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

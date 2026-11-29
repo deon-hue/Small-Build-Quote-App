@@ -14,7 +14,7 @@
  * and an "Add to Quote" action for the Walls phase.
  */
 
-import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
+import { usePlanWallOpenings, openingName } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
 import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
@@ -230,13 +230,15 @@ export default function AssemblyWallDemo({ system = 'timber', onClose, onSave, l
     const parts = [`${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high ${cfg.descriptor}`]
     if (!gone('studs')) parts.push(`studs at ${centresMm}mm centres`)
     if (doubleTopPlate && !gone('plates')) parts.push(cfg.topPlateLabel.toLowerCase())
-    if ((layerSides.sheathing ?? 1) === 2 && !gone('sheathing')) parts.push('sheathed both faces')
+    // sheathing and breather membrane are lines of a timber partition only: said while they are priced
+    if (ids.includes('sheathing') && !gone('sheathing')) parts.push((layerSides.sheathing ?? 1) === 2 ? 'sheathed both faces' : 'OSB3 sheathing one face')
+    if (ids.includes('membrane') && !gone('membrane')) parts.push('breather membrane')
     if (!gone('lining')) parts.push((layerSides.lining ?? 2) === 2 ? 'plasterboard both faces' : 'plasterboard one face')
     // the insulation's tick is the same switch as its 'None' choice, so unticked there is none at all (never 'we fit it')
     if (!out('insulation')) parts.push(`${insulationMm}mm ${STUD_INSULATION_TYPES[insulationType].label.toLowerCase()} between the studs`)   // (a new calculator starts with the insulation on)
     let text = parts.join(', ') + '.'
     if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      const list = openings.map(o => `${openingName(o)} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
       text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
     }
     const metal = system === 'metal'
@@ -244,7 +246,8 @@ export default function AssemblyWallDemo({ system = 'timber', onClose, onSave, l
       out('studs') ? notSupplied(metal ? 'the metal studs' : 'the studs', 'fit them', labour) : null,
       out('plates') ? notSupplied(metal ? 'the head and sole track' : 'the head and sole plates', 'fit them', labour) : null,
       openings.length && out('headers') ? notSupplied(metal ? 'the boxed head track over the openings' : 'the header timber over the openings', 'fit it', labour) : null,
-      labour && (layerSides.sheathing ?? 1) === 2 && out('sheathing') ? notSupplied('the sheathing', 'fix it', labour) : null,
+      out('sheathing') ? notSupplied('the sheathing', 'fix it', labour) : null,
+      out('membrane') ? notSupplied('the breather membrane', 'fix it', labour) : null,
       out('lining') ? (labour ? notSupplied('the plasterboard', 'fix it', labour) : 'plasterboard') : null,
     ].filter(Boolean) as string[]
     return text + excludingSentence(leftOut)

@@ -19,7 +19,7 @@
  * lib/assembly-calc.ts, the module built specifically for this construction method.
  */
 
-import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
+import { usePlanWallOpenings, openingName } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
 import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
@@ -304,10 +304,11 @@ export default function AssemblyMasonryWallDemo({ context = 'partition', onClose
           noBlocks ? null : BLOCK_TYPE_CONFIG[blockType].label.toLowerCase(),
           finishType === 'none' ? (noBlocks ? 'no finish' : 'bare block, no finish') : inner.claim && `finished with ${inner.claim}`,
         ]).filter(Boolean) as string[]
-    if (!isExternal && finishType !== 'none' && inner.claim && (layerSides[FINISH_TYPE_CONFIG[finishType].boardLayerId] ?? 1) === 2) parts.push('both faces')
+    // a partition's finish is on one face or both, whichever is priced
+    if (!isExternal && finishType !== 'none' && inner.claim) parts.push((layerSides[FINISH_TYPE_CONFIG[finishType].boardLayerId] ?? 1) === 2 ? 'both faces' : 'one face')
     let text = parts.join(', ') + '.'
     if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      const list = openings.map(o => `${openingName(o)} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
       text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
     }
     const leftOut = [

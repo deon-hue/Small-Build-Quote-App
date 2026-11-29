@@ -108,6 +108,10 @@ function supplyOnlyWords(thing: string): string {
   const we = bare.startsWith('foam') ? 'we use them' : bare.startsWith('the concrete pads') ? 'we cast them' : /^(padstones|weep vents|cavity closers|door handles|architraves|new studs|end plates|connections|base plates)/.test(bare) ? 'we fit them' : 'we fit it'
   return `the supply of ${thing} (${we})`
 }
+/** the engine's words for a lintel left to the wall's own calculator: that may not be priced anywhere, so the quote lists the lintel as not included */
+const BY_WALL = "the lintel included in the wall's price"
+/** an opening's phrase without that claim (the lintel is the first thing named after "with") */
+const withoutWallLintel = (p: string) => p.replace(new RegExp(`${BY_WALL}(, | and )`), '').replace(new RegExp(`,? with ${BY_WALL}`), '')
 /** a window or door that is not ours to supply and not the client's either: fitted, with its supply left out */
 const unsupplied = (u: WdDescriptionUnit) => !u.client && !!u.supplyOff
 
@@ -133,7 +137,9 @@ export function describeWdShort(i: WdDescriptionInput): string {
 export function describeWd(i: WdDescriptionInput): string {
   const units = i.units.filter(u => u.qty > 0)
   const supplyOnly = i.supply ?? []
-  const left: WdLeftOut[] = [...supplyOnly.map(x => ({ words: supplyOnlyWords(x) })), ...(i.notIncluded ?? [])]
+  const wallLintels = i.openings.filter(o => o.parts.some(p => p.includes(BY_WALL))).map(o => o.ref.trim() || 'Opening')
+  const lintelsOut: WdLeftOut[] = wallLintels.length ? [{ words: `the ${wallLintels.length === 1 ? 'lintel' : 'lintels'} over ${list(wallLintels)}` }] : []
+  const left: WdLeftOut[] = [...supplyOnly.map(x => ({ words: supplyOnlyWords(x) })), ...(i.notIncluded ?? []), ...lintelsOut]
   // a trim we fit but do not supply is not "supplied and fitted"
   const trimSupply = supplyOnly.some(x => /door lining|architraves|door handles/.test(x))
   /** " (supply not included)" for the units fitted without their supply ('' = every unit in the line is supplied by us or the client) */
@@ -170,7 +176,10 @@ export function describeWd(i: WdDescriptionInput): string {
     lines.push(`${allClient || supplyNote(internal) ? 'Hang' : 'Supply and hang'} the internal ${one ? 'door' : 'doors'} on the schedule below${allClient ? ', supplied by the client' : ''}${supplyNote(internal)}${withTrims}.`)
   }
 
-  for (const o of i.openings) lines.push(`${o.ref.trim() || 'Opening'}${o.location.trim() ? ` (${o.location.trim()})` : ''}: ${o.parts[0] ?? ''}${o.parts.length > 1 ? `, with ${list(o.parts.slice(1))}` : ''}.`)
+  for (const o of i.openings) {
+    const parts = o.parts.map(withoutWallLintel)
+    lines.push(`${o.ref.trim() || 'Opening'}${o.location.trim() ? ` (${o.location.trim()})` : ''}: ${parts[0] ?? ''}${parts.length > 1 ? `, with ${list(parts.slice(1))}` : ''}.`)
+  }
 
   if (i.anyProvisional) lines.push('Where a unit is a provisional sum, the price is an allowance: the final price follows the unit chosen.')
   if (outer.some(u => u.client)) lines.push('Where the client supplies the unit, we fit it only: the size and delivery are to be confirmed before the opening is closed up.')

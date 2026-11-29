@@ -254,7 +254,7 @@ export default function AssemblyPitchedRoofCoveringDemo({ onClose, onSave, labou
     membrane: isOff('membrane'), battens: isOff('battens'), covering: isOff('covering'), ridge: isOff('ridge'), hipCap: isOff('hip_cap'), verge: isOff('verge'),
     flashing: isOff('abutment'), soakers: isOff('abutment_soakers'), chase: isOff('abutment_chase'), valley: isOff('valley_lead'), makeGood: isOff('make_good'), eaves: isOff('eaves'),
   }
-  const descInput = g ? { material, slopeAreaM2: g.slopeAreaM2, battenGaugeMm, ridgeLm: g.ridgeLm, hipLm: g.hipLm, vergeLm: g.vergeLm, abutmentLm: g.abutmentLm, flashingPhrase: ABUTMENT_FLASHING[flashing].phrase, soakerCount: soakers, valleyLm, joinAbutmentLm, makeGoodM2, off, underlay: membraneType, labourPriced: labourCostedLines.length > 0 } : null
+  const descInput = g ? { material, slopeAreaM2: g.slopeAreaM2, battenGaugeMm, ridgeLm: g.ridgeLm, hipLm: g.hipLm, vergeLm: g.vergeLm, abutmentLm: g.abutmentLm, flashingPhrase: ABUTMENT_FLASHING[flashing].phrase, soakerCount: soakers, valleyLm, joinAbutmentLm, makeGoodM2, eavesLm: g.eavesLm, off, underlay: membraneType, labourPriced: labourCostedLines.length > 0 } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyPitchedRoofCoveringDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyPitchedRoofCoveringDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describePitchedRoofCoveringShort(descInput) : '')

@@ -158,7 +158,7 @@ export default function AssemblyDrainageDemo({ onClose, onSave, labourTrades = [
     connectExisting: gone('connect-existing') ? 0 : connectExisting, connectSewer: gone('connect-sewer') ? 0 : connectSewer, cctv: cctv && !gone('cctv'), importBackfill,
     off: {
       digger: gone('excavator'), spoil: gone('spoil'), backfill: gone('backfill'), chambers: asked.filter(k => gone(`chamber|${k}`)).map(chamberWords),
-      connectExisting: gone('connect-existing') ? connectExisting : 0, connectSewer: gone('connect-sewer') ? connectSewer : 0, cctv: gone('cctv'),
+      connectExisting: gone('connect-existing') ? connectExisting : 0, connectSewer: gone('connect-sewer') ? connectSewer : 0, cctv: gone('cctv'), support: gone('support'),
     },
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)

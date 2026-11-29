@@ -88,6 +88,6 @@ export function describeSuspendedTimberFloor(i: SuspendedTimberDescriptionInput)
     un.vcl && 'the vapour control layer', un.deck && 'the decking', un.deckFixings && 'the screws and adhesive for the decking',
   ])
   const missing = i.labourPriced && unticked ? `the supply of ${unticked} (we fit it)` : unticked
-  lines.push(`Not included: ${i.kind === 'ground' ? 'the sleeper walls and the air bricks and vents through the walls (priced separately), ' : 'the ceiling under the floor (priced under Plastering & Boarding), any steel beams the joists bear on, '}or the floor finish on top.${missing ? ` Also not included: ${missing}.` : ''}`)
+  lines.push(`Not included: ${i.kind === 'ground' ? 'the sleeper walls and the air bricks and vents through the walls, ' : 'the ceiling under the floor, any steel beams the joists bear on, '}or the floor finish on top.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

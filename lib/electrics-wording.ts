@@ -66,7 +66,7 @@ export function electricsDescriptionInput(rooms: ElectricsRoom[], wholeHouse: Re
     fittingCount: r.fittingCount - fittingsOff,
     ...(notIncluded.length > 0 ? { notIncluded } : {}),
     ...(certificateOff ? { certificateOff } : {}),
-    ...(worded.every(x => x.days === null && x.items.length === 0 && x.fittings.length === 0) ? { noRoomWork: true } : {}),
+    ...(worded.every(x => !((x.days ?? 0) > 0) && x.items.length === 0 && x.fittings.length === 0) ? { noRoomWork: true } : {}),
     ...(weSupply ? { weSupply } : {}),
   }
 }

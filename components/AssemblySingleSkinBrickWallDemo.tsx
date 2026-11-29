@@ -19,7 +19,7 @@ import { useCalcState } from '@/components/calc-state'
 import { switchedOff } from '@/lib/switched-off'
 import type { AssemblyOpening, CostedLine, AssemblyLayerDef } from '@/lib/assembly-calc'
 import {
-  SKIN_BRICK_LABEL, PIER_WIDTH, PIER_DEPTH, PIER_SIDE_LABEL, SKIN_LINTEL_LABEL, SKIN_COPING_LABEL, BRICK_MORTAR_LABEL, WALL_BRICKS_PER_HOUR, PIER_BRICKS_PER_HOUR, MAX_CONCRETE_LINTEL_SPAN_MM, SKIN_MM,
+  SKIN_BRICK_LABEL, PIER_WIDTH, PIER_DEPTH, PIER_SIDE_LABEL, SKIN_LINTEL_LABEL, SKIN_COPING_LABEL, BRICK_MORTAR_LABEL, WALL_BRICKS_PER_HOUR, PIER_BRICKS_PER_HOUR, MAX_CONCRETE_LINTEL_SPAN_MM, SKIN_MM, WIDE_OPENING_MM,
   calculateSingleSkinGeometry, buildSingleSkinLayers, costSingleSkinLayers, suggestSingleSkinHours,
   type SkinBrick, type BrickMortar, type SkinLintel, type SkinCoping, type PierWidth, type PierDepth, type PierSide, type SingleSkinGeometry,
 } from '@/lib/single-skin-brick-wall'
@@ -187,7 +187,7 @@ export default function AssemblySingleSkinBrickWallDemo({ onClose, onSave, labou
   }
   const descInput = {
     lengthMm, heightMm, brick, mortar, pierCount: g?.pierCount ?? 0, pierWidth, pierDepth, pierSide, pierSpacingMm, endPiers, piersBesideOpenings,
-    openingCount: openings.length, wideOpenings: openings.filter(o => o.widthMm > MAX_CONCRETE_LINTEL_SPAN_MM).length, lintel, coping, movementJointSpacingMm,
+    openingCount: openings.length, wideOpenings: openings.filter(o => o.widthMm > MAX_CONCRETE_LINTEL_SPAN_MM).length, besideOpeningCount: openings.filter(o => o.widthMm >= WIDE_OPENING_MM).length, lintel, coping, movementJointSpacingMm,
     // (unpainted, the brick is simply the brick: there is no "fair-faced block" finish to name on a brick wall)
     outsideFinish: outer && (labour || outer.leftOut.length === 0) ? outer.claim! : 'none',
     insideFinish: inner?.claim || 'none', off, labour,

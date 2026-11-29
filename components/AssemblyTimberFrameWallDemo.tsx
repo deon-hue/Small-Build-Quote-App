@@ -14,7 +14,7 @@
  * See calculateTimberFrameGeometry in lib/assembly-calc.ts.
  */
 
-import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
+import { usePlanWallOpenings, openingName } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
 import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
@@ -288,7 +288,7 @@ export default function AssemblyTimberFrameWallDemo({ onClose, onSave, labourTra
     if (cladding !== 'none' && !gone('cladding')) parts.push(`${CLADDING[cladding].label} cladding, boards running ${orientation === 'horizontal' ? 'horizontally' : 'vertically'}${gone('battens') ? '' : ', on battens'}`)
     let text = parts.join(', ') + '.'
     if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      const list = openings.map(o => `${openingName(o)} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
       text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
     }
     const leftOut = [

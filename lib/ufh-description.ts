@@ -115,6 +115,6 @@ export function describeUfh(i: UfhDescriptionInput): string {
   if (off.manifoldFit) missing.push('fitting and connecting the manifold')
   if (noManifold) missing.push('a manifold and fitting it')
   if (off.commission || noManifold) missing.push('pressure testing, balancing and commissioning')
-  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}the floor insulation and screed over the pipes (priced separately), the heat source, the floor covering, or the electrical supply to the wiring centre and pump.`)
+  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}the floor insulation and screed over the pipes, the heat source, the floor covering, or the electrical supply to the wiring centre and pump.`)
   return lines.join('\n')
 }

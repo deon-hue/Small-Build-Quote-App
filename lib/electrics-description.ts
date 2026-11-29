@@ -37,7 +37,7 @@ export interface ElectricsDescriptionInput {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export function describeElectricsShort(i: ElectricsDescriptionInput): string {
-  const rooms = i.rooms.filter(r => r.items.length > 0 || r.fittings.length > 0 || r.days !== null || (r.supplyOnly?.length ?? 0) > 0)
+  const rooms = i.rooms.filter(r => r.items.length > 0 || r.fittings.length > 0 || (r.days ?? 0) > 0 || (r.supplyOnly?.length ?? 0) > 0)
   if (rooms.length === 0 && i.wholeHouse.length === 0) return (i.notIncluded?.length ?? 0) > 0 && !i.certificate ? 'Electrical installation: nothing is included in this price.' : 'Electrical installation.'
   const parts: string[] = []
   if (rooms.length > 0) {
@@ -55,14 +55,15 @@ export function describeElectrics(i: ElectricsDescriptionInput): string {
     : `Supply and install the electrical work to each room below, to BS 7671 (the IET Wiring Regulations), with every point complete with its cable, back box and accessory, ${i.certificate ? 'connected and tested' : 'connected'}.`)
   for (const r of i.rooms) {
     const supplyOnly = (r.supplyOnly?.length ?? 0) > 0 ? ` Supply only, not fitted: ${r.supplyOnly!.join(', ')}.` : ''
-    if (r.days !== null) {
+    // (a room set to be priced by the day with no days entered has no day work to word)
+    if (r.days !== null && r.days > 0) {
       lines.push(`${r.name}: electrical work by an electrician for ${plural(r.days, 'day', 'days')}.${r.fittings.length > 0 ? ` Install ${r.fittings.join(', ')}.` : ''}${supplyOnly}`)
       continue
     }
     const parts = [...r.items]
     if (parts.length === 0 && r.fittings.length === 0 && !supplyOnly) continue
     // "no standard points" is only said of a room that never had any, not of one whose points are unticked
-    let line = parts.length === 0 && r.unticked ? `${r.name}:` : `${r.name}: ${parts.length > 0 ? parts.join(', ') : 'no standard points'}.`
+    let line = parts.length === 0 && (r.unticked || r.days !== null) ? `${r.name}:` : `${r.name}: ${parts.length > 0 ? parts.join(', ') : 'no standard points'}.`
     if (r.fittings.length > 0) line += ` Install ${r.fittings.join(', ')}.`
     line += supplyOnly
     lines.push(line)

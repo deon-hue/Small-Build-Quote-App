@@ -228,7 +228,8 @@ export default function AssemblyMonoPitchRoofDemo({ onClose, onSave, labourTrade
   // normally priced under Roof → Rooflights & Dormers instead.
   const [includeFitting, setIncludeFitting] = useCalcState('AssemblyMonoPitchRoofDemo', 'includeFitting', false)
   const labourSuggestions: LabourSuggestion[] = g ? [...suggestMonoPitchRoofLabour({ ...g, openings }), ...suggestRoofExtrasLabour({ ridgeBeamLm: 0, joins: join ? [{ label: 'high edge', ...join }] : [] })] : []
-  const suggestedLabour = toLabourLines(labourSuggestions, labourTrades, includeFitting)
+  // the task's name goes on the quote: it must not say the rooflights are supplied by anyone (their supply is not in this price)
+  const suggestedLabour = toLabourLines(labourSuggestions.map(s => (s.key === 'mono-fit-rooflights' ? { ...s, task: 'Fit the rooflights' } : s)), labourTrades, includeFitting)
   const [labourOverride, setLabourOverride] = useCalcState<LabourLine[] | null>('AssemblyMonoPitchRoofDemo', 'labourOverride', null)
   const suggestedRef = useRef<LabourLine[]>([])
   suggestedRef.current = suggestedLabour.lines

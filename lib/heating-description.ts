@@ -137,6 +137,6 @@ export function describeHeating(i: HeatingDescriptionInput): string {
     [off.controls, part(i.controls === 'smart' ? 'the smart thermostat' : 'the room thermostat', i.controls === 'smart' ? 'a smart thermostat' : 'a new room thermostat')],
     [off.commission, 'commissioning, the benchmark certificate and the Building Regulations notification'],
   ] as [boolean | undefined, string][]).filter(([on]) => on).map(([, words]) => `${words}, `).join('')
-  lines.push(`Not included: ${missing}the electrical connection to the boiler, the radiators and towel rails (priced with the plumbing), a new hot water cylinder or heat pump, or making good plaster and decoration.`)
+  lines.push(`Not included: ${missing}the electrical connection to the boiler, the radiators and towel rails, a new hot water cylinder or heat pump, or making good plaster and decoration.`)
   return lines.join('\n')
 }

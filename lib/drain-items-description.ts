@@ -62,8 +62,8 @@ export function describeDrainItems(i: DrainItemsDescriptionInput): string {
   const supply = !(units.length > 0 && units.every(x => x.off?.unit))
   const built = supply || fit
   const bed = empty || (dug.length > 0 && (fit || !dug.every(x => x.off?.bed)))
-  // (the light-duty cover is part of a chamber's own price; a gully has its grating)
-  const covers = covered.length > 0 ? !covered.every(x => x.off?.unit) : pits
+  // (the light-duty cover is part of a chamber's own price; a gully has its grating, so gullies alone claim no covers)
+  const covers = covered.length > 0 ? !covered.every(x => x.off?.unit) : empty
   const start = excavate ? (supply ? 'Excavate for, supply and build in' : built ? 'Excavate for and build in' : 'Excavate for') : supply ? 'Supply and build in' : built ? 'Build in' : 'Allow for'
   if (!empty && shown.length === 0) lines.push('No chambers, gullies or connections are included in this price.')
   else if (!empty && units.length === 0) lines.push('The drainage connections below.')
@@ -104,6 +104,6 @@ export function describeDrainItems(i: DrainItemsDescriptionInput): string {
   }
   if (off.digger && dug.some(x => x.dug === 'by machine')) missing.push('machine digging of the pits (the mini excavator and operator)')
   if (off.spoil) missing.push('taking surplus soil away')
-  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}the drain pipework between them (priced with Underground Drainage by run), soakaways and channel drains (priced separately), trench support for the deeper pits, the water company\'s fees and approvals, or diverting any services found in the ground.`)
+  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}the drain pipework between them, soakaways and channel drains, trench support for the deeper pits, the water company\'s fees and approvals, or diverting any services found in the ground.`)
   return lines.join('\n')
 }

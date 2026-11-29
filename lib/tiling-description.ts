@@ -22,6 +22,9 @@ export interface TilingCut {
   /** the unticked material lines whose work is still priced: we still do it, only the supply is left out */
   supply?: ReadonlySet<string>
 }
+/** whether any silicone is priced (when the cost lines are known: typed as no metres it has none, and none is claimed) */
+function hasSilicone(i: TilingDescriptionInput): boolean { return !i.cut || i.cut.ids.some(id => id.split('|')[0] === 'silicone') }
+
 export interface TilingDescriptionInput {
   rooms: TilingDescriptionRoom[]
   /** the job runs in occupied rooms: floors and fittings protected */
@@ -119,15 +122,15 @@ export function describeTileFloorShort(i: TilingDescriptionInput): string {
 export function describeTileFloor(i: TilingDescriptionInput): string {
   const p = priced(i, floorKeep, FLOOR_ITEMS, FLOOR_SUPPLY)
   if (p.rooms.length === 0) return 'Floor tiling.'
-  const how = [!p.anyOff('grout') && 'grouted', !p.anyOff('silicone') && 'sealed to the edges'].filter(Boolean) as string[]
+  const how = [!p.anyOff('grout') && 'grouted', hasSilicone(i) && !p.anyOff('silicone') && 'sealed to the edges'].filter(Boolean) as string[]
   const lines: string[] = [`Tile the floors of the rooms below${how.length ? `, ${list(how)}` : ''}.`]
   for (const r of p.rooms) lines.push(`${r.name}: ${list(r.parts)}.`)
   const covered = protection(i, p)
   if (covered) lines.push(covered)
   if (i.clientTiles) lines.push('The tiles are supplied by the client.')
   else if (!p.allUnticked('tile')) lines.push('Tiles are priced at the allowance per m² shown above; a different tile changes the price.')
-  lines.push(`The floor is to be sound, dry and flat before tiling (see Tiling Preparation for levelling, backer board and waterproofing). Allow time before the floor is walked on${p.allOff('grout') ? '' : ' and before grouting'}.`)
-  lines.push(`Not included: ${p.notIn}preparing the floor, underfloor heating, skirting other than tiled skirting, or making good after other trades.`)
+  lines.push(`The floor is to be sound, dry and flat before tiling. Allow time before the floor is walked on${p.allOff('grout') ? '' : ' and before grouting'}.`)
+  lines.push(`Not included: ${p.notIn}preparing the floor, waterproofing, underfloor heating, skirting other than tiled skirting, or making good after other trades.`)
   return lines.join('\n')
 }
 
@@ -166,14 +169,16 @@ export function describeTileWall(i: TilingDescriptionInput): string {
   if (p.rooms.length === 0) return 'Wall tiling.'
   const splash = p.rooms.filter(splashbackOnly).length
   const sealedAt = splash === 0 ? 'at the bath, tray and corners' : splash === p.rooms.length ? 'at the edges and corners' : 'at the bath or tray, the splashback edges and the corners'
-  const how = [!p.anyOff('grout') && 'grouted', !p.anyOff('trim') && 'trimmed', !p.anyOff('silicone') && `sealed with silicone ${sealedAt}`].filter(Boolean) as string[]
+  // "trimmed" only where there is edge or corner trim to price (a room tiled to the ceiling with no corners has none)
+  const trim = !p.anyOff('trim') && p.rooms.some(r => r.parts.some(x => x.endsWith('of edge and corner trim')))
+  const how = [!p.anyOff('grout') && 'grouted', trim && 'trimmed', hasSilicone(i) && !p.anyOff('silicone') && `sealed with silicone ${sealedAt}`].filter(Boolean) as string[]
   const lines: string[] = [`Tile the walls of the rooms below${how.length ? `, ${list(how)}` : ''}.`]
   for (const r of p.rooms) lines.push(`${r.name}: ${list(r.parts)}.`)
   const covered = protection(i, p)
   if (covered) lines.push(covered)
   if (i.clientTiles) lines.push('The tiles are supplied by the client.')
   else if (!p.allUnticked('tile')) lines.push('Tiles are priced at the allowance per m² shown above; a different tile changes the price.')
-  lines.push('The walls are to be sound, flat and dry (see Tiling Preparation for backer board and waterproofing of the wet areas).')
+  lines.push('The walls are to be sound, flat and dry.')
   lines.push(`Not included: ${p.notIn}preparing the walls, waterproofing, painting, sanitaryware or plumbing, or making good after other trades.`)
   return lines.join('\n')
 }

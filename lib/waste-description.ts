@@ -29,15 +29,16 @@ export function describeWasteShort(i: WasteDescriptionInput): string {
 export function describeWaste(i: WasteDescriptionInput): string {
   const off = i.off ?? {}
   const lines: string[] = []
-  const noKinds = i.kinds.length === 0 && !!off.kinds?.length
+  // no kind of waste to name: they are all unticked, or the job is empty or only hazardous items
+  const noKinds = i.kinds.length === 0 && (!!off.kinds?.length || i.skips + i.grabLoads === 0)
   if (!noKinds) lines.push(`Supply ${i.skips > 0 ? plural(i.skips, 'skip', 'skips') : ''}${i.skips > 0 && i.grabLoads > 0 ? ' and ' : ''}${i.grabLoads > 0 ? plural(i.grabLoads, 'grab lorry load', 'grab lorry loads') : ''}${i.skips + i.grabLoads === 0 ? 'waste collection' : ''}, and take the waste away to a licensed site, kept separate by kind: ${i.kinds.join('; ')}.`)
-  if (i.hazardous > 0) lines.push(`${plural(i.hazardous, 'item', 'items')} of hazardous waste are removed and disposed of by a licensed contractor (a provisional sum for each).`)
+  if (i.hazardous > 0) lines.push(`${plural(i.hazardous, 'item', 'items')} of hazardous waste ${i.hazardous === 1 ? 'is' : 'are'} removed and disposed of by a licensed contractor (a provisional sum for each).`)
   if (i.roadPermits) lines.push('Highway permits are obtained for the skips on the road.')
   if (i.loading) lines.push('We load the waste and sweep up.')
   if (!(noKinds && i.hazardous === 0)) lines.push('A licensed waste carrier is used and the waste transfer notes are kept.')
   const missing = (off.kinds ?? []).map(k => `taking away the ${k}`)
   if (off.hazardous) missing.push(`removing ${plural(off.hazardous, 'item', 'items')} of hazardous waste`)
   if (off.permits) missing.push('highway permits for skips on the road')
-  lines.push(`Not included: ${missing.map(m => `${m}; `).join('')}${i.loading ? '' : 'loading the skips (priced with the work that makes the waste) unless stated, or '}the cost of removing any asbestos found beyond the provisional sums.`)
+  lines.push(`Not included: ${missing.map(m => `${m}; `).join('')}${i.loading ? '' : 'loading the skips, or '}the cost of removing any asbestos found beyond the provisional sums.`)
   return lines.join('\n')
 }

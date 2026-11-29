@@ -98,19 +98,20 @@ export function describeMonoPitchRoof(i: MonoPitchDescriptionInput): string {
       ? `At the high wall, a wall plate is fixed${straps ? ', with lateral restraint straps' : ''}.`
       : `At the high wall, the rafters bear on their own wall plate${straps ? ', strapped to the wall for lateral restraint' : ''}.`)
   } else if (straps) lines.push(`At the high wall, ${off.rafters ? 'lateral restraint straps are fitted' : 'the rafters are strapped to the wall for lateral restraint'}.`)
-  if (i.ceiling === 'vaulted') lines.push('Vaulted ceiling: the ceiling follows the rafters, which are visible from below. Not included: the insulation between the rafters and the plasterboard lining of the vaulted ceiling, which are priced separately.')
+  if (i.ceiling === 'vaulted') lines.push('Vaulted ceiling: the ceiling follows the rafters, which are visible from below. Not included: the insulation between the rafters and the plasterboard lining of the vaulted ceiling.')
   if (i.openings.length) {
     const list = i.openings.map(o => `${KIND_PHRASE[o.kind]} (${o.widthMm} × ${o.depthMm}mm${off.trimmers ? '' : `, ${o.trimmers === 3 ? 'tripled' : 'doubled'} trimmers`})`)
     const joined = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]
     const kerb = !off.kerbTimber && !off.kerbCladding ? 'built up with a clad timber kerb' : !off.kerbTimber ? 'built up with a timber kerb' : !off.kerbCladding ? 'finished with plywood cladding to the kerb' : ''
     const how = [off.trimmers ? '' : 'framed with doubled or tripled rafters and headers', kerb].filter(Boolean).join(', and ')
+    // (without the fitting, the 'Not included' sentence below names the rooflights themselves)
     const after = i.fittingRooflights
-      ? `We fit the ${plural(i.openings.length, 'rooflight', 'rooflights')}; ${plural(i.openings.length, 'its', 'their')} supply is not included.`
-      : 'The rooflights themselves are supplied and fitted separately.'
-    lines.push(`Rooflight openings: ${plural(i.openings.length, 'an opening is', 'openings are')} formed in the roof for ${joined}.${how ? ` ${plural(i.openings.length, 'It is', 'Each is')} ${how}, ready for the rooflight to be fitted.` : ''} ${after}`)
+      ? ` We fit the ${plural(i.openings.length, 'rooflight', 'rooflights')}; ${plural(i.openings.length, 'its', 'their')} supply is not included.`
+      : ''
+    lines.push(`Rooflight openings: ${plural(i.openings.length, 'an opening is', 'openings are')} formed in the roof for ${joined}.${how ? ` ${plural(i.openings.length, 'It is', 'Each is')} ${how}, ready for the rooflight to be fitted.` : ''}${after}`)
   }
   const missing = supply.length ? `the supply of ${listOf(supply)} (we fit it)` : listOf(leftOut(off))
   const lights = !i.openings.length ? '' : i.fittingRooflights ? 'the supply of the rooflights, ' : 'the rooflights themselves, '
-  lines.push(`Not included: ${lights}the roof covering, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
+  lines.push(`Not included: ${lights}the roof covering, gutters and downpipes, and any fascia, soffit and barge boards.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

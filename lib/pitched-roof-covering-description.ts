@@ -28,6 +28,8 @@ export interface PitchedRoofCoveringDescriptionInput {
   valleyLm?: number
   joinAbutmentLm?: number
   makeGoodM2?: number
+  /** the eaves support tray along the eaves, m (named when it is priced) */
+  eavesLm?: number
   /** What is unticked, so the words do not promise it. Left out, the words are as they always were. */
   off?: PitchedCoveringOff
   /** True when labour is priced: an unticked material is then still fitted by us, and only its supply is left out. */
@@ -91,6 +93,7 @@ export function describePitchedRoofCovering(i: PitchedRoofCoveringDescriptionInp
   }
   if (joinFlash > 0 && !off.flashing) trims.push(`${joinFlash.toFixed(1)}m of ${i.flashingPhrase ?? 'lead flashing'} where the new roof meets the existing roof`)
   if ((i.valleyLm ?? 0) > 0 && !off.valley) trims.push(`${(i.valleyLm ?? 0).toFixed(1)}m of lead-lined valleys`)
+  if ((i.eavesLm ?? 0) > 0 && !off.eaves) trims.push(`${(i.eavesLm ?? 0).toFixed(1)}m of eaves support tray`)
   if (trims.length) {
     const joined = trims.length > 1 ? `${trims.slice(0, -1).join(', ')} and ${trims[trims.length - 1]}` : trims[0]
     lines.push(`Trims: ${joined}.`)
@@ -104,6 +107,6 @@ export function describePitchedRoofCovering(i: PitchedRoofCoveringDescriptionInp
     un.valley && 'the valley linings', un.makeGood && (i.labourPriced ? 'the replacement materials to make good the existing roof at the join' : 'making good the existing tiling at the join'), un.eaves && 'the eaves support trays',
   ].filter((s): s is string => !!s)
   const missing = i.labourPriced && unticked.length ? `the supply of ${listOf(unticked)} (we fit it)` : listOf(unticked)
-  lines.push(`Not included: the roof structure, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
+  lines.push(`Not included: the roof structure, gutters and downpipes, and any fascia, soffit and barge boards.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

@@ -84,20 +84,19 @@ export function describeGableRoof(i: GableRoofDescriptionInput): string {
   if (!off.wallPlate) lines.push(!off.rafters && straps ? 'A wall plate is fixed along each of the two eaves walls, and the rafters are strapped to them.' : `A wall plate is fixed along each of the two eaves walls${straps ? ', with lateral restraint straps' : ''}.`)
   else if (straps) lines.push('Lateral restraint straps are fitted at the two eaves walls.')
   if (bothGable(i)) {
-    lines.push(`Not included: the gable end walls, the roof covering, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${alsoNot}`)
+    lines.push(`Not included: the gable end walls, the roof covering, gutters and downpipes, and any fascia, soffit and barge boards.${alsoNot}`)
   } else {
     const walls = [i.endA, i.endB].filter(isWall).length
     const tying = straps ? ', just restraint straps tying the ridge and end rafters back to it' : ''
     if (walls === 2) lines.push(`Both gable ends are built against the existing wall — no new wall needed at either${tying}.`)
     else if (walls === 1) lines.push(`One gable end is built against the existing wall — no new wall needed there${tying}.`)
-    if ([i.endA, i.endB].some(t => t === 'gable')) lines.push('A new gable end wall is priced separately, under External Walls.')
     for (const l of i.extraLines ?? []) lines.push(l)
-    lines.push(`Not included: any new gable end wall, the roof covering, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${alsoNot}`)
+    lines.push(`Not included: any new gable end wall, the roof covering, gutters and downpipes, and any fascia, soffit and barge boards.${alsoNot}`)
   }
   if (vaulted) {
     const ridge = !off.ridge ? `The ridge is a beam${off.ridgeBearings ? '' : ', carried on a bearing at each end'}, and the ceiling follows the rafters.`
       : off.ridgeBearings ? 'The ceiling follows the rafters.' : 'Bearings for the ridge beam are included at each end, and the ceiling follows the rafters.'
-    lines.push(`Vaulted ceiling: there are no ceiling joists. ${ridge} Not included: the insulation and the plasterboard lining of the vaulted ceiling, which are priced separately.`)
+    lines.push(`Vaulted ceiling: there are no ceiling joists. ${ridge} Not included: the insulation and the plasterboard lining of the vaulted ceiling.`)
   } else if (!off.ceilingJoists) {
     lines.push(`Ceiling joists: ${i.ceilingJoistCount} joists span the full width between the two wall plates, tying the rafter feet together.`)
   }

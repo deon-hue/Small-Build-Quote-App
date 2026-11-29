@@ -60,9 +60,12 @@ export function describeStripFoundationShort(i: StripFoundationDescriptionInput)
   const concrete = claim.concrete ? ''
     : i.variant === 'trench-fill' ? `, filled with ${i.concreteMix} concrete to ${mm(i.depthMm - i.concreteThicknessMm)}mm below ground`
     : `, ${i.concreteThicknessMm}mm of ${i.concreteMix} concrete`
-  const upTo = claim.blocks ? '' : `, with ${wall} up to ${claim.dpc ? 'DPC level' : 'DPC'}`
-  const left = [claim.excavator ? 'machine excavation' : '', claim.concrete ? 'the concrete' : '', claim.blocks ? 'the blockwork' : ''].filter(Boolean)
-  const supply = !i.labour ? [] : [off.concrete ? 'the concrete' : '', off.blocks ? 'the blockwork' : '', off.cavityFill && i.wall === 'cavity-filled' ? 'the concrete to fill the cavity' : '', off.dpc ? 'the DPC' : ''].filter(Boolean)
+  // the facing bricks at the top of a cavity wall's outer leaf
+  const courses = i.wall === 'cavity-filled' ? i.courses?.brickCourses ?? 0 : 0
+  const splash = courses > 0 && !claim.bricks ? `${courses} course${courses === 1 ? '' : 's'} of facing brick` : ''
+  const upTo = claim.blocks ? (splash ? `, with ${splash} to the outer leaf` : '') : `, with ${wall} up to ${claim.dpc ? 'DPC level' : 'DPC'}${splash ? `, the outer leaf finished in ${splash}` : ''}`
+  const left = [claim.excavator ? 'machine excavation' : '', claim.concrete ? 'the concrete' : '', claim.blocks ? 'the blockwork' : '', courses > 0 && claim.bricks ? 'the facing bricks' : ''].filter(Boolean)
+  const supply = !i.labour ? [] : [off.concrete ? 'the concrete' : '', off.blocks ? 'the blockwork' : '', courses > 0 && off.bricks ? 'the facing bricks' : '', off.cavityFill && i.wall === 'cavity-filled' ? 'the concrete to fill the cavity' : '', off.dpc ? 'the DPC' : ''].filter(Boolean)
   return `${i.variant === 'trench-fill' ? 'Trench fill foundation' : 'Strip foundation'}, ${i.lengthM.toFixed(1)}m long: ${mm(i.widthMm)}mm wide trench, ${mm(i.depthMm)}mm deep${concrete}${upTo}.${left.length ? ` Excluding ${listWords(left)}.` : ''}${supply.length ? ` Supply of ${listWords(supply)} not included.` : ''}`
 }
 

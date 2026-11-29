@@ -161,7 +161,7 @@ const heat = (state: Record<string, unknown>, off: string[] = [], labour = false
   t('heating: old boiler removal off, no "replace" or "in place of"', keep.short.startsWith('Install a 28kW') && !/Replace|in place of|remove the old/.test(keep.short + keep.claimed), keep.full)
   t('heating: and removal is listed', keep.claimed.includes('where the old one is') && keep.not.includes('taking out and disposing of the old boiler'), keep.full)
   const hidden = heat({ flue: 'existing', coreDrill: true, plumeKit: true })
-  // 2026-11-30: a tick left behind by another flue choice is no longer priced, so it is neither said nor warned about
+  // 2026-11-29: a tick left behind by another flue choice is no longer priced, so it is neither said nor warned about
   t('heating: a core drill and plume kit left ticked against the existing flue are not claimed', !/Core drill|plume/.test(hidden.claimed), hidden.full)
   t('heating: and no warning is needed', !hidden.html.includes('still priced'))
   const hiddenOff = heat({ flue: 'existing', coreDrill: true, plumeKit: true }, ['core', 'plume'])
@@ -258,7 +258,7 @@ const wall = { kind: 'brick', lengthM: 3, heightM: 2.4, thicknessMm: 215, struct
   const unpriced = show(AssemblyWasteDemo, 'AssemblyWasteDemo', waste)
   t('waste: loading asked for but not priced (no trade) stays excluded', !unpriced.claimed.includes('We load') && unpriced.not.includes('loading the skips'), unpriced.full)
   const notAsked = show(AssemblyWasteDemo, 'AssemblyWasteDemo', { ...waste, loadLabour: false }, [], true)
-  t('waste: no loading, as before', !notAsked.claimed.includes('We load') && notAsked.not.includes('loading the skips (priced with the work that makes the waste) unless stated'), notAsked.full)
+  t('waste: no loading, as before', !notAsked.claimed.includes('We load') && notAsked.not.includes('loading the skips, or the cost'), notAsked.full)
 
   const strip = { rooms: [{ id: 'k', name: 'Kitchen', kind: 'other', areaM2: 12, heightM: 2.4, items: { door: 1 }, dust: true, disconnectPlumber: false, disconnectElectrician: false }] }
   const dust = show(AssemblyStripOutDemo, 'AssemblyStripOutDemo', strip, ['dust|k'], true)

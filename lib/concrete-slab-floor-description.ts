@@ -63,7 +63,7 @@ export function describeConcreteSlabFloor(i: ConcreteSlabDescriptionInput): stri
     else if (!off.spoil) lines.push('Take the dug soil away from site.')
   }
   if (i.hardcoreMm > 0 && !off.hardcore) lines.push(`Lay and compact ${i.hardcoreMm}mm of hardcore in layers.`)
-  if (i.blindingMm > 0 && !off.blinding) lines.push(`Blind the hardcore with ${i.blindingMm}mm of sand.`)
+  if (i.blindingMm > 0 && !off.blinding) lines.push(`Blind the ${i.hardcoreMm > 0 && !off.hardcore ? 'hardcore' : 'ground'} with ${i.blindingMm}mm of sand.`)
   if (i.dpm && !off.dpm) lines.push('Lay a damp-proof membrane over it, lapped and taped.')
   if (i.insulationMm > 0 && !off.insulation) lines.push(`Lay ${i.insulationMm}mm of ${i.insulated ? 'high-performance PIR' : 'rigid'} insulation board under the slab.`)
   if (i.edgeStrip && !off.edgeStrip) lines.push('Fit edge insulation strip round the edges of the slab, against the walls.')
@@ -87,6 +87,6 @@ export function describeConcreteSlabFloor(i: ConcreteSlabDescriptionInput): stri
     i.digDepthMm > 0 && un.excavator && 'digging out the floor', i.digDepthMm > 0 && un.spoil && 'taking the soil away', ...(i.labourPriced ? [] : materials),
     un.pump && 'the concrete pump', un.barrows && 'the wheelbarrow hire', un.powerFloat && 'power-floating the surface', i.labourPriced && ours && `the supply of ${ours} (we fit it)`,
   ])
-  lines.push(`Not included: any screed or floor covering on top of the slab (priced separately), services passing through the slab, or an engineer\'s design and any changes to the thickness or mesh they require.${missing ? ` Also not included: ${missing}.` : ''}`)
+  lines.push(`Not included: any screed or floor covering on top of the slab, services passing through the slab, or an engineer\'s design and any changes to the thickness or mesh they require.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

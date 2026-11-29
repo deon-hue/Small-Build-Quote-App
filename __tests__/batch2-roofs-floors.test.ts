@@ -49,7 +49,7 @@ fitted('grp covering', lab({ grpMat: true, grpResin: true }, 'covering'), /Lay t
 fitted('insulation', lab({ insulation: true }, 'covering'), /120mm rigid PIR insulation/, 'the insulation', '(supply of insulation not included)')
 fitted('edge trims', lab({ edgeTrim: true }, 'covering'), /with GRP edge trims/, 'the edge trims', '(supply of edge trims not included)')
 fitted('gutter', lab({ gutter: true, rainwater: false }, 'gutters'), /Fix the rainwater goods[\s\S]*gutter is fixed/, 'the gutter', '(supply of gutter not included)')
-fitted('all rainwater', lab({ gutter: true, downpipes: true, fascia: true, rainwater: true }, 'gutters'), /Fix the rainwater goods[\s\S]*gutter is fixed/, 'the downpipes', '(supply of gutter and downpipes not included)')
+fitted('all rainwater', lab({ gutter: true, downpipes: true, fascia: true, rainwater: true }, 'gutters'), /Fix the rainwater goods[\s\S]*gutter is fixed/, 'the downpipes', '(supply of gutter, downpipes and fascia board not included)')
 fitted('two things', lab({ joists: true, deck: true }, 'structure'), /joists/, 'the joists and the deck', '(supply of joists and deck not included)')
 // no labour priced: as batch 1 had it
 let w = fr('structure', { off: { joists: true }, labourPriced: false })
@@ -59,7 +59,7 @@ for (const part of ['complete', 'structure', 'covering', 'gutters'] as Part[]) t
 
 // downpipes and gutters that are not priced
 w = fr('gutters', { downpipes: 0 })
-t('no downpipe chosen: none claimed', w.short === 'Gutter — uPVC half-round gutter, 5.0m.' && !/with \d+ downpipe|downpipe is fixed/.test(w.full), w)
+t('no downpipe chosen: none claimed', w.short === 'Gutter — uPVC half-round gutter, 5.0m, plus a uPVC fascia board.' && !/with \d+ downpipe|downpipe is fixed/.test(w.full), w)
 w = fr('gutters', { downpipes: 0, gutterLm: 0, rainwaterPriced: false, fascia: false })
 t('nothing priced: nothing claimed', w.short === 'Rainwater goods — none included.' && w.full.startsWith('No rainwater goods are included'), w)
 w = fr('gutters', { downpipes: 0, gutterLm: 0, rainwaterPriced: false })
@@ -78,7 +78,7 @@ t('no gutter edge (pipe added by hand)', along({}, {}).includes('fixed to the ro
 const parapet: FlatRoofDescriptionInput['parapet'] = { lm: 3.2, heightMm: 450, type: 'cavity-brick-block', rainwaterOutlets: 2, overflowOutlets: 1 }
 const drain = { parapet, drainParts: { outlets: 2, overflows: 1, hoppers: 2 }, edges: { high: 'abutment', low: 'gutter', left: 'free', right: 'parapet' } as const }
 w = fr('gutters', drain)
-t('outlets named, short', w.short === 'Gutters and downpipes — uPVC half-round gutter, 5.0m, with 1 downpipe, 2 rainwater outlets through the parapet, 1 overflow outlet and 2 hopper heads.', w.short)
+t('outlets named, short', w.short === 'Gutters and downpipes — uPVC half-round gutter, 5.0m, with 1 downpipe, 2 rainwater outlets through the parapet, 1 overflow outlet and 2 hopper heads, plus a uPVC fascia board.', w.short)
 t('outlets named, full', w.full.includes('2 rainwater outlets through the parapet, 1 overflow outlet and 2 hopper heads are fitted.'), w.full)
 t('one item is', fr('gutters', { ...drain, drainParts: { outlets: 0, overflows: 0, hoppers: 1 } }).full.includes('1 hopper head is fitted.'))
 w = fr('gutters', { ...drain, off: { parapetOutlets: true, hoppers: true, other: ['the hopper heads'] } })
@@ -101,7 +101,7 @@ for (const part of ['covering', 'complete'] as Part[]) {
 }
 // a cold roof's eaves strips are on the structure line only
 w = fr('covering', { buildUp: 'cold' })
-t('cold covering: no eaves strips or ventilated gap claimed', !/with[^.\n]*ventilation strips|a ventilated air gap/.test(w.full) && w.full.includes('The ventilation strips at the eaves are not included in this price'), w.full)
+t('cold covering: no eaves strips or ventilated gap claimed', !/with[^.\n]*ventilation strips|a ventilated air gap/.test(w.full) && w.full.includes('the ventilation strips at the eaves, and ceiling'), w.full)
 t('cold whole roof still has them', fr('complete', { buildUp: 'cold' }).full.includes('a ventilated air gap above it, ventilation strips at the eaves'))
 t('garage structure with cold insulation keeps them', fr('structure', { buildUp: 'cold', garage: true, insulationWithStructure: true }).full.includes('ventilation strips at the eaves'))
 // a warm roof with no insulation thickness
@@ -118,7 +118,7 @@ const opening = { openings: [{ kind: 'lantern' as const, widthMm: 1500, depthMm:
 for (const part of ['structure', 'complete'] as Part[]) {
   w = fr(part, { ...opening, fittingRooflights: true })
   t(`${part}: fitting is claimed`, w.full.includes('We fit the rooflight; its supply is not included.') && w.full.includes('Not included: the supply of the rooflights, ') && !/fitted separately|the rooflights themselves/.test(w.full), w.full)
-  t(`${part}: not ticked, as before`, fr(part, opening).full.includes('The rooflights themselves are supplied and fitted separately.'))
+  t(`${part}: not ticked, as before`, fr(part, opening).full.includes('Not included: the rooflights themselves, '))
 }
 
 // ── mono, gable, hip ──
@@ -127,7 +127,7 @@ const mr = (p: Partial<MonoPitchDescriptionInput>): Words => ({ short: describeM
 fitted('mono rafters', mr({ labourPriced: true, off: { rafters: true, ledger: true } }), /Rafters: 14 ×[\s\S]*ledger plate is bolted/, 'the rafters and the ledger plate', '(supply of rafters and ledger plate not included)')
 w = mr({ fittingRooflights: true })
 t('mono: fitting is claimed', w.full.includes('We fit the rooflight; its supply is not included.') && w.full.includes('Not included: the supply of the rooflights, ') && !w.full.includes('fitted separately'), w.full)
-t('mono: not ticked, as before', mr({}).full.includes('The rooflights themselves are supplied and fitted separately.'))
+t('mono: not ticked, as before', mr({}).full.includes('Not included: the rooflights themselves, '))
 t('mono: labour priced, nothing unticked, same words', JSON.stringify(mr({ labourPriced: true, off: {} })) === JSON.stringify(mr({})))
 t('mono: no labour as batch 1', mr({ off: { rafters: true } }).short.includes('(rafters not included)') && also(mr({ off: { rafters: true } }).full) === 'the rafters.')
 
@@ -152,7 +152,7 @@ for (const kind of ['roof-abut', 'roof-valley', 'roof-over'] as const) {
   const words = describeRoofJoin(calculateRoofJoin({ kind, joinMm: 6000, spanMm: 6000, pitchDeg: 35, rafterCentresMm: 400 }))
   const [claimed, rest] = words.split(/(?<=\.) (?=The lead)/)
   t(`${kind}: no leadwork claimed`, !/lead|flashed|made good|making good/i.test(claimed), words)
-  t(`${kind}: said to be left to the covering`, !!rest && rest.includes('belong to the roof covering and are not included in this price') && rest.includes('making good the existing tiling'), words)
+  t(`${kind}: said to be left to the covering`, !!rest && rest.includes('are not included in this price') && rest.includes('making good the existing tiling'), words)
   t(`${kind}: no claim that it is priced elsewhere`, !/priced/.test(words), words)
 }
 

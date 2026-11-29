@@ -13,7 +13,7 @@
  * calculateSolidBlockGeometry in lib/assembly-calc.ts.
  */
 
-import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
+import { usePlanWallOpenings, openingName } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
 import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
@@ -219,10 +219,13 @@ export default function AssemblySolidBlockWallDemo({ laidDefault = 'flat', onClo
       !inner ? 'no inside finish' : inner.claim && `${inner.claim} inside`,
     ].filter(Boolean) as string[]
     if (coping && !gone('coping')) parts.push('concrete coping')
+    // movement joints and bed-joint reinforcement are said when they are priced
+    if (ids.includes('movement_joints') && !gone('movement_joints')) parts.push(`movement joints at up to ${(movementJointSpacingMm / 1000).toFixed(2)}m centres`)
+    if (ids.includes('bed_reinforcement') && !gone('bed_reinforcement')) parts.push(reinforceEveryNCourses === 1 ? 'bed-joint reinforcement in every course' : `bed-joint reinforcement every ${reinforceEveryNCourses} courses`)
     let text = parts.join(', ') + '.'
     if (hasPiers && !noBlocks) text += ` Piers ${pierWidthMm}×${pierProjectionMm}mm at up to ${(pierSpacingMm / 1000).toFixed(2)}m centres${pierAtEnds ? ', including the ends' : ''}, ${pierFaces === 2 ? 'both faces' : 'outside face'}.`
     if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      const list = openings.map(o => `${openingName(o)} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
       text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
     }
     const blocksName = !hasPiers ? 'the blocks' : labour ? 'the blocks, piers included' : 'the blocks (the piers included)'
@@ -233,6 +236,8 @@ export default function AssemblySolidBlockWallDemo({ laidDefault = 'flat', onClo
       out('dpc') ? notSupplied('the damp-proof course', 'lay it', labour) : null,
       out('coping') ? notSupplied('the concrete coping', 'fit it', labour) : null,
       out('pier_caps') ? notSupplied('the pier caps', 'fit them', labour) : null,
+      out('movement_joints') ? (labour ? notSupplied('the movement joint materials', 'form the joints', labour) : 'the movement joints') : null,
+      out('bed_reinforcement') ? notSupplied('the bed-joint reinforcement', 'lay it', labour) : null,
       ...(outer ? outer.leftOut : []),
       ...(inner ? inner.leftOut : []),
     ].filter(Boolean) as string[]

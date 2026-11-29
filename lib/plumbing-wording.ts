@@ -182,7 +182,7 @@ export function plumbingDescriptionInput(rooms: PlumbingRoom[], wholeHouse: Reco
   const tested = (wholeHouse['pressure-test'] ?? 0) > 0 && !testOff
   // no pressure test priced (unticked, or none entered): say so, when there is anything priced to test
   if (!tested && r.lines.length > 0) notIncluded.push('the pressure test and commissioning')
-  const noRoomWork = worded.every(x => x.days === null && x.items.length === 0 && !x.allowance && !x.plain && !x.client && !x.fitOnly && x.specials.length === 0)
+  const noRoomWork = worded.every(x => !((x.days ?? 0) > 0) && x.items.length === 0 && !x.allowance && !x.plain && !x.client && !x.fitOnly && x.specials.length === 0)
   return {
     rooms: worded,
     wholeHouse: house.filter(w => !isOff(`wh|${w.id}`)).map(w => houseWords(w) + (WHOLE_QUALIFIER[w.id] ?? '')),

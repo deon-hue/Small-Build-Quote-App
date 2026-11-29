@@ -39,9 +39,12 @@ function supplyOnlyWords(thing: string): string {
   const we = bare.startsWith('the concrete pads') ? 'we cast them' : /^(padstones|base plates|cap plates|holding-down bolts|end plates|the fixings)/.test(bare) ? 'we fix them' : 'we fix it'
   return `the supply of ${thing} (${we})`
 }
+/** the engine's note on a timber member set to be cased: nothing is priced for it, so the quote lists it as not included */
+const TIMBER_CASING = /,? ?\(fire casing is for steel[^)]*\)/
+
 /** a member's phrase without the padstones it does not have priced */
 function asPriced(p: string, x: SteelDescriptionMember): string {
-  let out = p
+  let out = p.replace(TIMBER_CASING, '')
   if (x.noPadstones) out = out.replace(', bearing on padstones', '')
   return out
 }
@@ -55,7 +58,9 @@ export function describeSteelworkShort(i: SteelDescriptionInput): string {
 
 export function describeSteelwork(i: SteelDescriptionInput): string {
   const m = withParts(i)
-  const notIncluded = `Not included: ${[...(i.supply ?? []).map(supplyOnlyWords), ...(i.notIncluded ?? [])].map(x => `${x}, `).join('')}the foundations beyond any pads listed, floor or roof timbers carried by the members, making good, plastering or decorating.`
+  const uncased = m.filter(x => x.parts.some(p => TIMBER_CASING.test(p))).map(nameOf)
+  const casing = uncased.length ? [`fire casing to the timber (${uncased.join(', ')})`] : []
+  const notIncluded = `Not included: ${[...(i.supply ?? []).map(supplyOnlyWords), ...(i.notIncluded ?? []), ...casing].map(x => `${x}, `).join('')}the foundations beyond any pads listed, floor or roof timbers carried by the members, making good, plastering or decorating.`
   if (m.length === 0) return i.notIncluded?.length ? notIncluded : 'Structural steelwork: beams, columns and posts.'
   const lines: string[] = [i.supply?.length ? 'Fix the structural members below.' : 'Supply and fix the structural members below.']
   for (const x of m) lines.push(`${nameOf(x)}: ${x.parts.map(p => asPriced(p, x)).join('; ')}.`)

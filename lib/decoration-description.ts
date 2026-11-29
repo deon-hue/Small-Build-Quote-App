@@ -13,11 +13,11 @@ export interface DecorationCut {
 }
 
 export interface DecorationDescribed {
-  /** `protect`: false = no protection is priced for this room (its setting is off) */
-  rooms: (DecoRoomSummary & { protect?: boolean })[]
+  /** `protect`: false = no protection is priced for this room (its setting is off). `otherWood`: this room has "other woodwork" metres to paint (the engine gives them no phrase of their own) */
+  rooms: (DecoRoomSummary & { protect?: boolean; otherWood?: boolean })[]
   /** which kinds of work appear anywhere, so the short line can name them */
   walls: boolean; ceilings: boolean; woodwork: boolean; doors: boolean; frames: boolean; stripping: boolean
-  /** some "other woodwork" metres are painted (they have no phrase of their own) */
+  /** some "other woodwork" metres are painted somewhere */
   otherWood?: boolean
   /** absent = nothing is unticked */
   cut?: DecorationCut
@@ -50,9 +50,19 @@ function keepPart(c: { ids: readonly string[]; off: ReadonlySet<string> }, roomI
   if (p.endsWith('emulsion to the walls')) return unless('wall-paint')
   if (p.endsWith('emulsion to the ceiling')) return unless('ceiling-paint')
   // the woodwork's own topcoat is gloss when there is a gloss line, else the satin it shares with the doors and frames
-  if (/^paint the (skirting boards|architraves|picture rails)$/.test(p)) return unless(has('wood-gloss') ? 'wood-gloss' : 'wood-satin')
+  if (/^paint the (skirting boards|architraves|picture rails|other woodwork)$/.test(p)) return unless(has('wood-gloss') ? 'wood-gloss' : 'wood-satin')
   if (/^paint \d+ (door|window frame)s?$/.test(p)) return unless('wood-satin')
   return [p]
+}
+
+const OTHER_WOOD = 'paint the other woodwork'
+/** a room's work with its other woodwork said, after the rest of the woodwork and before the doors and frames */
+function withOtherWood(r: DecorationDescribed['rooms'][number]): DecorationDescribed['rooms'][number] {
+  if (!r.otherWood) return r
+  const at = r.parts.findIndex(p => /^paint \d+ (door|window frame)s?$/.test(p))
+  const parts = [...r.parts]
+  parts.splice(at < 0 ? parts.length : at, 0, OTHER_WOOD)
+  return { ...r, parts }
 }
 
 interface Priced extends DecorationDescribed {
@@ -74,8 +84,9 @@ function priced(d: DecorationDescribed): Priced {
   // what is not in the price at all (an unticked material we still use is not "gone")
   const cut = c ? { ids: c.ids, off: new Set([...c.off].filter(id => !supplied.has(id))) } : null
   const anyGone = !!cut && cut.ids.some(id => cut.off.has(id))
-  const rooms = cut && anyGone ? d.rooms.map(r => ({ ...r, parts: r.parts.flatMap(p => keepPart(cut, r.roomId, p)) })) : d.rooms
-  const had = (test: (p: string) => boolean) => d.rooms.some(r => r.parts.some(test))
+  const asked = d.rooms.map(withOtherWood)
+  const rooms = cut && anyGone ? asked.map(r => ({ ...r, parts: r.parts.flatMap(p => keepPart(cut, r.roomId, p)) })) : asked
+  const had = (test: (p: string) => boolean) => asked.some(r => r.parts.some(test))
   const has = (test: (p: string) => boolean) => rooms.some(r => r.parts.some(test))
   // a kind of work is still named unless it was priced before and nothing of it is now
   const still = (flag: boolean, test: (p: string) => boolean) => flag && !(had(test) && !has(test))
@@ -91,7 +102,10 @@ function priced(d: DecorationDescribed): Priced {
       ? ['skirting boards and architraves']
       : ['skirting boards', 'architraves', 'picture rails'].filter(named)
     const topcoats = cut ? cut.ids.filter(id => /^wood-(satin|gloss)\|/.test(id)) : []
-    if (woodNames.length === 0 && d.otherWood && !had(woodPart) && !(topcoats.length > 0 && topcoats.every(id => cut!.off.has(id)))) woodNames = ['woodwork']
+    const other = (p: string) => p === OTHER_WOOD
+    if (has(other)) woodNames = woodNames.length ? [...woodNames.flatMap(w => w.split(' and ')), 'other woodwork'] : ['woodwork']
+    // (said for the job as a whole, where no room says it has any)
+    else if (woodNames.length === 0 && d.otherWood && !had(woodPart) && !had(other) && !(topcoats.length > 0 && topcoats.every(id => cut!.off.has(id)))) woodNames = ['woodwork']
   }
   const woodwork = woodNames.length > 0
   const doors = d.doors && has(p => /^paint \d+ doors?$/.test(p))

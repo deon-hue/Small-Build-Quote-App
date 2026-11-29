@@ -709,7 +709,8 @@ export default function AssemblyFlatRoofDemo({ onClose, onSave, labourTrades = [
       offsets: qtyOfLines(drain.lines, l => l.product.slot === 'offset'),
     },
   }, part === 'complete' ? 'complete' : part) : []
-  const suggestedLabour = toLabourLines(flatLabour, labourTrades, includeFitting)
+  // the task's name goes on the quote: it must not say the rooflights are supplied by anyone (their supply is not in this price)
+  const suggestedLabour = toLabourLines(flatLabour.map(s => (s.key === 'fit-rooflights' ? { ...s, task: 'Fit the rooflights' } : s)), labourTrades, includeFitting)
   suggestedLinesRef.current = suggestedLabour.lines
   const labourLines: LabourLine[] = labourOverride ?? suggestedLabour.lines
 

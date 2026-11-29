@@ -1,5 +1,5 @@
 /**
- * Tests for the price faults fixed on 30 November 2026: each of these charged too little, or charged for work not wanted, in one particular situation.
+ * Tests for the price faults fixed on 29 November 2026: each of these charged too little, or charged for work not wanted, in one particular situation.
  * (The kitchen, steel plate, AI special fitting, cavity reveal and raft screen cases are also in the batch2 and wall-steel tests.)
  *
  * Run with:   npx tsx __tests__/price-faults.test.ts

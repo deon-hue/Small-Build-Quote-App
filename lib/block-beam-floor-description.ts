@@ -60,7 +60,7 @@ export function describeBlockBeamFloor(i: BlockBeamDescriptionInput): string {
     else if (!off.spoil) lines.push('Take the dug soil away from site.')
   }
   if (i.hardcoreMm > 0 && !off.hardcore) lines.push(`Lay and compact ${i.hardcoreMm}mm of hardcore${i.blindingMm > 0 && !off.blinding ? ` and blind it with ${i.blindingMm}mm of sand` : ''} to the ground under the floor.`)
-  else if (i.hardcoreMm > 0 && i.blindingMm > 0 && !off.blinding) lines.push(`Blind the ground under the floor with ${i.blindingMm}mm of sand.`)
+  else if (i.blindingMm > 0 && !off.blinding) lines.push(`Blind the ground under the floor with ${i.blindingMm}mm of sand.`)
   if (i.dpcAtBearings && !off.dpc) lines.push('Lay DPC under the ends of the beams where they bear on the walls.')
   const crane = i.crane && !off.crane
   if (!off.beams) lines.push(`${i.labourPriced && un.beams ? 'Lay' : 'Supply and lay'} ${i.beamCount + i.extraBeams} precast prestressed concrete beams at ${i.centresMm}mm centres spanning ${i.spanM.toFixed(1)}m${i.extraBeams > 0 ? ` (including ${i.extraBeams} extra beam${i.extraBeams === 1 ? '' : 's'} under walls)` : ''}${crane ? ', lifted into place by crane' : ''}.`)
@@ -79,6 +79,6 @@ export function describeBlockBeamFloor(i: BlockBeamDescriptionInput): string {
     i.digDepthMm > 0 && un.excavator && 'digging out the floor', i.digDepthMm > 0 && un.spoil && 'taking the soil away', ...(i.labourPriced ? [] : materials),
     un.crane && 'the crane to lift the beams', i.labourPriced && ours && `the supply of ${ours} (we fit it)`,
   ])
-  lines.push(`Not included: the walls and sleeper walls the beams bear on and the vents through them (priced separately), the screed or floor covering on top (priced separately), or the beam supplier\'s design if the floor needs more than standard beams.${missing ? ` Also not included: ${missing}.` : ''}`)
+  lines.push(`Not included: the walls and sleeper walls the beams bear on and the vents through them, the screed or floor covering on top, or the beam supplier\'s design if the floor needs more than standard beams.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

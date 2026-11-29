@@ -132,8 +132,8 @@ export function describeRoofJoin(g: RoofJoinGeometry, off: RoofJoinOff = {}): st
     const x = bits.filter((b): b is string => !!b)
     return `${x.length > 2 ? `${x.slice(0, -1).join(', ')}, and ${x[x.length - 1]}` : x.join(', and ')}.`
   }
-  // the lead and the making good are priced with the roof covering, never on this structure line
-  const covering = (lead: string) => ` The ${lead} and making good the existing tiling belong to the roof covering and are not included in this price.`
+  // the lead and the making good are never priced on this structure line
+  const covering = (lead: string) => ` The ${lead} and making good the existing tiling are not included in this price.`
   if (g.kind === 'roof-abut') return `The new roof goes up onto the existing roof: ${sentence([`the existing tiles are opened up along the ${g.joinLm.toFixed(1)}m join`, !off.bearer && 'a bearer is fixed to the existing rafters'])}${covering('lead flashing along the join')}`
   if (g.kind === 'roof-valley') {
     const valleys = !off.valley && `valley rafters are fitted (${g.valleyCount} valleys, about ${g.valleyEachLm.toFixed(1)}m each)`

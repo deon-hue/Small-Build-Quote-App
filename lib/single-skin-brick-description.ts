@@ -28,6 +28,8 @@ export interface SingleSkinDescriptionInput {
   endPiers?: 0 | 1 | 2
   /** a pier each side of every wide opening (left out: yes) */
   piersBesideOpenings?: boolean
+  /** how many openings are wide enough to have a pier each side (left out: taken to be as many as there are openings) */
+  besideOpeningCount?: number
   openingCount: number
   /** how many of the openings are wider than 2.4m, so have a steel lintel or beam whatever lintel was chosen */
   wideOpenings: number
@@ -89,7 +91,8 @@ export function describeSingleSkin(i: SingleSkinDescriptionInput): string {
     : `${wall} in ${BRICK_PHRASE[i.brick]}, laid in stretcher bond${noMortar ? '' : ` in ${MORTAR_PHRASE[i.mortar]}`}.`)
   if (i.pierCount > 0) {
     // only the places the settings really put piers
-    const places = [i.endPiers === 0 ? '' : i.endPiers === 1 ? 'at one end' : 'at the ends', i.piersBesideOpenings === false ? '' : 'beside the wide openings'].filter(Boolean)
+    const beside = i.piersBesideOpenings !== false && i.openingCount > 0 && (i.besideOpeningCount ?? i.openingCount) > 0
+    const places = [i.endPiers === 0 ? '' : i.endPiers === 1 ? 'at one end' : 'at the ends', beside ? 'beside the wide openings' : ''].filter(Boolean)
     const place = i.pierSpacingMm > 0 ? `, at about ${m(i.pierSpacingMm)} centres${places.map(p => ` and ${p}`).join('')}` : ''
     if (!claim.pierBricks) lines.push(`${plural(i.pierCount, 'brick pier')} ${PIER_WIDTH_PHRASE[i.pierWidth]} wide and ${PIER_DEPTH_PHRASE[i.pierDepth]} overall on the ${i.pierSide} face, built up with the wall${place}${claim.dpcPiers ? '' : ', on a DPC'}.`)
   } else {
@@ -129,6 +132,7 @@ export function describeSingleSkin(i: SingleSkinDescriptionInput): string {
   ].filter(Boolean)
   // a plaster finish that is described inside is not listed as left out (painting still is)
   const inside = /plaster(?!board)/i.test(i.insideFinish) ? 'painting inside' : 'plastering or painting inside'
-  lines.push(`Not included: ${left.map(x => `${x}, `).join('')}the foundation, the wall plate, the roof, the door or window units, and ${inside}, unless priced separately. The pier size and spacing, the lintels over wide openings and the ties to the roof are to be confirmed by the designer.`)
+  const designer = i.openingCount > 0 ? 'The pier size and spacing, the lintels over wide openings and the ties to the roof' : 'The pier size and spacing and the ties to the roof'
+  lines.push(`Not included: ${left.map(x => `${x}, `).join('')}the foundation, the wall plate, the roof, the door or window units, and ${inside}. ${designer} are to be confirmed by the designer.`)
   return lines.join('\n')
 }

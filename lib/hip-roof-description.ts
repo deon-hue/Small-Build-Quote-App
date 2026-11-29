@@ -149,17 +149,19 @@ export function describeHipRoof(i: HipRoofDescriptionInput): string {
     )
     const text = plates('every eaves wall and any new gable end', '', 'A wall plate is fixed along every eaves wall and any new gable end, and the rafters are strapped to it.', 'Lateral restraint straps are fitted at the eaves walls.')
     if (text) lines.push(text)
-    if (i.endA === 'gable' || i.endB === 'gable') lines.push('The gable end wall itself is priced separately, under External Walls.')
     for (const l of i.extraLines ?? []) lines.push(l)
   }
   if (vaulted) {
     const ridge = !off.ridge ? `The ridge is a beam${off.ridgeBearings ? '' : ', carried on a bearing at each end'}, and the ceiling follows the rafters.`
       : off.ridgeBearings ? 'The ceiling follows the rafters.' : 'Bearings for the ridge beam are included at each end, and the ceiling follows the rafters.'
-    lines.push(`Vaulted ceiling: there are no ceiling joists. ${ridge} Not included: the insulation and the plasterboard lining of the vaulted ceiling, which are priced separately.`)
+    lines.push(`Vaulted ceiling: there are no ceiling joists. ${ridge} Not included: the insulation and the plasterboard lining of the vaulted ceiling.`)
   } else if (!off.ceilingJoists) {
     lines.push(`Ceiling joists: ${i.ceilingJoistCount} joists span the full width, tying the wall plates together${noHippedEnd(i) ? '' : ', including under any hipped end'}.`)
   }
   const missing = supply.length ? `the supply of ${listOf(supply)} (we fit it)` : listOf(leftOut(off, vaulted))
-  lines.push(`Not included: the roof covering, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
+  // a gable end wall is never part of the roof's price
+  const gables = [i.endA, i.endB].filter(t => t === 'gable').length
+  const walls = gables === 2 ? 'the gable end walls, ' : gables === 1 ? 'the gable end wall, ' : ''
+  lines.push(`Not included: ${walls}the roof covering, gutters and downpipes, and any fascia, soffit and barge boards.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

@@ -203,19 +203,24 @@ export function describeFlatRoofShort(i: FlatRoofDescriptionInput, part: Describ
     const supplyOnly = labour ? [
       !!i.drainParts?.outlets && un.parapetOutlets && 'rainwater outlets', !!i.drainParts?.overflows && un.overflowOutlets && 'overflow outlets', !!i.drainParts?.hoppers && un.hoppers && 'hopper heads',
     ] : []
-    const note = (items: (string | false | undefined)[]) => leftWords([...items, ...supplyOnly])
+    // a fascia board is only priced where there is an edge to fix it to
+    const board = i.fascia && !off.fascia && i.edgeTrimLm > 0
+    const plusBoard = board ? ', plus a uPVC fascia board' : ''
+    const unBoard = i.fascia && i.edgeTrimLm > 0 && un.fascia && 'fascia board'
+    const note = (items: (string | false | undefined)[]) => leftWords([...items, ...supplyOnly, unBoard])
     const unGutter = i.gutterLm > 0 && un.gutter && 'gutter'
     const unPipes = un.downpipes && 'downpipes'
-    if (gutter && pipes) return `Gutters and downpipes — ${label} gutter, ${i.gutterLm.toFixed(1)}m, with ${listOf([counted, ...bits])}${note(labour ? [unGutter, unPipes] : [])}.`
-    if (gutter) return `Gutter — ${label} gutter, ${i.gutterLm.toFixed(1)}m${bits.length ? `, with ${listOf(bits)}` : ''}${note([labour && unGutter, unPipes])}.`
+    if (gutter && pipes) return `Gutters and downpipes — ${label} gutter, ${i.gutterLm.toFixed(1)}m, with ${listOf([counted, ...bits])}${plusBoard}${note(labour ? [unGutter, unPipes] : [])}.`
+    if (gutter) return `Gutter — ${label} gutter, ${i.gutterLm.toFixed(1)}m${bits.length ? `, with ${listOf(bits)}` : ''}${plusBoard}${note([labour && unGutter, unPipes])}.`
     if (pipes) {
       const only = i.downpipes > 0 ? `${i.downpipes} ${plural(i.downpipes, 'downpipe', 'downpipes')}` : counted
-      return `Rainwater downpipes — ${only}, ${pipeLabel}${bits.length ? `, with ${listOf(bits)}` : ''}${note([unGutter, labour && unPipes])}.`
+      return `Rainwater downpipes — ${only}, ${pipeLabel}${bits.length ? `, with ${listOf(bits)}` : ''}${plusBoard}${note([unGutter, labour && unPipes])}.`
     }
     const left = note([unGutter, unPipes])
-    if (bits.length) return `Rainwater goods — ${listOf(bits)}${left}.`
+    if (bits.length) return `Rainwater goods — ${listOf(bits)}${plusBoard}${left}.`
+    if (board) return `Fascia board to the flat roof${left}.`
     if (left) return `Rainwater goods${left}.`
-    return i.fascia && !off.fascia ? 'Fascia board to the flat roof.' : 'Rainwater goods — none included.'
+    return 'Rainwater goods — none included.'
   }
   const masonryOff = masonryIsOff(claim)
   const also: string[] = []
@@ -300,6 +305,9 @@ export function describeFlatRoof(given: FlatRoofDescriptionInput, part: Describe
     if (structure) lines.push(structure)
   }
 
+  // the eaves strips are priced with the structure: a cold roof's covering on its own names them as not included
+  const noVents = part === 'covering' && i.insulated !== false && i.buildUp !== 'warm'
+
   // Insulation: with the covering, or (a garage roof) with the structure; none at all when the roof is uninsulated
   if (i.insulated === false) {
     if (doCovering || doStructure) lines.push('Insulation: none. This is an uninsulated roof, suitable for an unheated garage or store: no insulation, vapour control layer or ventilation strips are included.')
@@ -320,7 +328,6 @@ export function describeFlatRoof(given: FlatRoofDescriptionInput, part: Describe
     } else {
       lines.push(`Ventilation and vapour control: ${listOf([`${gap} the joists`, vents, vcl])} (a cold roof).`)
     }
-    if (covOnly) lines.push('The ventilation strips at the eaves are not included in this price: they go with the roof structure.')
   }
 
   // Covering — and only what it is actually taken up: the upstand at an existing wall, the parapet, the rooflight kerbs.
@@ -422,18 +429,19 @@ export function describeFlatRoof(given: FlatRoofDescriptionInput, part: Describe
     const joined = list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
     const kerb = !off.kerbTimber && !off.kerbCladding ? 'built up with a clad timber kerb' : !off.kerbTimber ? 'built up with a timber kerb' : !off.kerbCladding ? 'finished with plywood cladding to the kerb' : ''
     const framing = [off.trimmers ? '' : 'framed with the extra joists and headers described', kerb, whole && kerb && !covOff ? 'and the roof covering is dressed up the kerb' : ''].filter(Boolean).join(', ')
+    // (without the fitting, the 'Not included' sentence below names the rooflights themselves)
     const after = i.fittingRooflights
-      ? `We fit the ${plural(i.openings.length, 'rooflight', 'rooflights')}; ${plural(i.openings.length, 'its', 'their')} supply is not included.`
-      : 'The rooflights themselves are supplied and fitted separately.'
-    lines.push(`Rooflight openings: ${plural(i.openings.length, 'an opening is', 'openings are')} formed in the roof for ${joined}.${framing ? ` ${plural(i.openings.length, 'It is', 'Each is')} ${framing}, ready for the rooflight to be fitted.` : ''} ${after}`)
+      ? ` We fit the ${plural(i.openings.length, 'rooflight', 'rooflights')}; ${plural(i.openings.length, 'its', 'their')} supply is not included.`
+      : ''
+    lines.push(`Rooflight openings: ${plural(i.openings.length, 'an opening is', 'openings are')} formed in the roof for ${joined}.${framing ? ` ${plural(i.openings.length, 'It is', 'Each is')} ${framing}, ready for the rooflight to be fitted.` : ''}${after}`)
   }
 
   const missing = leftOut(i)
   const alsoNot = own ? ` Also not included: the supply of ${listOf(supply)} (we fit it).` : missing.length ? ` Also not included: ${listOf(missing)}.` : ''
   const lights = !i.openings.length ? '' : i.fittingRooflights ? 'the supply of the rooflights, ' : 'the rooflights themselves, '
   if (whole) lines.push(`Not included: ${lights}ceiling and internal finishes below the roof.${alsoNot}`)
-  else if (part === 'structure') lines.push(`Not included: ${lights}${(i.insulationWithStructure && !noIns) || i.insulated === false ? '' : 'the insulation, '}the covering and drainage, which are priced separately.${alsoNot}`)
-  else if (part === 'covering') lines.push(`Not included: the roof structure and the drainage, which are priced separately, and ceiling and internal finishes below the roof.${alsoNot}`)
+  else if (part === 'structure') lines.push(`Not included: ${lights}${(i.insulationWithStructure && !noIns) || i.insulated === false ? '' : 'the insulation, '}the covering and drainage.${alsoNot}`)
+  else if (part === 'covering') lines.push(`Not included: the roof structure, the drainage${noVents ? ', the ventilation strips at the eaves' : ''}, and ceiling and internal finishes below the roof.${alsoNot}`)
   else lines.push(`Not included: connecting the downpipes to the underground drainage.${alsoNot}`)
   return lines.join('\n')
 }

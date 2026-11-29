@@ -108,6 +108,6 @@ export function describeSoakaway(i: SoakawayDescriptionInput): string {
     [off.downpipes, part(fit, 'the downpipe connection fittings', 'make the connections', 'connecting the downpipes')],
     [off.butts, part(fit, 'the water butts and diverter kits', 'fit them', 'the water butts and diverter kits')],
   ] as [boolean | undefined, string][]).filter(([on]) => on).map(([, words]) => `${words}, `).join('')
-  lines.push(`Not included: ${missing}the drain pipes between the downpipes and the soakaway (priced as drainage runs), the infiltration test and the designer\'s calculations, or the roof gutters and downpipes.`)
+  lines.push(`Not included: ${missing}the drain pipes between the downpipes and the soakaway, the infiltration test and the designer\'s calculations, or the roof gutters and downpipes.`)
   return lines.join('\n')
 }

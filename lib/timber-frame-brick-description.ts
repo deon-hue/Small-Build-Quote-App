@@ -90,7 +90,8 @@ export function describeTimberFrameBrick(i: TimberFrameBrickDescriptionInput): s
   const lines: string[] = []
   const wall = `external timber frame wall ${m(i.lengthMm)} long and ${m(i.heightMm)} high`
   if (!claim.frameTimber) {
-    lines.push(`Build an ${wall}: ${i.studLabel} studs at ${i.studCentresMm}mm centres on a sole plate${claim.dpcSole ? '' : ' over a DPC'}, with a double top plate and noggins, and ${claim.headers ? '' : `${header} and `}trimmed studs round each opening.`)
+    const trimmed = i.openingCount > 0 ? `, and ${claim.headers ? '' : `${header} and `}trimmed studs round each opening` : ''
+    lines.push(`Build an ${wall}: ${i.studLabel} studs at ${i.studCentresMm}mm centres on a sole plate${claim.dpcSole ? '' : ' over a DPC'}, with a double top plate and noggins${trimmed}.`)
   } else {
     lines.push(`An ${wall}.`)
     if (!claim.dpcSole) lines.push('A DPC under the sole plate.')
@@ -141,6 +142,6 @@ export function describeTimberFrameBrick(i: TimberFrameBrickDescriptionInput): s
     off.trays ? supply('the cavity trays', 'fit them') : '',
     off.movementJoints ? (i.labour ? supply('the movement joint materials', 'form the joints') : 'movement joints') : '',
   ].filter(Boolean)
-  lines.push(`Not included: ${left.map(x => `${x}, `).join('')}the foundation and the blockwork up to the DPC, the floors, the roof, the door and window units, skim plaster and painting inside, or scaffold, unless priced separately. The studs, headers, bracing and brick ties are to be confirmed by the designer.`)
+  lines.push(`Not included: ${left.map(x => `${x}, `).join('')}the foundation and the blockwork up to the DPC, the floors, the roof, the door and window units, skim plaster and painting inside, or scaffold. The studs, ${i.openingCount > 0 ? 'headers, ' : ''}bracing and brick ties are to be confirmed by the designer.`)
   return lines.join('\n')
 }

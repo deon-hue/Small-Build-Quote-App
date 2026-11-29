@@ -36,12 +36,17 @@ export interface DrainDescriptionInput {
     connectExisting?: number
     connectSewer?: number
     cctv?: boolean
+    /** the hire of trench support for the deeper runs */
+    support?: boolean
   }
   /** is the labour that does the work still priced? Unticked materials are then "supply not included, we fit them". Not given = priced */
   fits?: { lay?: boolean; surface?: boolean; chambers?: boolean }
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
+/** a run deeper than this has trench support hired for it (the engine's SUPPORT_DEPTH_M, 1.2m) */
+const SUPPORT_OVER_MM = 1200
 
 export function describeDrainShort(i: DrainDescriptionInput): string {
   if (i.runs.length === 0) return 'Underground drainage.'
@@ -74,6 +79,8 @@ export function describeDrain(i: DrainDescriptionInput): string {
     const note = r.pipeOff && !lay ? ' (pipe not included)' : not.length === 0 ? '' : not.length === 1 && r.pipeOff ? ' (pipe supply not included)' : ` (supply of the ${not.length > 1 ? `${not.slice(0, -1).join(', ')} and ${not[not.length - 1]}` : not[0]} not included)`
     lines.push(`${r.name}: ${r.lengthM}m of ${r.what} drain, about ${(r.depthMm / 1000).toFixed(1)}m deep${dug}${r.reinstateOff && !surface ? '' : `, surface reinstated in ${r.crosses}`}${note}.`)
   }
+  const deep = i.runs.filter(r => r.depthMm > SUPPORT_OVER_MM)
+  if (deep.length > 0 && !off.support) lines.push(`Trench support (box or sheets) is hired for the ${deep.length === 1 ? 'run' : 'runs'} deeper than 1.2m: ${list(deep.map(r => r.name))}.`)
   if (i.chambers.length > 0) lines.push(`Build in ${i.chambers.join(', ')}.`)
   if (off.chambers?.length && build) lines.push(`Build in ${off.chambers.join(', ')} (supply not included).`)
   if (i.connectExisting > 0) lines.push(`Make ${plural(i.connectExisting, 'connection', 'connections')} to the existing drain.`)
@@ -101,6 +108,8 @@ export function describeDrain(i: DrainDescriptionInput): string {
   if (off.spoil) missing.push(i.importBackfill ? 'taking the excavated soil away' : 'taking surplus soil away')
   if (off.backfill) missing.push(lay ? 'the supply of imported granular backfill (we place it)' : 'imported granular backfill')
   if (off.cctv) missing.push('a CCTV survey')
-  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}${separate ? 'inspection chambers, manholes, gullies and connections (priced separately), ' : ''}drainage inside the building or above ground (priced with the plumbing), soakaways and rainwater gullies (priced separately), the water company\'s fees and approvals, or diverting any services found in the trench.`)
+  if (off.support && deep.length > 0) missing.push('trench support for the deeper runs')
+  // (each thing is named once: where gullies are already named with the chambers, only the soakaways follow)
+  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}${separate ? 'inspection chambers, manholes, gullies and connections, ' : ''}drainage inside the building or above ground, ${separate ? 'soakaways' : 'soakaways and rainwater gullies'}, the water company\'s fees and approvals, or diverting any services found in the trench.`)
   return lines.join('\n')
 }

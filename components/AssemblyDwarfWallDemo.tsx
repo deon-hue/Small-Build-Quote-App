@@ -33,7 +33,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import {
-  EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, excludingSentence, mortarLeftOut, labourIsPriced, notSupplied,
+  EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, excludingSentence, mortarLeftOut, labourIsPriced, notSupplied, outsideFinishPriced,
   type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
@@ -255,7 +255,10 @@ export default function AssemblyDwarfWallDemo({ onClose, onSave, labourTrades = 
     const base = gone('foundation_blocks')
       ? (gone('dpc') ? null : `a DPC ${level}`)
       : `blockwork up to ${gone('dpc') ? '' : 'a DPC '}${level}`
+    // an outside finish is priced only where the outside face is block (brick is the finish already)
+    const outer = (type === 'cavity-block-block' || type === 'solid-block') && externalFinish !== 'none' ? outsideFinishPriced(externalFinish, ids, off, labour) : null
     const parts = [`${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high above DPC ${wall}`,
+      ...(outer?.claim ? [`${outer.claim} outside`] : []),
       [`${found}${gone('concrete') ? ' ' : ', '}${(foundationDepthMm / 1000).toFixed(2)}m deep`, base].filter(Boolean).join(', ')]
     if (wallPlate && !gone('wall_plate')) parts.push('timber wall plate')
     if (coping && !gone('coping')) parts.push('coping')
@@ -278,6 +281,7 @@ export default function AssemblyDwarfWallDemo({ onClose, onSave, labourTrades = 
       left('dpc', 'the damp-proof course', 'lay it'),
       left('wall_plate', 'the timber wall plate', 'fix it'),
       left('coping', 'the coping', 'fit it'),
+      ...(outer ? outer.leftOut : []),
     ].filter(Boolean) as string[]
     return parts.join(', ') + '.' + excludingSentence(leftOut)
   }

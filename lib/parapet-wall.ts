@@ -100,7 +100,7 @@ export function describeParapetWall(i: ParapetDescriptionInput): string {
     // bricks on edge have no drip: none is priced
     lines.push(`Capping: the wall is finished with ${what}${bedding}${i.coping === 'brick-on-edge' ? '' : ', with a drip so that water is thrown clear of the face'}.`)
   }
-  if (i.outletOpenings > 0) lines.push(`Outlets: ${i.outletOpenings} ${i.outletOpenings === 1 ? 'opening is' : 'openings are'} formed through the wall for the rainwater and overflow outlets, which are supplied and fitted with the roof drainage.`)
+  if (i.outletOpenings > 0) lines.push(`Outlets: ${i.outletOpenings} ${i.outletOpenings === 1 ? 'opening is' : 'openings are'} formed through the wall for the rainwater and overflow outlets.`)
   const supply = (what: string, weStill: string) => (i.labour ? `the supply of ${what} (we ${weStill})` : what)
   const left = [
     off.bricks ? supply(i.build === 'cavity-brick-block' ? 'the facing bricks' : 'the bricks', 'lay them') : '',
@@ -113,8 +113,10 @@ export function describeParapetWall(i: ParapetDescriptionInput): string {
     off.copingDpc ? supply('the DPC under the coping', 'lay it') : '',
     off.copingBase ? supply('the plywood base under the capping', 'fit it') : '',
   ].filter(Boolean)
+  // only the openings are formed here: the outlets that go through them are not in the price
+  const roof = `the roof structure, covering and drainage${i.outletOpenings > 0 ? ', including the outlets themselves' : ''}`
   lines.push(left.length
-    ? `Not included: ${listWords(left)}; nor the roof structure, covering and drainage, which are priced separately.`
-    : 'Not included: the roof structure, covering and drainage, which are priced separately.')
+    ? `Not included: ${listWords(left)}; nor ${roof}.`
+    : `Not included: ${roof}.`)
   return lines.join('\n')
 }

@@ -71,6 +71,6 @@ export function describeRenderHackoff(i: RenderHackoffDescriptionInput): string 
   if (i.scaffold && noScaffold.length) missing.push(`scaffold${to(noScaffold)}`)
   if (off.rubble) missing.push('skips or a grab lorry and taking the rubble away')
   if (off.asbestos) missing.push('testing the old coating for asbestos')
-  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}${i.scaffold ? '' : 'scaffold (priced separately), '}new render or painting, repairs to the brickwork or damp-proof course behind (unless stated), taking off any insulation boards, or any asbestos removal.`)
+  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}${i.scaffold ? '' : 'scaffold, '}new render or painting, repairs to the brickwork or damp-proof course behind (unless stated), taking off any insulation boards, or any asbestos removal.`)
   return lines.join('\n')
 }

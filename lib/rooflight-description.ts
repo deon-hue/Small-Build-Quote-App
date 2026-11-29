@@ -1,8 +1,8 @@
 // The customer-facing description of a set of roof lanterns and rooflights (Roof → Rooflights & Dormers) —
-// what's supplied and fitted, part by part. The roof structure has already formed and trimmed the opening
-// and built the kerb (Roof Structure), and the covering has already dressed up to it (Roof Coverings); this
-// only describes the glazed unit (or the hatch) that goes in. Kept as its own pure function so its wording
-// can be tested, and so the calculator's own screen stays about the calculator.
+// what's supplied and fitted, part by part. This calculator prices only the glazed unit (or the hatch) that
+// goes in: forming and trimming the opening, the kerb and dressing the covering up to it are not in this price.
+// Kept as its own pure function so its wording can be tested, and so the calculator's own screen stays about
+// the calculator.
 
 import type { RooflightItem, RooflightKind, VeluxPreset } from './rooflight-units'
 
@@ -113,11 +113,10 @@ export function describeRooflights(items: RooflightItem[], offs?: (RooflightOff 
   const anyUnit = used.some(u => !u.off.unit)
   const flashed = used.filter(u => u.item.kind !== 'lantern')
   const noFlashing = flashed.length > 0 && flashed.every(u => u.off.flashing)
-  const opening = 'The opening, its trimmers and its kerb are formed under Roof Structure, and the roof covering is dressed up to the kerb under Roof Coverings'
-  if (supply.length) lines.push(`Fit the rooflights below. ${opening}. ${anyUnit ? 'Their supply is included except where listed as not included.' : 'The rooflights themselves are not supplied.'}`)
+  if (supply.length) lines.push(`Fit the rooflights below. ${anyUnit ? 'Their supply is included except where listed as not included.' : 'The rooflights themselves are not supplied.'}`)
   else lines.push(anyUnit
-    ? `${labourPriced === false ? 'Supply' : 'Supply and fit'} the rooflights below. ${opening} — this covers the unit itself${noFlashing ? '' : ' and its flashing kit'}.`
-    : `The rooflights themselves are not included. ${opening}.`)
+    ? `${labourPriced === false ? 'Supply' : 'Supply and fit'} the rooflights below. This covers the unit itself${noFlashing ? '' : ' and its flashing kit'}.`
+    : 'The rooflights themselves are not included.')
   for (const { item, off: unticked } of used) {
     // with the fitting priced every part is still fitted, so the row describes it all
     const off: RooflightOff = labourPriced ? {} : unticked
@@ -149,6 +148,7 @@ export function describeRooflights(items: RooflightItem[], offs?: (RooflightOff 
   const totalQty = used.reduce((s, u) => s + u.item.qty, 0)
   const also = supply.length ? `the supply of ${listOf(supply)} (we fit it)`
     : labourPriced ? '' : listOf([...untickedParts(used, name => `the supply of ${name}`), labourPriced === false && 'fitting the rooflights'])
-  lines.push(`Not included: ${plural(totalQty, 'the opening, kerb and covering, which are', 'the openings, kerbs and covering, which are')} priced under Roof Structure and Roof Coverings.${also ? ` Also not included: ${also}.` : ''}`)
+  const around = plural(totalQty, 'forming the opening, its trimmers and kerb, or the roof covering and dressing it up to the kerb', 'forming the openings, their trimmers and kerbs, or the roof covering and dressing it up to the kerbs')
+  lines.push(`Not included: ${around}.${also ? ` Also not included: ${also}.` : ''}`)
   return lines.join('\n')
 }

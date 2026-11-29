@@ -37,6 +37,7 @@ import { switchedOff } from '@/lib/switched-off'
 import WallSteelFields from '@/components/WallSteelFields'
 import WallSteelModal from '@/components/WallSteelModal'
 import { mergePlanWallOpenings, planWallSig, type PlanWallOpening } from '@/lib/wall-openings'
+import { openingName, namePlanOpenings } from '@/components/usePlanWallOpenings'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import {
   propInput, miniInput, PropRow, BreakdownTable, HDim,
@@ -320,12 +321,12 @@ export function cavityAutoDescription(o: DescribeOpts): string {
     )
   }
   if (o.openings.length) {
-    const kindName = (k: string) => (k === 'bifold' ? 'bi-fold door' : k)
+    const kindName = (op: CavityOpening) => (op.kind === 'bifold' ? 'bi-fold door' : openingName(op))
     const lintelName = (op: CavityOpening): string | null => {
       if (op.lintelType === 'steel-beam') {
         if (op.steelSpec) {
           const saved = cleanWallSteel(op.steelSpec)
-          const at = `${op.widthMm}mm ${kindName(op.kind)}`
+          const at = `${op.widthMm}mm ${kindName(op)}`
           const p = u ? pricedSteel(op.id, at, saved, u.steelLines, u.off) : null
           if (p) leftOut.push(...p.leftOut)
           // every steel member removed: no beam is priced over this opening, so none is claimed (connections still priced are)
@@ -336,7 +337,7 @@ export function cavityAutoDescription(o: DescribeOpts): string {
           if (out('padstones')) leftOut.push(notSupplied('the padstones under the steel beams', 'fit them', labour))
           const label = beamLabelOf(op.steelSize)
           const beam = 'steel_' + slug(LEGACY_BEAM_ID[label] ?? label)
-          if (out(beam)) leftOut.push(notSupplied(`the steel beam at the ${op.widthMm}mm ${kindName(op.kind)}`, 'fit it', labour))
+          if (out(beam)) leftOut.push(notSupplied(`the steel beam at the ${op.widthMm}mm ${kindName(op)}`, 'fit it', labour))
           if (gone(beam)) return null
         }
         return o.steelWords?.[op.id] || `${beamLabelOf(op.steelSize)} steel beam over`
@@ -353,7 +354,7 @@ export function cavityAutoDescription(o: DescribeOpts): string {
       const noAngle = gone('lintel_angle')
       return noConcrete && noAngle ? null : noConcrete ? 'steel angle for the outer leaf' : noAngle ? 'concrete inner lintel' : full
     }
-    const list = o.openings.map(op => { const lintel = lintelName(op); return `${kindName(op.kind)} (${op.widthMm}×${op.heightMm}mm${lintel ? `, ${lintel}` : ''})` }).join(', ')
+    const list = o.openings.map(op => { const lintel = lintelName(op); return `${kindName(op)} (${op.widthMm}×${op.heightMm}mm${lintel ? `, ${lintel}` : ''})` }).join(', ')
     // with 'No finish (bare block)' chosen no finish to the reveals is claimed, whatever the reveal tick says
     const revealFinish = /^reveal_(plaster|board)$/
     const revealsChosen = !!o.reveals && o.finishType !== 'none'
@@ -462,7 +463,7 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
       ? { id: newOpeningId(), kind: p.kind === 'bifold' ? 'bifold' : 'door', widthMm: p.widthMm, heightMm: p.heightMm, offsetMm: p.offsetMm, sillHeightMm: 0, lintelType: 'steel-beam', steelSize: DEFAULT_STEEL_BEAM, steelSpec: newWallSteel() }
       : { id: newOpeningId(), kind: p.kind, widthMm: p.widthMm, heightMm: p.heightMm, offsetMm: p.offsetMm, sillHeightMm: p.kind === 'window' ? 900 : 0, lintelType: 'steel-cavity' })
     // a wall from Take-off has the openings that are DRAWN on it, so the calculator's own sample window (put there by a calculator opened before this) is taken off: no windows or doors drawn means none
-    setOpenings(prev => mergePlanWallOpenings(prev.filter(o => !isUntouchedSampleOpening(o)), planOpenings, make))
+    setOpenings(prev => namePlanOpenings(mergePlanWallOpenings(prev.filter(o => !isUntouchedSampleOpening(o)), planOpenings, make), planOpenings))
   }, [planKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const [location, setLocation] = useCalcState('AssemblyCavityWallDemo', 'location', '')
   // The inside reveals of the openings (board or plaster returns and beads): on by default, how deep they are is typed

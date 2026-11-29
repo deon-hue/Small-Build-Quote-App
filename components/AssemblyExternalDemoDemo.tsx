@@ -146,7 +146,7 @@ export default function AssemblyExternalDemoDemo({ onClose, onSave, labourTrades
   const lineIds = layers.map(l => l.id)
   const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
   const descInput: ExtDescriptionInput | null = r ? {
-    items: items.map(x => ({ words: wordsOf(x), base: x.type === 'outbuilding' && x.breakBase && x.areaM2 > 0, asbestos: x.type === 'outbuilding' && !!OUT_KINDS[x.outKind].asbestosRoof, asbestosOff: gone(`asbestos|${x.id}`) })),
+    items: items.map(x => ({ words: wordsOf(x), base: x.type === 'outbuilding' && x.breakBase && x.areaM2 > 0 && x.baseMm > 0, asbestos: x.type === 'outbuilding' && !!OUT_KINDS[x.outKind].asbestosRoof, asbestosOff: gone(`asbestos|${x.id}`) })),
     machine: machine && r.machineM3 > 0, skips: (gone('skips-general') ? 0 : r.skipsGeneral) + (gone('skips-inert') ? 0 : r.skipsInert), grabLoads: gone('grab-inert') ? 0 : r.grabLoads,
     off: { digger: gone('excavator'), breaker: gone('breaker'), generalSkips: gone('skips-general'), rubble: gone('skips-inert') || gone('grab-inert') },
   } : null

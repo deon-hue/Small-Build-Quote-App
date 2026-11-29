@@ -322,7 +322,7 @@ const pick = (ids: string[], key: string) => ids.filter(i => i.split('|')[0] ===
   has('kitchen: stone ours as before', screen(Kitchen, 'AssemblyKitchenFitDemo', { kitchens: [{ ...newKitchen('k1', 'Kitchen'), worktopMaterial: 'stone', worktopClientSupplies: false }] }).full, 'is made and fitted by a specialist a week or two later.')
   const apps = { ...newKitchen('k2', 'Annexe', 'empty'), appliances: { ...emptyAppliances(), oven: 1 }, sinkFit: true, endPanels: 1 }
   const only = screen(Kitchen, 'AssemblyKitchenFitDemo', { kitchens: [apps] })
-  // appliances, the sink and a panel on their own are fitting time (2026-11-30: they were charged nothing without units or a worktop), so they are claimed
+  // appliances, the sink and a panel on their own are fitting time (2026-11-29: they were charged nothing without units or a worktop), so they are claimed
   has('kitchen: appliances alone are claimed', only.full, 'appliances fitted into their housings: 1 built-in oven; the sink set in its cut-out')
   hasNot('kitchen: nothing said to be unfitted', only.full, /fitting the appliances|setting the sink|fitting not included/)
   const onlyPriced = calculateKitchens({ kitchens: [apps], jobSituationId: 'empty', situations: DEFAULT_KITCHEN_SITUATIONS, rates: {} })
@@ -415,7 +415,7 @@ const pick = (ids: string[], key: string) => ids.filter(i => i.split('|')[0] ===
   has('steel: padstones as before', one(newMember('m1', 'B1')).full, 'long, bearing on padstones, shop primed')
   const plate = (position: 'top' | 'bottom') => ({ position, thicknessMm: 10, widthMm: null, lengthMm: null })
   const cap = one({ ...newMember('m2', 'P1', 'column'), plate: plate('top') })
-  // 2026-11-30: with only a cap plate welded, the base plate is still priced (with the bolts and grout), so it is said
+  // 2026-11-29: with only a cap plate welded, the base plate is still priced (with the bolts and grout), so it is said
   has('steel: a cap plate only still has its base plate', cap.full, 'on base plates on concrete pads')
   has('steel: foot plate as before', one({ ...newMember('m2', 'P1', 'column'), plate: plate('bottom') }).full, 'on base plates on concrete pads')
   const capOff = screen(Steelwork, 'AssemblySteelworkDemo', { members: [{ ...newMember('m2', 'P1', 'column'), plate: plate('top') }] }, ['plate|m2', 'plate-weld|m2'], false)

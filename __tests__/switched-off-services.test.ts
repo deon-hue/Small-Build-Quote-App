@@ -213,7 +213,7 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Heating pipework: supply and install copper heating pipe, flow and return, sized for the heat each section carries: 28 m of 15mm and 9 m of 22mm, with its elbows and tees, connecting 2 radiators or towel rails (about 3.2 kW in all), clipped and tested.",
       "Whole house: new stop tap and isolation valves, 2 × plumbing manifold with isolation valves.",
       "On completion the pipework is pressure tested and commissioned.",
-      "Not included: sanitaryware, taps and radiators where the client supplies them, the boiler, hot water cylinder or heat pump and their gas, flue and electrical connections (priced separately), tiling, making good plaster and decoration after pipe runs, or any drainage outside the building."
+      "Not included: sanitaryware, taps and radiators where the client supplies them, the boiler, hot water cylinder or heat pump and their gas, flue and electrical connections, tiling, making good plaster and decoration after pipe runs, or any drainage outside the building."
     ].join('\n'),
   },
   "heating": {
@@ -228,7 +228,7 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Clean the heating system with a chemical cleaner and add inhibitor.",
       "Fit a smart thermostat and connect it.",
       "Commission the boiler, issue the benchmark certificate and notify Building Control. The work is carried out by a Gas Safe registered engineer.",
-      "Not included: the electrical connection to the boiler, the radiators and towel rails (priced with the plumbing), a new hot water cylinder or heat pump, or making good plaster and decoration."
+      "Not included: the electrical connection to the boiler, the radiators and towel rails, a new hot water cylinder or heat pump, or making good plaster and decoration."
     ].join('\n'),
   },
   "heating-client": {
@@ -242,7 +242,7 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Clean the heating system with a chemical cleaner and add inhibitor.",
       "Fit a programmable room thermostat.",
       "Commission the boiler, issue the benchmark certificate and notify Building Control. The work is carried out by a Gas Safe registered engineer.",
-      "Not included: a new condensate pipe run, the electrical connection to the boiler, the radiators and towel rails (priced with the plumbing), a new hot water cylinder or heat pump, or making good plaster and decoration."
+      "Not included: a new condensate pipe run, the electrical connection to the boiler, the radiators and towel rails, a new hot water cylinder or heat pump, or making good plaster and decoration."
     ].join('\n'),
   },
   "heating-default": {
@@ -254,7 +254,7 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Fit a magnetic system filter.",
       "Clean the heating system with a chemical cleaner and add inhibitor.",
       "Commission the boiler, issue the benchmark certificate and notify Building Control. The work is carried out by a Gas Safe registered engineer.",
-      "Not included: a new condensate pipe run, the electrical connection to the boiler, the radiators and towel rails (priced with the plumbing), a new hot water cylinder or heat pump, or making good plaster and decoration."
+      "Not included: a new condensate pipe run, the electrical connection to the boiler, the radiators and towel rails, a new hot water cylinder or heat pump, or making good plaster and decoration."
     ].join('\n'),
   },
   "ufh": {
@@ -265,11 +265,11 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Lounge: 20.0m², pipe laid in low-profile overlay panels at 200mm centres (2 loops), with its own room thermostat.",
       "Fit 1 manifold with flow meters, valves and actuators, and a wiring centre for the thermostats, with a mixing group (blending valve and pump) so the floor runs at a lower temperature than the boiler, and connect it to the heating flow and return.",
       "Pressure test the pipework before it is covered, balance the loops and bring the floor up to temperature gradually.",
-      "Not included: the floor insulation and screed over the pipes (priced separately), the heat source, the floor covering, or the electrical supply to the wiring centre and pump."
+      "Not included: the floor insulation and screed over the pipes, the heat source, the floor covering, or the electrical supply to the wiring centre and pump."
     ].join('\n'),
   },
   "pipework": {
-    short: "Pipework: 21m in 3 runs, 3 isolation valves, pressure tested.",
+    short: "Pipework: 21m in 3 runs, 3 isolation valves, 4m of pipework boxed in, pressure tested.",
     full: [
       "Supply and install the pipework below, complete with fittings and clips, to the lengths stated.",
       "Hot to loft: 12m of 22mm copper hot water, run in the floor or ceiling void, lagged.",
@@ -279,7 +279,7 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Box in 4m of the pipework.",
       "Pressure test the pipework before it is covered.",
       "Gas pipework is installed, tested and signed off by a Gas Safe registered engineer.",
-      "Not included: the fittings these runs serve (priced room by room), the boiler or cylinder, making good plaster and decoration after chasing, or drainage outside the building."
+      "Not included: the fittings these runs serve, the boiler or cylinder, making good plaster and decoration after chasing, or drainage outside the building."
     ].join('\n'),
   },
   "drain": {
@@ -288,12 +288,13 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Excavate, supply and lay the underground drainage below to the lengths and depths stated, on a granular bed and surround, to the falls the designer sets, backfilled and compacted.",
       "Foul run: 12m of 110mm foul water drain, about 1.4m deep, dug by machine, surface reinstated in block paving or slabs.",
       "Rain run: 6m of 160mm surface water drain, about 0.6m deep, dug by hand, surface reinstated in soft ground.",
+      "Trench support (box or sheets) is hired for the run deeper than 1.2m: Foul run.",
       "Build in 2 shallow inspection chambers, 1 manhole.",
       "Make 1 connection to the existing drain.",
       "1 connection to the public sewer (a provisional sum: the water company's approval and charges are separate).",
       "All the excavated soil is taken away and the trench is backfilled with imported granular material.",
       "A CCTV survey of the new drain is carried out and the report supplied.",
-      "Not included: drainage inside the building or above ground (priced with the plumbing), soakaways and rainwater gullies (priced separately), the water company's fees and approvals, or diverting any services found in the trench."
+      "Not included: drainage inside the building or above ground, soakaways and rainwater gullies, the water company's fees and approvals, or diverting any services found in the trench."
     ].join('\n'),
   },
   "drain-plain": {
@@ -302,8 +303,9 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Excavate, supply and lay the underground drainage below to the lengths and depths stated, on a granular bed and surround, to the falls the designer sets, backfilled and compacted.",
       "Foul run: 12m of 110mm foul water drain, about 1.4m deep, dug by machine, surface reinstated in block paving or slabs.",
       "Rain run: 6m of 160mm surface water drain, about 0.6m deep, dug by hand, surface reinstated in soft ground.",
+      "Trench support (box or sheets) is hired for the run deeper than 1.2m: Foul run.",
       "Surplus soil is taken away; the rest is used to backfill the trench.",
-      "Not included: inspection chambers, manholes, gullies and connections (priced separately), drainage inside the building or above ground (priced with the plumbing), soakaways and rainwater gullies (priced separately), the water company's fees and approvals, or diverting any services found in the trench."
+      "Not included: inspection chambers, manholes, gullies and connections, drainage inside the building or above ground, soakaways, the water company's fees and approvals, or diverting any services found in the trench."
     ].join('\n'),
   },
   "drain-items": {
@@ -317,7 +319,7 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "CE1: a connection to the existing drain.",
       "CS1: a connection to the public sewer (a provisional sum: the water company's approval and charges are separate).",
       "Surplus soil is taken away; the rest is used to backfill round each one.",
-      "Not included: the drain pipework between them (priced with Underground Drainage by run), soakaways and channel drains (priced separately), trench support for the deeper pits, the water company's fees and approvals, or diverting any services found in the ground."
+      "Not included: the drain pipework between them, soakaways and channel drains, trench support for the deeper pits, the water company's fees and approvals, or diverting any services found in the ground."
     ].join('\n'),
   },
   "soak-crates": {
@@ -329,21 +331,21 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Fit 2 yard or rainwater gullies with gratings.",
       "Connect 2 downpipes to the drain.",
       "Supply and fit 1 water butt with diverter kits.",
-      "Not included: the drain pipes between the downpipes and the soakaway (priced as drainage runs), the infiltration test and the designer's calculations, or the roof gutters and downpipes."
+      "Not included: the drain pipes between the downpipes and the soakaway, the infiltration test and the designer's calculations, or the roof gutters and downpipes."
     ].join('\n'),
   },
   "soak-rings": {
     short: "Rainwater drainage: 1 soakaway holding 1.6m³.",
     full: [
       "Excavate and build 1 soakaway from perforated concrete rings, holding 1.6m³ in all for 80m² of roof, with a stone surround, with a silt chamber at each inlet, backfilled and the surplus soil taken away.",
-      "Not included: the drain pipes between the downpipes and the soakaway (priced as drainage runs), the infiltration test and the designer's calculations, or the roof gutters and downpipes."
+      "Not included: the drain pipes between the downpipes and the soakaway, the infiltration test and the designer's calculations, or the roof gutters and downpipes."
     ].join('\n'),
   },
   "soak-stone": {
     short: "Rainwater drainage: 2 soakaways holding 0.8m³.",
     full: [
       "Excavate and build 2 soakaways from a stone-filled pit, holding 0.8m³ in all for 40m² of roof, wrapped in geotextile, with a silt chamber at each inlet, backfilled and the surplus soil taken away.",
-      "Not included: the drain pipes between the downpipes and the soakaway (priced as drainage runs), the infiltration test and the designer's calculations, or the roof gutters and downpipes."
+      "Not included: the drain pipes between the downpipes and the soakaway, the infiltration test and the designer's calculations, or the roof gutters and downpipes."
     ].join('\n'),
   },
   "services": {
@@ -389,27 +391,27 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Bathroom: take out 1 bath, 1 wc and cistern. A plumber disconnects and caps off the water and waste first. Floors and doorways protected.",
       "1 asbestos survey of the areas to be stripped before the work starts.",
       "The waste is cleared to 1 skip and taken away by a licensed carrier.",
-      "Not included: rebuilding or making good after the strip-out (priced under the trades that follow), asbestos removal if any is found, or taking out structural walls (priced as wall removal)."
+      "Not included: rebuilding or making good after the strip-out, asbestos removal if any is found, or taking out structural walls."
     ].join('\n'),
   },
   "waste": {
     short: "Waste disposal: 4 skips, 2 grab lorry loads, 1 hazardous item removed by a licensed contractor.",
     full: [
       "Supply 4 skips and 2 grab lorry loads, and take the waste away to a licensed site, kept separate by kind: mixed building waste, 8.0m³; rubble, brick, concrete and tiles, 10.0m³; plasterboard, 2.0m³.",
-      "1 item of hazardous waste are removed and disposed of by a licensed contractor (a provisional sum for each).",
+      "1 item of hazardous waste is removed and disposed of by a licensed contractor (a provisional sum for each).",
       "Highway permits are obtained for the skips on the road.",
       "A licensed waste carrier is used and the waste transfer notes are kept.",
-      "Not included: loading the skips (priced with the work that makes the waste) unless stated, or the cost of removing any asbestos found beyond the provisional sums."
+      "Not included: loading the skips, or the cost of removing any asbestos found beyond the provisional sums."
     ].join('\n'),
   },
   "waste-skips": {
     short: "Waste disposal: 8 skips, 1 hazardous item removed by a licensed contractor.",
     full: [
       "Supply 8 skips, and take the waste away to a licensed site, kept separate by kind: mixed building waste, 8.0m³; rubble, brick, concrete and tiles, 10.0m³; plasterboard, 2.0m³.",
-      "1 item of hazardous waste are removed and disposed of by a licensed contractor (a provisional sum for each).",
+      "1 item of hazardous waste is removed and disposed of by a licensed contractor (a provisional sum for each).",
       "Highway permits are obtained for the skips on the road.",
       "A licensed waste carrier is used and the waste transfer notes are kept.",
-      "Not included: loading the skips (priced with the work that makes the waste) unless stated, or the cost of removing any asbestos found beyond the provisional sums."
+      "Not included: loading the skips, or the cost of removing any asbestos found beyond the provisional sums."
     ].join('\n'),
   },
   "external-all": {
@@ -482,7 +484,7 @@ const BEFORE: Record<string, { short: string; full: string }> = {
       "Windows, doors and the ground are masked up and sheeted to keep the dust and stones off them while we work.",
       "2 samples of the old coating are tested for asbestos before it is hacked off.",
       "The rubble is cleared to 1 grab lorry load and taken away by a licensed carrier.",
-      "Not included: scaffold (priced separately), new render or painting, repairs to the brickwork or damp-proof course behind (unless stated), taking off any insulation boards, or any asbestos removal."
+      "Not included: scaffold, new render or painting, repairs to the brickwork or damp-proof course behind (unless stated), taking off any insulation boards, or any asbestos removal."
     ].join('\n'),
   },
 }
@@ -522,9 +524,9 @@ for (const s of SCENARIOS) {
 }
 
 // ── 2. every cost line, unticked on its own, is said in "Not included" ──
-// lines the words never mention: the digger's fuel and delivery, trench support, the services spoil, and the per-radiator part of a clean that is still priced
+// lines the words never mention: the digger's fuel and delivery, the services spoil, and the per-radiator part of a clean that is still priced
 const UNMENTIONED: Record<string, RegExp> = {
-  drain: /^(excavator-(fuel|delivery)|support)$/, 'drain-plain': /^(excavator-(fuel|delivery)|support)$/, 'drain-items': /^excavator-(fuel|delivery)$/,
+  drain: /^excavator-(fuel|delivery)$/, 'drain-plain': /^excavator-(fuel|delivery)$/, 'drain-items': /^excavator-(fuel|delivery)$/,
   'soak-crates': /^excavator-(fuel|delivery)$/, 'soak-rings': /^excavator-(fuel|delivery)$/, 'soak-stone': /^excavator-(fuel|delivery)$/,
   services: /^(excavator-(fuel|delivery)|spoil)$/, heating: /^flush-rad$/, 'heating-client': /^flush-rad$/, 'heating-default': /^flush-rad$/,
   'external-all': /^excavator-(fuel|delivery)$/, 'external-grab': /^excavator-(fuel|delivery)$/, outbuildings: /^excavator-(fuel|delivery)$/, 'external-works': /^excavator-(fuel|delivery)$/,

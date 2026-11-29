@@ -220,7 +220,7 @@ const NS = 'AssemblyCavityWallDemo'
   t('cavity: 0mm reveals not priced', !zero.save().lines.some((l: any) => l.layerId.startsWith('reveal_')))
   const bare = mount(Cavity, {}, { [NS]: { finishType: 'none' } })
   t('cavity: bare block, no reveal finish claimed', bare.words().includes('with cavity closers.') && !/reveal/.test(bare.words()), bare.words())
-  // 2026-11-30: bare block inside prices no finish to the reveals either (it charged plasterboard returns and beads)
+  // 2026-11-29: bare block inside prices no finish to the reveals either (it charged plasterboard returns and beads)
   t('cavity: bare block, said that the reveals get no finish', /no finish to the reveals is priced either/.test(bare.page()))
   t('cavity: bare block, no reveal finish priced', !bare.save().lines.some((l: any) => l.layerId.startsWith('reveal_')))
   t('cavity: bare block, the closers are still priced', bare.save().lines.some((l: any) => l.layerId === 'closers'))
