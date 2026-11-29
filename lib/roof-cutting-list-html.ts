@@ -1,6 +1,6 @@
 // The framing plan and the printable sheet of a roof cutting list. Pure strings, so the screen and the print-out are the same picture and words. No prices anywhere.
 
-import type { GableCutInput, GableCutList, TimberOrder, TimberSize } from './roof-cutting-list'
+import type { CutMember, GableCutInput, GableCutList, TimberOrder, TimberSize } from './roof-cutting-list'
 import type { HipCutInput, HipCutList } from './roof-cutting-hip'
 
 export const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
@@ -81,7 +81,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:#111827;margin:24px;font-size:
 .sub{color:#4b5563;margin-bottom:10px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d1d5db;padding:4px 6px;text-align:left;vertical-align:top}
 th{background:#f3f4f6;font-size:11px}.n{text-align:right;white-space:nowrap}tr.cuts td{border-top:none;color:#374151;font-size:11px}
 .facts{display:flex;flex-wrap:wrap;gap:6px 22px;margin:8px 0}.warn{border:1px solid #f59e0b;background:#fffbeb;padding:6px 10px;margin:10px 0}.warn ul{margin:4px 0 0 18px;padding:0}
-.foot{margin-top:16px;color:#6b7280;font-size:10.5px}@media print{body{margin:10mm}h2{break-after:avoid}tr{break-inside:avoid}}
+.pic{border:1px solid #d1d5db;margin:0 0 6px;padding:2px 4px;break-inside:avoid}.note{color:#4b5563;margin:0 0 6px}.foot{margin-top:16px;color:#6b7280;font-size:10.5px}@media print{body{margin:10mm}h2{break-after:avoid}tr{break-inside:avoid}}
 </style></head><body>
 <h1>${esc(head.title)}</h1><div class="sub">${sub}${sub && (head.by || head.date) ? ' · ' : ''}${[head.by, head.date].filter(Boolean).map(esc).join(' · ')}</div>
 <div class="facts"><span><b>Pitch:</b> ${list.pitch1Deg}°${list.pitch2Deg !== null && list.pitch2Deg !== list.pitch1Deg ? ` (side 1), ${list.pitch2Deg}° (side 2)` : ''}</span><span><b>Top of ridge above top of plate:</b> ${list.ridgeHeightMm}mm</span><span><b>Along the ridge:</b> ${input.lengthMm}mm</span><span><b>Rafters:</b> ${input.rafter.widthMm} × ${input.rafter.depthMm} at ${input.centresMm}mm centres</span><span><b>Overhang:</b> ${input.overhangMm}mm</span><span><b>Ridge thickness:</b> ${input.ridgeThicknessMm}mm</span>${(list.extra ?? []).map(e => `<span><b>${esc(e.label)}:</b> ${esc(e.value)}</span>`).join('')}</div>
@@ -90,6 +90,7 @@ ${warn}
 ${(() => { const r = list.members.find(x => x.name.startsWith('Common rafter')); return r ? `<h2>${esc(rafterPictureTitle(list)!.title)}</h2>${rafterSvg({ mode: 'result', pitchDeg: r.pitchDeg ?? list.pitch1Deg, overhang: input.overhangMm > 0, lengthMm: r.lengthMm, toBirdsmouthMm: r.toBirdsmouthMm, seatMm: r.seatMm, notchMm: r.notchMm, ridgeHeightMm: list.ridgeHeightMm, mark: rafterPictureTitle(list)!.marks })}` : '' })()}
 <h2>Cutting list (all sizes in mm)</h2>
 <table><thead><tr><th>Mark</th><th>Member</th><th>Size</th><th class="n">No.</th><th class="n">Length</th><th class="n">Pitch</th><th class="n">Birdsmouth at</th><th class="n">Seat</th><th class="n">Notch</th><th class="n">Side cut</th><th class="n">Cut from</th></tr></thead><tbody>${rows}</tbody></table>
+<h2>Cutting list in pictures</h2><p class="note">Each piece laid flat, top edge up, head (ridge end) on the right. The cuts are at their real angles; the length is not to scale.</p>${list.members.map(m => `<div class="pic">${memberSvg(m)}</div>`).join('')}
 <h2>Timber to order</h2>
 <table><thead><tr><th>Size</th><th>Lengths</th><th class="n">Bought</th><th class="n">Left over</th></tr></thead><tbody>${order}</tbody></table>
 <div class="foot">Lengths are along the top edge, long point to long point. "Birdsmouth at" is along the top edge from the ridge cut to the plumb line of the birdsmouth, which sits against the outside of the wall plate. "Cut from" is the finished length plus the extra the plumb cuts need and a trimming allowance. This is a carpenter's cutting list worked out from the sizes measured on site: check the first rafter as a pattern before cutting the rest. Timber sizes are as specified by the designer or engineer, not checked here.</div>
@@ -299,5 +300,75 @@ export function hipPlanSvg(input: HipCutInput, list: HipCutList, other: HipOther
   text(X(eA + list.ridgeLengthMm / 2), Y(A) - 6, `Ridge ${list.ridgeLengthMm}`, 11, 'middle', '#0f766e')
   text(pad - 6, pad - 12, 'End A', 11, 'start', '#111827'); text(W - pad + 6, pad - 12, 'End B', 11, 'end', '#111827')
   text(W / 2, H - 8, `${metres(L)} long  ·  ${metres(S)} span  ·  rafters at ${input.centresMm}mm centres  ·  hips orange, crown purple, jacks blue`, 11, 'middle', '#111827')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;min-width:520px;background:#fff">${P.join('')}</svg>`
+}
+
+// ── The cutting list in pictures ─────────────────────────────────────────────────────────────────────────────────────────────────
+// One picture for each line of the cutting list: the piece laid flat on the bench, seen from the side, with its top edge at the top and its head (the ridge end) on the right.
+// The cuts are drawn at their real angles; the length is not to scale. A piece with a side cut also gets a small view looking down on its top edge.
+
+export function memberSvg(m: CutMember): string {
+  const P: string[] = []
+  const f = (n: number) => n.toFixed(1)
+  const txt = (x: number, y: number, str: string, opt: { size?: number; anchor?: string; fill?: string; bold?: boolean } = {}) =>
+    P.push(`<text x="${f(x)}" y="${f(y)}" font-size="${opt.size ?? 12}" text-anchor="${opt.anchor ?? 'middle'}" fill="${opt.fill ?? '#111827'}" font-family="Arial, sans-serif"${opt.bold ? ' font-weight="700"' : ''}>${esc(str)}</text>`)
+  const dim = (x1: number, x2: number, y: number, label: string, colour: string) => {
+    P.push(`<line x1="${f(x1)}" y1="${f(y)}" x2="${f(x2)}" y2="${f(y)}" stroke="${colour}" stroke-width="1.5"/>`)
+    for (const x of [x1, x2]) P.push(`<line x1="${f(x)}" y1="${f(y - 6)}" x2="${f(x)}" y2="${f(y + 6)}" stroke="${colour}" stroke-width="1.5"/>`)
+    txt((x1 + x2) / 2, y - 5, label, { fill: colour, bold: true })
+  }
+  const poly = (pts: number[][], fill = '#fde9c4') => P.push(`<polygon points="${pts.map(q => `${f(q[0])},${f(q[1])}`).join(' ')}" fill="${fill}" stroke="#78350f" stroke-width="2" stroke-linejoin="round"/>`)
+  const W = 720, d = 46, yT = 86, Lpx = 420
+  const raking = m.pitchDeg !== undefined
+  const p = ((raking ? Math.min(60, Math.max(5, m.pitchDeg!)) : 0) * Math.PI) / 180
+  const dt = d * Math.tan(p), s = Math.sin(p), c = Math.cos(p)
+  const x0 = 34 + dt, xH = x0 + Lpx
+  txt(14, 22, `${m.mark}`, { size: 16, bold: true, anchor: 'start', fill: '#78350f' })
+  txt(14 + m.mark.length * 11 + 10, 22, `${m.name}  ·  ${m.section}  ·  ${m.qty} no.  ·  cut from ${m.orderMm}`, { size: 12, anchor: 'start' })
+  let H = yT + d + 46
+  if (!raking) {
+    const joist = m.name.startsWith('Ceiling joist'), k = 22
+    poly(joist ? [[x0 + k * 1.6, yT], [xH - k * 1.6, yT], [xH, yT + k], [xH, yT + d], [x0, yT + d], [x0, yT + k]] : [[x0, yT], [xH, yT], [xH, yT + d], [x0, yT + d]])
+    dim(x0, xH, yT + d + 24, `Length ${m.lengthMm}`, '#b91c1c')
+    txt(xH + 14, yT + d / 2 + 4, joist ? 'top corners cut to the pitch' : 'square cut both ends', { size: 11, anchor: 'start', fill: '#6d28d9', bold: true })
+  } else {
+    const hasBm = m.toBirdsmouthMm !== undefined
+    const tail = hasBm && m.toBirdsmouthMm! < m.lengthMm - 1
+    const xb = !hasBm ? x0 : tail ? Math.min(xH - 190, Math.max(x0 + 80, xH - Lpx * (m.toBirdsmouthMm! / m.lengthMm))) : x0
+    // the birdsmouth: its plumb line drops from the top edge at xb, its seat runs level toward the head and out through the bottom edge
+    const seatPx = Math.min(34, (d / 3) / Math.max(s, 0.12))
+    const ky = d - seatPx * s
+    const K = [xb - ky * Math.tan(p), yT + ky], B1 = [xb - dt, yT + d], B2 = [K[0] + seatPx * c, yT + d]
+    const head = [[xH, yT], [xH - dt, yT + d]]
+    if (!hasBm) poly([[x0, yT], ...head, [x0 - dt, yT + d]])
+    else if (tail) poly([[x0, yT], ...head, B2, K, B1, [x0 - dt, yT + d]])
+    else poly([[xb, yT], ...head, B2, K])
+    // the top edge is the one measured along
+    dim(tail || !hasBm ? x0 : xb, xH, yT - 36, `Length ${m.lengthMm}`, '#b91c1c')
+    if (hasBm && tail) {
+      dim(xb, xH, yT - 12, `Birdsmouth at ${m.toBirdsmouthMm}`, '#1d4ed8')
+      P.push(`<line x1="${f(xb)}" y1="${f(yT - 12)}" x2="${f(K[0])}" y2="${f(K[1])}" stroke="#1d4ed8" stroke-dasharray="3 3"/>`)
+    }
+    if (hasBm) {
+      const label = m.seatMm !== undefined ? `seat ${m.seatMm}, notch ${m.notchMm ?? ''} deep` : 'birdsmouth over the plate corner'
+      txt(Math.max(B2[0] + 6, x0 + 30), yT + d + 18, label, { size: 11, fill: '#15803d', bold: true, anchor: 'start' })
+    }
+    txt(xH - dt / 2 - 8, yT + d + 18, `plumb cut ${m.pitchDeg}°`, { size: 11, fill: '#6d28d9', bold: true, anchor: 'end' })
+    txt(xH + 8, yT + 12, 'head', { size: 10, fill: '#6b7280', anchor: 'start' })
+    txt((tail || !hasBm ? x0 : xb) - dt - 6, yT + d - 4, 'foot', { size: 10, fill: '#6b7280', anchor: 'end' })
+    txt(x0 + Lpx * 0.62, yT + d / 2 + 4, 'top edge up', { size: 10, fill: '#92400e' })
+    if (m.sideCutDeg !== undefined) {
+      // looking down on the top edge at the head: a jack has one side cut, a hip a double one that comes to a point
+      const hip = m.name.startsWith('Hip'), w = 30, xe = W - 26, y1 = yT + 4, y2 = y1 + w
+      const sc = (Math.min(65, Math.max(10, m.sideCutDeg)) * Math.PI) / 180
+      const back = (hip ? w / 2 : w) * Math.tan(sc), xs = xe - back - 62
+      poly(hip ? [[xs, y1], [xe - back, y1], [xe, (y1 + y2) / 2], [xe - back, y2], [xs, y2]] : [[xs, y1], [xe, y1], [xe - back, y2], [xs, y2]], '#fbd38d')
+      txt((xs + xe) / 2, y1 - 22, 'looking down on', { size: 10, fill: '#6b7280' })
+      txt((xs + xe) / 2, y1 - 10, 'the top edge at the head', { size: 10, fill: '#6b7280' })
+      txt((xs + xe) / 2, y2 + 16, `${hip ? 'double side cut' : 'side cut'} ${m.sideCutDeg}°`, { size: 11, fill: '#c2410c', bold: true })
+      txt((xs + xe) / 2, y2 + 29, hip ? 'off square, each side' : 'off square, to the long point', { size: 10, fill: '#c2410c' })
+      H = Math.max(H, y2 + 38)
+    }
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;min-width:520px;background:#fff">${P.join('')}</svg>`
 }
