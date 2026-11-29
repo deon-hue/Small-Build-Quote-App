@@ -8,7 +8,7 @@ import React, { useMemo } from 'react'
 import { type RoofCutForm, formMissing, isHipType, toEngineInput, toHipInput } from '@/lib/roof-cut-form'
 import { gableCuttingList, type GableCutList } from '@/lib/roof-cutting-list'
 import { hipCuttingList } from '@/lib/roof-cutting-hip'
-import { framingPlanSvg, hipMeasureSvg, hipOtherEnd, hipPlanSvg, orderLine, metres, rafterSvg, roofTypeSvg, rafterPictureTitle, ROOF_TYPES, type SheetInput } from '@/lib/roof-cutting-list-html'
+import { framingPlanSvg, hipMeasureSvg, hipOtherEnd, hipPlanSvg, memberSvg, orderLine, metres, rafterSvg, roofTypeSvg, rafterPictureTitle, ROOF_TYPES, type SheetInput } from '@/lib/roof-cutting-list-html'
 
 /** a worked-out roof of either kind: what the sheet's heading needs, the list, and its framing plan as a picture */
 export interface CutResult { input: SheetInput; list: GableCutList; plan: string }
@@ -227,6 +227,14 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
               </table>
             </div>
             <p style={hint}>{hipped ? 'A hip or jack is measured to the long point of its side cut. ' : ''}Length is along the top edge, long point to long point. Birdsmouth at is along the top edge from the ridge cut. Cut from is the length plus what the plumb cuts and trimming need. Cut one rafter as a pattern and try it before cutting the rest.</p>
+          </div>
+
+          <div style={box}>
+            <p style={h}>Cutting list in pictures</p>
+            <p style={{ ...hint, marginTop: 0 }}>Each piece laid flat, top edge up, head (ridge end) on the right. The cuts are at their real angles; the length is not to scale.</p>
+            {res.list.members.map(m => (
+              <div key={m.mark} style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 6, background: '#fff', marginTop: 6 }} dangerouslySetInnerHTML={{ __html: memberSvg(m) }} />
+            ))}
           </div>
 
           <div style={box}>
