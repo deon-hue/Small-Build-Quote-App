@@ -83,10 +83,136 @@ th{background:#f3f4f6;font-size:11px}.n{text-align:right;white-space:nowrap}tr.c
 <div class="facts"><span><b>Pitch:</b> ${list.pitch1Deg}°${list.pitch2Deg !== null && list.pitch2Deg !== list.pitch1Deg ? ` (side 1), ${list.pitch2Deg}° (side 2)` : ''}</span><span><b>Top of ridge above top of plate:</b> ${list.ridgeHeightMm}mm</span><span><b>Along the ridge:</b> ${input.lengthMm}mm</span><span><b>Rafters:</b> ${input.rafter.widthMm} × ${input.rafter.depthMm} at ${input.centresMm}mm centres</span><span><b>Overhang:</b> ${input.overhangMm}mm</span><span><b>Ridge thickness:</b> ${input.ridgeThicknessMm}mm</span></div>
 ${warn}
 <h2>Framing plan</h2>${framingPlanSvg(input, list)}
+${(() => { const r = list.members.find(x => x.toBirdsmouthMm !== undefined); return r ? `<h2>${esc(rafterPictureTitle(list)!.title)}</h2>${rafterSvg({ mode: 'result', pitchDeg: r.pitchDeg ?? list.pitch1Deg, overhang: input.overhangMm > 0, lengthMm: r.lengthMm, toBirdsmouthMm: r.toBirdsmouthMm, seatMm: r.seatMm, notchMm: r.notchMm, ridgeHeightMm: list.ridgeHeightMm, mark: rafterPictureTitle(list)!.marks })}` : '' })()}
 <h2>Cutting list (all sizes in mm)</h2>
 <table><thead><tr><th>Mark</th><th>Member</th><th>Size</th><th class="n">No.</th><th class="n">Length</th><th class="n">Pitch</th><th class="n">Birdsmouth at</th><th class="n">Seat</th><th class="n">Notch</th><th class="n">Cut from</th></tr></thead><tbody>${rows}</tbody></table>
 <h2>Timber to order</h2>
 <table><thead><tr><th>Size</th><th>Lengths</th><th class="n">Bought</th><th class="n">Left over</th></tr></thead><tbody>${order}</tbody></table>
 <div class="foot">Lengths are along the top edge, long point to long point. "Birdsmouth at" is along the top edge from the ridge cut to the plumb line of the birdsmouth, which sits against the outside of the wall plate. "Cut from" is the finished length plus the extra the plumb cuts need and a trimming allowance. This is a carpenter's cutting list worked out from the sizes measured on site: check the first rafter as a pattern before cutting the rest. Timber sizes are as specified by the designer or engineer, not checked here.</div>
 </body></html>`
+}
+
+// ── The illustrated rafter ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// One side of the roof seen from the end: the wall plate on its wall, the rafter with its birdsmouth and plumb cuts, the ridge board. Not to scale (a real rafter is far too
+// thin to read), but drawn at the roof's own pitch. Two uses: 'measure' shows WHAT TO MEASURE, each size lettered to match its box on the form; 'result' shows the rafter
+// as worked out, with its real figures on it.
+
+export interface RafterPicture {
+  pitchDeg: number
+  overhang: boolean
+  /** 'measure': letters. 'result': the figures below */
+  mode: 'measure' | 'result'
+  /** measure: is the ridge height typed (B is measured) or worked out from the pitch */
+  byHeight?: boolean
+  lengthMm?: number
+  toBirdsmouthMm?: number
+  seatMm?: number
+  notchMm?: number
+  ridgeHeightMm?: number
+  runMm?: number
+  mark?: string
+}
+
+export function rafterSvg(o: RafterPicture): string {
+  const p = (Math.min(60, Math.max(12, o.pitchDeg || 35)) * Math.PI) / 180
+  const t = Math.tan(p), c = Math.cos(p), s = Math.sin(p)
+  const k = Math.min(1, 210 / (400 * t))                       // keep a steep roof on the page
+  const oh = o.overhang ? 70 * k : 0, run = 330 * k, seat = 38 * k, d = 44      // d: the rafter's depth, measured plumb
+  const xL = 150 - oh, xP = 150, xR = xP + run
+  const yR = 70                                                 // top of the rafter at the ridge
+  const top = (x: number) => yR + (xR - x) * t
+  const und = (x: number) => top(x) + d
+  const ySeat = und(xP) - seat * t
+  const H = Math.round(ySeat + 150), W = Math.round(xR + 215)
+  const P: string[] = []
+  const f = (n: number) => n.toFixed(1)
+  const txt = (x: number, y: number, str: string, opt: { size?: number; anchor?: string; fill?: string; bold?: boolean; rot?: number } = {}) =>
+    P.push(`<text x="${f(x)}" y="${f(y)}" font-size="${opt.size ?? 12}" text-anchor="${opt.anchor ?? 'middle'}" fill="${opt.fill ?? '#111827'}" font-family="Arial, sans-serif"${opt.bold ? ' font-weight="700"' : ''}${opt.rot ? ` transform="rotate(${f(opt.rot)} ${f(x)} ${f(y)})"` : ''}>${esc(str)}</text>`)
+  /** a dimension line with a tick at each end and its words in the middle */
+  const dim = (x1: number, y1: number, x2: number, y2: number, label: string, colour = '#1d4ed8', side = -1) => {
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len
+    P.push(`<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${colour}" stroke-width="1.5"/>`)
+    for (const [x, y] of [[x1, y1], [x2, y2]]) P.push(`<line x1="${f(x - nx * 6)}" y1="${f(y - ny * 6)}" x2="${f(x + nx * 6)}" y2="${f(y + ny * 6)}" stroke="${colour}" stroke-width="1.5"/>`)
+    const ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI
+    txt((x1 + x2) / 2 + nx * 9 * side, (y1 + y2) / 2 + ny * 9 * side + 4, label, { fill: colour, bold: true, rot: Math.abs(ang) > 89 ? 0 : ang, anchor: Math.abs(ang) > 89 ? 'start' : 'middle' })
+  }
+  // the wall and its plate
+  P.push(`<rect x="${f(xP)}" y="${f(ySeat + 22)}" width="46" height="${f(H - ySeat - 22)}" fill="#e5e7eb" stroke="#9ca3af"/>`)
+  P.push(`<rect x="${f(xP)}" y="${f(ySeat)}" width="46" height="22" fill="#d6a35c" stroke="#92400e" stroke-width="1.5"/>`)
+  txt(xP + 23, ySeat + 15, 'plate', { size: 10, fill: '#7c2d12' })
+  // the ridge board
+  P.push(`<rect x="${f(xR)}" y="${f(yR)}" width="16" height="74" fill="#99d5cf" stroke="#0f766e" stroke-width="1.5"/>`)
+  txt(xR + 8, yR - 6, 'ridge', { size: 10, fill: '#0f766e' })
+  // the rafter, with its birdsmouth
+  const pts = [[xL, top(xL)], [xR, yR], [xR, yR + d], [xP + seat, ySeat], [xP, ySeat], [xP, und(xP)], [xL, und(xL)]]
+  if (!o.overhang) pts.splice(5, 2, [xP, top(xP)]), pts.shift()
+  P.push(`<polygon points="${pts.map(q => `${f(q[0])},${f(q[1])}`).join(' ')}" fill="#fde9c4" stroke="#78350f" stroke-width="2" stroke-linejoin="round"/>`)
+
+  const off = 20                                                // dimension lines along the top edge sit this far above it
+  const along = (x: number, extra = 0): [number, number] => [x - s * (off + extra), top(x) - c * (off + extra)]
+  if (o.mode === 'measure') {
+    const yA = ySeat + 62
+    dim(xP, yA, xR + 8, yA, 'A', '#b91c1c', 1)
+    txt((xP + xR) / 2 + 60, yA + 30, 'A: level, outside of plate to centre of ridge', { size: 11, fill: '#b91c1c' })
+    P.push(`<line x1="${f(xP)}" y1="${f(ySeat)}" x2="${f(xP)}" y2="${f(yA + 6)}" stroke="#b91c1c" stroke-dasharray="3 3"/><line x1="${f(xR + 8)}" y1="${f(yR + 74)}" x2="${f(xR + 8)}" y2="${f(yA + 6)}" stroke="#b91c1c" stroke-dasharray="3 3"/>`)
+    const xB = xR + 52
+    P.push(`<line x1="${f(xP + 46)}" y1="${f(ySeat)}" x2="${f(xB + 6)}" y2="${f(ySeat)}" stroke="#1d4ed8" stroke-dasharray="3 3"/><line x1="${f(xR + 16)}" y1="${f(yR)}" x2="${f(xB + 6)}" y2="${f(yR)}" stroke="#1d4ed8" stroke-dasharray="3 3"/>`)
+    dim(xB, ySeat, xB, yR, 'B', '#1d4ed8', 1)
+    txt(xB + 22, (ySeat + yR) / 2 + 22, o.byHeight ? 'top of ridge' : 'worked out', { size: 10, fill: '#1d4ed8', anchor: 'start' })
+    txt(xB + 22, (ySeat + yR) / 2 + 35, o.byHeight ? 'above top of plate' : 'from the pitch', { size: 10, fill: '#1d4ed8', anchor: 'start' })
+    if (o.overhang) { const yC = und(xL) + 26; dim(xL, yC, xP, yC, 'C', '#15803d', 1); txt(xL - 6, yC + 28, 'C: overhang, level', { size: 11, fill: '#15803d', anchor: 'start' }) }
+    if (!o.byHeight) txt(xP + seat + 70, ySeat - 6, 'pitch', { size: 11, fill: '#6d28d9', bold: true })
+  } else {
+    const [ax, ay] = along(xL, 22), [bx, by] = along(xR, 22)
+    dim(o.overhang ? ax : along(xP, 22)[0], o.overhang ? ay : along(xP, 22)[1], bx, by, `Length ${o.lengthMm ?? ''}`, '#b91c1c')
+    if (o.overhang) { const [px, py] = along(xP), [rx, ry] = along(xR); dim(px, py, rx, ry, `Birdsmouth at ${o.toBirdsmouthMm ?? ''}`, '#1d4ed8', 1) }
+    P.push(`<line x1="${f(xP)}" y1="${f(und(xP))}" x2="${f(xP)}" y2="${f(top(xP) - c * (off + 4))}" stroke="#1d4ed8" stroke-dasharray="3 3"/>`)
+    txt(xP + 54, ySeat + 10, `seat ${o.seatMm ?? ''}`, { size: 11, fill: '#15803d', bold: true, anchor: 'start' })
+    txt(xP + 54, ySeat + 24, `notch ${o.notchMm ?? ''} deep`, { size: 11, fill: '#15803d', anchor: 'start' })
+    txt(xR + 26, yR + 30, `plumb cuts ${o.pitchDeg}°`, { size: 11, fill: '#6d28d9', bold: true, anchor: 'start' })
+    txt(xR + 26, yR + 46, `top of ridge ${o.ridgeHeightMm ?? ''}`, { size: 10, fill: '#0f766e', anchor: 'start' })
+    txt(xR + 26, yR + 59, 'above top of plate', { size: 10, fill: '#0f766e', anchor: 'start' })
+    if (o.mark) txt((xL + xR) / 2, (top(xL) + yR) / 2 + d / 2 + 5, o.mark, { size: 13, bold: true, fill: '#78350f', rot: (-Math.atan(t) * 180) / Math.PI })
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;background:#fff">${P.join('')}</svg>`
+}
+
+// ── The kinds of roof ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface RoofTypeCard { id: string; name: string; note: string; sides: 1 | 2; built: boolean }
+/** what the screen offers first. Only the built ones can be chosen; the rest say they are coming. */
+export const ROOF_TYPES: RoofTypeCard[] = [
+  { id: 'gable', name: 'Gable roof', note: 'Two sides up to a ridge', sides: 2, built: true },
+  { id: 'lean-to', name: 'Lean-to', note: 'One side, up to a wall or a ridge', sides: 1, built: true },
+  { id: 'hip', name: 'Hipped roof', note: 'Hipped at both ends', sides: 2, built: false },
+  { id: 'hip-wall', name: 'Hipped end, other end against a wall', note: 'One hip, one end on the house', sides: 2, built: false },
+  { id: 'hip-gable', name: 'Hipped end, other end a gable', note: 'One hip, one gable', sides: 2, built: false },
+  { id: 'flat', name: 'Flat roof', note: 'Joists and firrings', sides: 1, built: false },
+]
+
+/** a small picture of each kind, seen from above: eaves brown, ridge teal, hips orange, an existing wall as a thick grey bar */
+export function roofTypeSvg(id: string): string {
+  const eave = 'stroke="#92400e" stroke-width="3"', ridge = 'stroke="#0f766e" stroke-width="3"', hip = 'stroke="#c2410c" stroke-width="2.5"', raf = 'stroke="#9ca3af" stroke-width="1"'
+  const P: string[] = [`<rect x="10" y="10" width="100" height="60" fill="#fdf6e7" stroke="#d1d5db"/>`]
+  const L = (x1: number, y1: number, x2: number, y2: number, st: string) => P.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${st}/>`)
+  const wall = (x: number, y: number, w: number, h: number) => P.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#6b7280"/>`)
+  const rafters = (x1: number, x2: number, y1: number, y2: number) => { for (let x = x1; x <= x2; x += 10) L(x, y1, x, y2, raf) }
+  if (id === 'gable') { rafters(15, 105, 10, 70); L(10, 10, 110, 10, eave); L(10, 70, 110, 70, eave); L(10, 40, 110, 40, ridge) }
+  else if (id === 'lean-to') { rafters(15, 105, 14, 70); wall(6, 4, 108, 9); L(10, 70, 110, 70, eave) }
+  else if (id === 'hip') { rafters(45, 75, 10, 70); L(10, 10, 110, 10, eave); L(10, 70, 110, 70, eave); L(10, 10, 10, 70, eave); L(110, 10, 110, 70, eave); L(40, 40, 80, 40, ridge); L(10, 10, 40, 40, hip); L(10, 70, 40, 40, hip); L(110, 10, 80, 40, hip); L(110, 70, 80, 40, hip) }
+  else if (id === 'hip-wall') { rafters(45, 105, 10, 70); L(10, 10, 110, 10, eave); L(10, 70, 110, 70, eave); L(10, 10, 10, 70, eave); L(40, 40, 110, 40, ridge); L(10, 10, 40, 40, hip); L(10, 70, 40, 40, hip); wall(110, 4, 8, 72) }
+  else if (id === 'hip-gable') { rafters(45, 105, 10, 70); L(10, 10, 110, 10, eave); L(10, 70, 110, 70, eave); L(10, 10, 10, 70, eave); L(40, 40, 110, 40, ridge); L(10, 10, 40, 40, hip); L(10, 70, 40, 40, hip); L(110, 10, 110, 70, 'stroke="#111827" stroke-width="3"') }
+  else { for (let y = 18; y <= 66; y += 8) L(10, y, 110, y, raf); P.push(`<rect x="10" y="10" width="100" height="60" fill="none" stroke="#92400e" stroke-width="3"/>`) }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 122 80" width="122" height="80">${P.join('')}</svg>`
+}
+
+/** the heading over the rafter picture: which marks it is, and how many other lengths there are */
+export function rafterPictureTitle(list: GableCutList): { title: string; marks: string } | null {
+  const rafters = list.members.filter(m => m.toBirdsmouthMm !== undefined)
+  const first = rafters[0]
+  if (!first) return null
+  const same = rafters.filter(m => m.lengthMm === first.lengthMm && m.pitchDeg === first.pitchDeg)
+  const others = rafters.length - same.length
+  const marks = same.map(m => m.mark).join(' and ')
+  return { marks, title: `The rafter (${marks})${others > 0 ? `: ${others} other length${others === 1 ? ' is' : 's are'} in the list below` : ''}` }
 }

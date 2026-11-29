@@ -5,6 +5,10 @@ import type { GableCutInput } from './roof-cutting-list'
 import { TIMBER_STOCK_MM } from './roof-cutting-list'
 
 export interface RoofCutForm {
+  /** the kind of roof has been chosen (a new roof asks first). A list saved before this reads as chosen */
+  picked: boolean
+  /** which card was chosen (lib/roof-cutting-list-html.ts ROOF_TYPES) */
+  roofType: string
   /** two sides to a ridge, or one side (a lean-to) */
   sides: 2 | 1
   /** 'height': the ridge is in and its height is measured. 'pitch': the pitch is known and the span is measured */
@@ -36,7 +40,7 @@ export interface RoofCutForm {
 }
 
 export const DEFAULT_FORM: RoofCutForm = {
-  sides: 2, setBy: 'height', lengthMm: 4000, run1A: 0, run1B: 0, run2A: 0, run2B: 0, ridgeHeightMm: 0, spanA: 0, spanB: 0, pitchDeg: 35,
+  picked: false, roofType: 'gable', sides: 2, setBy: 'height', lengthMm: 4000, run1A: 0, run1B: 0, run2A: 0, run2B: 0, ridgeHeightMm: 0, spanA: 0, spanB: 0, pitchDeg: 35,
   rafterW: 47, rafterD: 150, centresMm: 400, overhangMm: 300, ridgeThicknessMm: 38, plateWidthMm: 100, seatMm: 0, trimMm: 50,
   ridgeIn: true, ridgeDepthMm: 200, ceilingJoists: false, joistW: 47, joistD: 100, stock: TIMBER_STOCK_MM.map(n => (n / 1000).toFixed(1)).join(', '),
 }
@@ -49,6 +53,7 @@ export function cleanForm(raw: unknown): RoofCutForm {
   const d = DEFAULT_FORM
   const mm = (k: keyof RoofCutForm, hi = 60000) => num(r[k], 0, hi, d[k] as number)
   return {
+    picked: r.picked !== false, roofType: r.roofType === 'lean-to' || r.sides === 1 ? 'lean-to' : 'gable',
     sides: r.sides === 1 ? 1 : 2, setBy: r.setBy === 'pitch' ? 'pitch' : 'height',
     lengthMm: mm('lengthMm'), run1A: mm('run1A'), run1B: mm('run1B'), run2A: mm('run2A'), run2B: mm('run2B'), ridgeHeightMm: mm('ridgeHeightMm'),
     spanA: mm('spanA'), spanB: mm('spanB'), pitchDeg: num(r.pitchDeg, 0, 80, d.pitchDeg),
@@ -112,7 +117,7 @@ export function formFromCalcState(calcState: unknown): RoofCutForm | null {
   if (!src) return null
   const d = DEFAULT_FORM
   return {
-    ...d, sides: src === g ? 2 : 1,
+    ...d, sides: src === g ? 2 : 1, roofType: src === g ? 'gable' : 'lean-to',
     lengthMm: num(src.lengthMm, 1, 60000, d.lengthMm), pitchDeg: num(src.pitchDeg, 1, 80, d.pitchDeg),
     rafterD: num(src.rafterDepthMm, 50, 600, d.rafterD), centresMm: num(src.rafterCentresMm, 100, 3000, d.centresMm),
     overhangMm: num(src.eavesOverhangMm, 0, 3000, d.overhangMm), joistD: num(src.ceilingJoistDepthMm, 50, 600, d.joistD),
