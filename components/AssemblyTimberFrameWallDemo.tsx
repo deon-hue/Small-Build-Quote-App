@@ -16,10 +16,12 @@
 
 import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
-import React, { useMemo, useState, useEffect } from 'react'
+import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
+import { excludingSentence } from '@/components/AssemblyMasonryWallDemo'
 import {
   calculateTimberFrameGeometry, calculateTimberFrameWallCost,
   type TimberFrameWallInput, type CladdingOrientation, type AssemblyOpening, type AssemblyLayerDef, type CostedLine,
@@ -243,28 +245,6 @@ export default function AssemblyTimberFrameWallDemo({ onClose, onSave, labourTra
   }
   const noSidesLayers = useMemo(() => new Set<string>(), [])
 
-  function buildAutoDescription(): string {
-    const parts = [
-      `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high timber frame wall`,
-      `${section.label} studs at ${centresMm}mm centres`,
-    ]
-    if (sheathing !== 'none') parts.push(`${SHEATHING[sheathing].label} sheathing and breather membrane`)
-    else parts.push('breather membrane')
-    // Labels are used as written — lowercasing would mangle PIR, OSB, T&G and Siberian/Western.
-    if (insulation !== 'none' && insulationMm > 0) parts.push(`${insulationMm}mm ${INSULATION[insulation].label} between the studs`)
-    if (extraInsulationMm > 0) parts.push(`${extraInsulationMm}mm PIR over the studs`)
-    if (vcl) parts.push('vapour control layer')
-    if (lining !== 'none') parts.push(`${LINING[lining].label} lining`)
-    if (cladding !== 'none') parts.push(`${CLADDING[cladding].label} cladding, boards running ${orientation === 'horizontal' ? 'horizontally' : 'vertically'}, on battens`)
-    let text = parts.join(', ') + '.'
-    if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
-      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
-    }
-    return text
-  }
-  const [description, setDescription] = useCalcState('AssemblyTimberFrameWallDemo', 'description', buildAutoDescription)
-
   const input: TimberFrameWallInput = {
     lengthMm, heightMm, studCentresMm: centresMm, studThicknessMm: section.thicknessMm,
     doubleTopPlate, cornerEnds, battenCentresMm, claddingOrientation: orientation, openings,
@@ -286,6 +266,56 @@ export default function AssemblyTimberFrameWallDemo({ onClose, onSave, labourTra
     })
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, section, sheathing, cladding, orientation, insulation, insulationMm, extraInsulationMm, vcl, lining, rateOverrides])
+
+  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed.
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds): string {
+    const ids = layers.map(l => l.id)
+    const gone = (id: string) => switchedOff(ids, off, id)
+    const parts = [`${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high timber frame wall`]
+    if (!gone('studs')) parts.push(`${section.label} studs at ${centresMm}mm centres`)
+    const sheathed = sheathing !== 'none' && !gone('sheathing')
+    const membrane = !gone('membrane')
+    if (sheathed) parts.push(`${SHEATHING[sheathing].label} sheathing${membrane ? ' and breather membrane' : ''}`)
+    else if (membrane) parts.push('breather membrane')
+    // Labels are used as written — lowercasing would mangle PIR, OSB, T&G and Siberian/Western.
+    if (insulation !== 'none' && insulationMm > 0 && !gone('insulation')) parts.push(`${insulationMm}mm ${INSULATION[insulation].label} between the studs`)
+    if (extraInsulationMm > 0 && !gone('extra_insulation')) parts.push(`${extraInsulationMm}mm PIR over the studs`)
+    if (vcl && !gone('vcl')) parts.push('vapour control layer')
+    if (lining !== 'none' && !gone('lining')) parts.push(`${LINING[lining].label} lining`)
+    if (cladding !== 'none' && !gone('cladding')) parts.push(`${CLADDING[cladding].label} cladding, boards running ${orientation === 'horizontal' ? 'horizontally' : 'vertically'}${gone('battens') ? '' : ', on battens'}`)
+    let text = parts.join(', ') + '.'
+    if (openings.length) {
+      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
+    }
+    const leftOut = [
+      gone('studs') ? 'the studs' : null,
+      gone('plates') ? 'the sole and top plates' : null,
+      openings.length && gone('headers') ? 'the header timber over the openings' : null,
+      gone('dpc') ? 'the damp-proof course' : null,
+      gone('sheathing') ? 'the sheathing' : null,
+      gone('membrane') ? 'the breather membrane' : null,
+      gone('insulation') ? 'the insulation between the studs' : null,
+      gone('extra_insulation') ? 'the insulation over the studs' : null,
+      gone('vcl') ? 'the vapour control layer' : null,
+      gone('lining') ? 'the internal lining' : null,
+      gone('cladding') ? 'the cladding' : null,
+      gone('battens') ? 'the cavity battens' : null,
+      gone('counter_battens') ? 'the counter-battens' : null,
+    ].filter(Boolean) as string[]
+    return text + excludingSentence(leftOut)
+  }
+  const [description, setDescription] = useCalcState('AssemblyTimberFrameWallDemo', 'description', buildAutoDescription)
+  // One saved with a line unticked, before the words knew about that, is the generated text with nothing unticked: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const autoDescription = buildAutoDescription()
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()))
+  const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
+  useEffect(() => {
+    if (autoDescription === lastAutoDescription.current) return
+    if (description === lastAutoDescription.current) setDescription(autoDescription)
+    lastAutoDescription.current = autoDescription
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDescription])
 
   function setRate(layerId: string, unitCost: number) {
     setRateOverrides(prev => ({ ...prev, [layerId]: Math.max(0, unitCost) }))

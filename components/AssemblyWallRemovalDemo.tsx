@@ -14,6 +14,7 @@ import { useCalcState } from '@/components/calc-state'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import { calculateWallRemoval, WALL_KINDS, BEAM_SIZES, PROPS_PER_LM_WEEK, type WallKind, type WallRemovalResult } from '@/lib/wall-removal-units'
 import { describeWallRemoval, describeWallRemovalShort, type WallRemovalDescriptionInput } from '@/lib/wall-removal-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestWallRemovalLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -118,8 +119,15 @@ export default function AssemblyWallRemovalDemo({ onClose, onSave, labourTrades 
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the settings until it's edited by hand
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = {
+    props: gone('props'), beam: gone('beam'), padstones: gone('padstones'), encase: gone('encase'), engineer: gone('engineer'), buildingControl: gone('building-control'),
+    skip: gone('skip'), dust: gone('dust'), services: gone('services'), plaster: gone('plaster'), floor: gone('floor'),
+  }
   const descInput: WallRemovalDescriptionInput | null = r ? {
-    wallWords: WALL_WORDS[kind], lengthM, heightM, thicknessMm, structural: isStructural, propWeeks, engineer, buildingControl, boxInSteel, makeGoodPlaster, makeGoodFloor, dustProtection, skips: r.skips, services, beamLabel: r.beamLabel,
+    off, wallWords: WALL_WORDS[kind], lengthM, heightM, thicknessMm, structural: isStructural, propWeeks, engineer, buildingControl, boxInSteel, makeGoodPlaster, makeGoodFloor, dustProtection, skips: r.skips, services, beamLabel: r.beamLabel,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

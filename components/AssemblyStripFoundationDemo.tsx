@@ -16,6 +16,7 @@ import React, { useMemo, useState, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import DiggerOnSiteSection from '@/components/DiggerOnSiteSection'
 import { planDigger, diggerLayers } from '@/lib/digger-on-site'
 import ConcretePlacingSection from '@/components/ConcretePlacingSection'
@@ -213,8 +214,14 @@ export default function AssemblyStripFoundationDemo({ onClose, onSave, labourTra
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the foundation until it's edited by hand
-  const descInput = g ? { lengthM: g.lengthM, widthMm, depthMm, concreteThicknessMm: g.concreteThicknessMm, dpcAboveGroundMm: g.dpcAboveGroundMm, wall, concreteMix: mix, takeAllSpoilAway: allSpoil, variant, placing: placingMethod, ...(wall === 'single-skin' ? { skinThicknessMm: skinMm } : {}), ...(g.courses ? { courses: { brickCourses: g.courses.brickCourses, blockCourses: g.courses.blockCourses } } : {}) } : null
+  // The customer's description follows the foundation until it's edited by hand; a cost line unticked in the breakdown is not claimed
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
+  const off = {
+    excavator: gone('excavator'), spoil: gone('spoil'), concrete: gone('concrete'), blocks: gone('blocks'), bricks: gone('bricks'), ties: gone('ties'), cavityFill: gone('cavity_fill'),
+    cement: gone('cement'), sand: gone('sand'), dpc: gone('dpc'), compaction: gone('wacker'), pump: gone('pump-visit') || gone('pump-m3'), barrows: gone('barrows'),
+  }
+  const descInput = g ? { lengthM: g.lengthM, widthMm, depthMm, concreteThicknessMm: g.concreteThicknessMm, dpcAboveGroundMm: g.dpcAboveGroundMm, wall, concreteMix: mix, takeAllSpoilAway: allSpoil, variant, placing: placingMethod, off, ...(wall === 'single-skin' ? { skinThicknessMm: skinMm } : {}), ...(g.courses ? { courses: { brickCourses: g.courses.brickCourses, blockCourses: g.courses.blockCourses } } : {}) } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyStripFoundationDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyStripFoundationDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeStripFoundationShort(descInput) : '')

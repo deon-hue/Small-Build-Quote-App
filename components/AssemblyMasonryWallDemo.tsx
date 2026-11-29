@@ -25,6 +25,7 @@ import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import {
   calculateMasonryWallCost,
   type MasonryWallInput, type AssemblyOpening, type AssemblyLayerDef, type CostedLine,
@@ -129,6 +130,48 @@ function buildDpcLayer(wastePct: number): AssemblyLayerDef {
   return { id: 'dpc', name: 'DPC (damp-proof course)', category: 'materials', source: 'lengthM', unit: 'm', unitCost: 1.80, wastePct }
 }
 
+// ── The words for unticked cost lines. A line unticked in the breakdown is not in the price, so the quote's words must not promise it. Shared with the other wall calculators. ──
+
+/** 'a', 'a and b', 'a, b and c' */
+export const listWords = (a: string[]): string => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
+
+/** The sentence a quote line ends with, naming what was unticked and would otherwise be expected ('' when nothing). */
+export const excludingSentence = (a: string[]): string => (a.length ? ` Excluding ${listWords(a)}.` : '')
+
+/** The mortar lines left out, in words; null when the cement and the sand are both in the price. `of` names whose mortar, e.g. 'inner leaf '. */
+export function mortarLeftOut(cementOff: boolean, sandOff: boolean, of = ''): string | null {
+  if (cementOff && sandOff) return `the ${of}mortar materials`
+  if (cementOff) return `the cement for the ${of}mortar`
+  if (sandOff) return `the sand for the ${of}mortar`
+  return null
+}
+
+/** What of a chosen finish is still priced: the words to claim (null: claim nothing) and what to name as left out. */
+export interface FinishPriced { claim: string | null; leftOut: string[] }
+
+export function insideFinishPriced(finish: FinishType, ids: readonly string[], off: ReadonlySet<string>, where = ''): FinishPriced {
+  const full = FINISH_TYPE_CONFIG[finish].label.toLowerCase()
+  const gone = (id: string) => switchedOff(ids, off, id)
+  if (finish === 'none') return { claim: full, leftOut: [] }
+  if (finish === 'wet-plaster') return gone('plaster') ? { claim: null, leftOut: [`wet plaster${where}`] } : { claim: full, leftOut: [] }
+  const board = gone('lining')
+  const fixing = gone(finish === 'dot-dab' ? 'adhesive' : 'battens')
+  if (board && fixing) return { claim: null, leftOut: [`${finish === 'dot-dab' ? 'dot and dab plasterboard' : 'battens and plasterboard'}${where}`] }
+  if (board) return { claim: finish === 'dot-dab' ? null : 'timber battens', leftOut: [`plasterboard${where}`] }
+  if (fixing) return { claim: 'plasterboard lining', leftOut: [`${finish === 'dot-dab' ? 'dot and dab adhesive' : 'timber battens'}${where}`] }
+  return { claim: full, leftOut: [] }
+}
+
+export function outsideFinishPriced(finish: ExternalFinishType, ids: readonly string[], off: ReadonlySet<string>): FinishPriced {
+  const full = EXTERNAL_FINISH_CONFIG[finish].label.toLowerCase()
+  const gone = (id: string) => switchedOff(ids, off, id)
+  if (finish === 'render' && gone('render_ext')) return { claim: null, leftOut: ['external render'] }
+  if (finish === 'brick-slip' && gone('brick_slip')) return { claim: null, leftOut: ['brick slip cladding'] }
+  // the block face is still there, unpainted
+  if (finish === 'painted-block' && gone('masonry_paint')) return { claim: 'fair-faced block', leftOut: ['masonry paint'] }
+  return { claim: full, leftOut: [] }
+}
+
 function sampleOpenings(context: MasonryContext): AssemblyOpening[] {
   if (context === 'external-wall') {
     // External walls have windows too — a partition normally doesn't.
@@ -208,38 +251,6 @@ export default function AssemblyMasonryWallDemo({ context = 'partition', onClose
     [isExternal, finishType]
   )
 
-  function buildAutoDescription(): string {
-    const parts = isExternal
-      ? [
-          `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high external blockwork wall`,
-          BLOCK_TYPE_CONFIG[blockType].label.toLowerCase(),
-          externalFinish === 'none' ? 'bare block outside' : `${EXTERNAL_FINISH_CONFIG[externalFinish].label.toLowerCase()} outside`,
-          finishType === 'none' ? 'bare block inside' : `${FINISH_TYPE_CONFIG[finishType].label.toLowerCase()} inside`,
-        ]
-      : [
-          `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high masonry block partition`,
-          BLOCK_TYPE_CONFIG[blockType].label.toLowerCase(),
-          finishType === 'none' ? 'bare block, no finish' : `finished with ${FINISH_TYPE_CONFIG[finishType].label.toLowerCase()}`,
-        ]
-    if (!isExternal && finishType !== 'none' && (layerSides[FINISH_TYPE_CONFIG[finishType].boardLayerId] ?? 1) === 2) parts.push('both faces')
-    let text = parts.join(', ') + '.'
-    if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
-      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
-    }
-    return text
-  }
-  const [description, setDescription] = useCalcState('AssemblyMasonryWallDemo', 'description', buildAutoDescription)
-  // the quote wording follows the settings until it is edited by hand (it used to be a snapshot, only changed by the regenerate button)
-  const autoDescription = buildAutoDescription()
-  const lastAutoDescription = useRef(autoDescription)
-  useEffect(() => {
-    if (autoDescription === lastAutoDescription.current) return
-    if (description === lastAutoDescription.current) setDescription(autoDescription)
-    lastAutoDescription.current = autoDescription
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoDescription])
-
   const [disabledLayerIds, setDisabledLayerIds] = useCalcState<Set<string>>('AssemblyMasonryWallDemo', 'disabledLayerIds', new Set())
   function toggleLayer(layerId: string) {
     setDisabledLayerIds(prev => {
@@ -264,6 +275,53 @@ export default function AssemblyMasonryWallDemo({ context = 'partition', onClose
       return next
     })
   }, [wastePct, blockType, finishType, isExternal, externalFinish, rateOverrides, layerSides, sidesEligibleLayerIds])
+
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds): string {
+    const ids = layers.map(l => l.id)
+    const gone = (id: string) => switchedOff(ids, off, id)
+    const noBlocks = gone('blocks')
+    const inner = insideFinishPriced(finishType, ids, off, isExternal ? ' inside' : '')
+    const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, ids, off)
+    const parts = (isExternal
+      ? [
+          `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high external blockwork wall`,
+          noBlocks ? null : BLOCK_TYPE_CONFIG[blockType].label.toLowerCase(),
+          !outer ? (noBlocks ? 'no outside finish' : 'bare block outside') : outer.claim && `${outer.claim} outside`,
+          finishType === 'none' ? (noBlocks ? 'no inside finish' : 'bare block inside') : inner.claim && `${inner.claim} inside`,
+        ]
+      : [
+          `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high masonry block partition`,
+          noBlocks ? null : BLOCK_TYPE_CONFIG[blockType].label.toLowerCase(),
+          finishType === 'none' ? (noBlocks ? 'no finish' : 'bare block, no finish') : inner.claim && `finished with ${inner.claim}`,
+        ]).filter(Boolean) as string[]
+    if (!isExternal && finishType !== 'none' && inner.claim && (layerSides[FINISH_TYPE_CONFIG[finishType].boardLayerId] ?? 1) === 2) parts.push('both faces')
+    let text = parts.join(', ') + '.'
+    if (openings.length) {
+      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
+    }
+    const leftOut = [
+      noBlocks ? 'the blocks' : null,
+      mortarLeftOut(gone('cement'), gone('sand')),
+      openings.length && gone('lintel') ? 'the lintels over the openings' : null,
+      isExternal && gone('dpc') ? 'the damp-proof course' : null,
+      ...(outer ? outer.leftOut : []),
+      ...inner.leftOut,
+    ].filter(Boolean) as string[]
+    return text + excludingSentence(leftOut)
+  }
+  const [description, setDescription] = useCalcState('AssemblyMasonryWallDemo', 'description', buildAutoDescription)
+  // the quote wording follows the settings until it is edited by hand (it used to be a snapshot, only changed by the regenerate button).
+  // One saved with a line unticked, before the words knew about that, is the generated text with nothing unticked: it follows too.
+  const autoDescription = buildAutoDescription()
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()))
+  const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
+  useEffect(() => {
+    if (autoDescription === lastAutoDescription.current) return
+    if (description === lastAutoDescription.current) setDescription(autoDescription)
+    lastAutoDescription.current = autoDescription
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDescription])
   function setRate(layerId: string, unitCost: number) {
     setRateOverrides(prev => ({ ...prev, [layerId]: Math.max(0, unitCost) }))
   }

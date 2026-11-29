@@ -123,7 +123,8 @@ export default function AssemblyRenderDemo({ onClose, onSave, labourTrades = [],
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the walls until it's edited by hand
-  const descInput: RenderDescriptionInput | null = r ? { walls: r.walls.map(x => ({ name: x.name, parts: x.parts })), scaffold, totalAreaM2: r.totalAreaM2 } : null
+  // a line unticked in the breakdown is not in the price: the words leave it out (`cut`)
+  const descInput: RenderDescriptionInput | null = r ? { walls: r.walls.map(x => ({ id: x.wallId, name: x.name, parts: x.parts, areaM2: x.areaM2 })), scaffold, totalAreaM2: r.totalAreaM2, cut: { ids: r.lines.map(l => l.id), off: disabledLayerIds } } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeRenderShort(descInput) : '')

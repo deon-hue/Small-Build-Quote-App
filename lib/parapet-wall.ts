@@ -44,18 +44,67 @@ export interface ParapetDescriptionInput {
   build: ParapetBuildType
   coping: CopingType
   outletOpenings: number
+  /** the cost lines unticked in the breakdown: the words claim none of them (left out: everything is in the price) */
+  off?: ParapetOff
 }
 
+export interface ParapetOff {
+  bricks?: boolean
+  blocks?: boolean
+  ties?: boolean
+  cement?: boolean
+  sand?: boolean
+  render?: boolean
+  tray?: boolean
+  coping?: boolean
+  copingDpc?: boolean
+  copingBase?: boolean
+}
+
+const listWords = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
+
 export function describeParapetWallShort(i: ParapetDescriptionInput): string {
-  return `Parapet wall, ${i.lengthM.toFixed(1)}m long, ${i.heightAboveRoofMm}mm above the roof — ${BUILD_LABEL[i.build].split(' — ')[0].toLowerCase()} build with ${COPING_LABEL[i.coping].toLowerCase()}.`
+  const off = i.off ?? {}
+  const build = BUILD_LABEL[i.build].split(' — ')[0].toLowerCase()
+  const core = [off.bricks ? (i.build === 'cavity-brick-block' ? 'the facing bricks' : 'the bricks') : '', off.blocks ? 'the blocks' : '', off.coping ? 'the coping' : ''].filter(Boolean)
+  const capping = COPING_LABEL[i.coping].toLowerCase()
+  return `Parapet wall, ${i.lengthM.toFixed(1)}m long, ${i.heightAboveRoofMm}mm above the roof — ${off.render ? build.replace(', rendered', '') : build} build${off.coping ? '' : ` with ${i.coping === 'lead' && off.copingBase ? capping.replace(' on a ply base', '') : capping}`}.${core.length ? ` Excluding ${listWords(core)}.` : ''}`
 }
 
 export function describeParapetWall(i: ParapetDescriptionInput): string {
+  const off = i.off ?? {}
   const lines: string[] = []
-  lines.push(`Supply and build ${i.lengthM.toFixed(1)}m of parapet wall ${BUILD_DESCRIPTION[i.build]}, standing ${i.heightAboveRoofMm}mm above the finished roof.`)
-  lines.push(`Damp proofing: a DPC and cavity tray at the base of the wall where the roof covering is dressed up its inner face.`)
-  lines.push(`Capping: the wall is finished with ${COPING_DESCRIPTION[i.coping]}${i.coping === 'brick-on-edge' ? ' bedded in mortar over a DPC' : i.coping === 'aluminium' || i.coping === 'lead' ? '' : ', bedded on a DPC and pointed'}, with a drip so that water is thrown clear of the face.`)
+  // a masonry material that is not in the price is not "supplied", and the construction is not named after it
+  const noUnits = !!(off.bricks || off.blocks)
+  const construction = !noUnits && !off.render ? BUILD_DESCRIPTION[i.build]
+    : i.build === 'cavity-brick-block' ? (noUnits ? 'in cavity construction' : BUILD_DESCRIPTION[i.build])
+    : [off.blocks || off.bricks ? '' : i.build === 'solid-block' ? 'in solid blockwork' : 'in solid brickwork', i.build === 'solid-block' && !off.render ? (off.blocks ? 'with a rendered finish' : 'rendered') : ''].filter(Boolean).join(', ')
+  lines.push(`${noUnits ? 'Build' : 'Supply and build'} ${i.lengthM.toFixed(1)}m of parapet wall${construction ? ` ${construction}` : ''}, standing ${i.heightAboveRoofMm}mm above the finished roof.`)
+  if (!off.tray) lines.push(`Damp proofing: a DPC and cavity tray at the base of the wall where the roof covering is dressed up its inner face.`)
+  if (!off.coping) {
+    const mortar = !(off.cement || off.sand)
+    const sheet = i.coping === 'aluminium' || i.coping === 'lead'
+    const bedding = i.coping === 'brick-on-edge'
+      ? (mortar ? ` bedded in mortar${off.copingDpc ? '' : ' over a DPC'}` : off.copingDpc ? '' : ' bedded over a DPC')
+      : sheet ? ''
+      : mortar ? (off.copingDpc ? ', bedded and pointed' : ', bedded on a DPC and pointed') : off.copingDpc ? '' : ', bedded on a DPC'
+    const what = i.coping === 'lead' && off.copingBase ? COPING_DESCRIPTION[i.coping].replace(' on a plywood base', '') : COPING_DESCRIPTION[i.coping]
+    lines.push(`Capping: the wall is finished with ${what}${bedding}, with a drip so that water is thrown clear of the face.`)
+  }
   if (i.outletOpenings > 0) lines.push(`Outlets: ${i.outletOpenings} ${i.outletOpenings === 1 ? 'opening is' : 'openings are'} formed through the wall for the rainwater and overflow outlets, which are supplied and fitted with the roof drainage.`)
-  lines.push('Not included: the roof structure, covering and drainage, which are priced separately.')
+  const left = [
+    off.bricks ? (i.build === 'cavity-brick-block' ? 'the facing bricks' : 'the bricks') : '',
+    off.blocks ? 'the blocks' : '',
+    off.ties ? 'the wall ties' : '',
+    off.cement && off.sand ? 'the mortar materials' : off.cement ? 'the cement for the mortar' : off.sand ? 'the sand for the mortar' : '',
+    off.render ? 'the render' : '',
+    off.tray ? 'the DPC and cavity tray at the base of the wall' : '',
+    off.coping ? 'the coping' : '',
+    off.copingDpc ? 'the DPC under the coping' : '',
+    off.copingBase ? 'the plywood base under the capping' : '',
+  ].filter(Boolean)
+  lines.push(left.length
+    ? `Not included: ${listWords(left)}; nor the roof structure, covering and drainage, which are priced separately.`
+    : 'Not included: the roof structure, covering and drainage, which are priced separately.')
   return lines.join('\n')
 }

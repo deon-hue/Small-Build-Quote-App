@@ -18,6 +18,7 @@ import {
   calculateServices, UTILITIES, WORK_LABEL, SURFACE_LABEL, type ServiceItem, type Utility, type ServiceWork, type DigMethod, type Surface, type ServicesResult,
 } from '@/lib/services-units'
 import { describeServices, describeServicesShort, type ServicesDescriptionInput } from '@/lib/services-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestServicesLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -120,11 +121,15 @@ export default function AssemblyServicesDemo({ onClose, onSave, labourTrades = [
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the services until it's edited by hand
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
   const descInput: ServicesDescriptionInput | null = r ? {
     items: items.map(x => ({
       name: x.name.trim() || `${UTILITIES[x.utility].label} ${WORK_LABEL[x.work].toLowerCase()}`, utility: UTILITY_WORDS[x.utility], work: x.work, lengthM: x.lengthM,
       dug: x.dig === 'machine' ? 'by machine' : 'by hand', crosses: SURFACE_LABEL[x.surface].split(' (')[0].toLowerCase(), box: x.box && UTILITIES[x.utility].boxEach > 0, laid: UTILITIES[x.utility].laid,
-    })), totalLm: r.totalLm,
+      off: { charge: gone(`charge|${x.id}`), laid: gone(`laid|${x.id}`), sand: gone(`sand|${x.id}`), tape: gone(`tape|${x.id}`), reinstate: gone(`reinstate|${x.id}`), box: gone(`box|${x.id}`) },
+    })), totalLm: r.totalLm, diggerOff: gone('excavator'),
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

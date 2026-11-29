@@ -1,7 +1,9 @@
 // The words for the Windows and Doors calculators on the quote: a short line (printed on the quote) and the full schedule description (the "What's included" text). Pure, so they follow the calculator until edited by hand.
 // THE WORDS COME FROM WHAT IS IN THE SCHEDULE, never from which calculator is open: internal doors only reads as internal doors, windows only as windows, and what the client supplies is never called "supply and fit".
 // Only type imports from the engine: the screen passes in each opening already worded (its `parts`) and one `unit` per opening saying what it is and what goes with it.
-import type { OpeningKind } from './wd-units'
+// A cost line unticked in the breakdown is not in the price, so nothing here promises it and it is listed under "Not included": pricedWd gives the openings with those things taken out (the screen asks the engine
+// only for their words).
+import type { OpeningKind, WdOpening, OpeningWork } from './wd-units'
 
 export interface WdDescriptionOpening {
   ref: string
@@ -22,13 +24,23 @@ export interface WdDescriptionUnit {
   existingFrame?: boolean
   /** the opening in the wall is made here: formed in a new wall, or cut in an existing one */
   work?: 'new-wall' | 'cut-existing'
+  /** the unit's own cost line is unticked: the unit is not in the price */
+  unitOff?: boolean
+  /** its foam, sealant and fixings are unticked */
+  unsealed?: boolean
 }
+/** something unticked, in plain words; `trim` says it is a part of an internal door that the words may already list as not included */
+export interface WdLeftOut { words: string; trim?: 'lining' | 'architrave' | 'ironmongery' }
 export interface WdDescriptionInput {
   openings: WdDescriptionOpening[]
   units: WdDescriptionUnit[]
   anyProvisional: boolean
   /** which calculator it is: only names an empty schedule */
   scope?: 'all' | 'windows' | 'doors'
+  /** the unticked cost lines in plain words */
+  notIncluded?: WdLeftOut[]
+  /** the engineer's calculations are unticked wherever they were priced */
+  engineerOff?: boolean
 }
 
 const NAMES: Record<OpeningKind, [string, string]> = {
@@ -88,18 +100,24 @@ function workSentence(units: WdDescriptionUnit[]): string {
 export function describeWdShort(i: WdDescriptionInput): string {
   const units = i.units.filter(u => u.qty > 0)
   if (units.length === 0) return `${scopeName(i)}.`
-  const ours = counts(units.filter(u => !u.client)), theirs = counts(units.filter(u => u.client))
-  const first = ours.length && theirs.length ? `Supply and fit ${list(ours)}, and fit ${list(theirs)} supplied by the client.`
-    : theirs.length ? `Fit ${list(theirs)} supplied by the client.`
-      : `Supply and fit ${list(ours)}.`
+  const sold = units.filter(u => !u.unitOff)
+  const ours = counts(sold.filter(u => !u.client)), theirs = counts(sold.filter(u => u.client))
+  const first = sold.length === 0 ? `${scopeName(i)}: the units are not included in this price.`
+    : ours.length && theirs.length ? `Supply and fit ${list(ours)}, and fit ${list(theirs)} supplied by the client.`
+      : theirs.length ? `Fit ${list(theirs)} supplied by the client.`
+        : `Supply and fit ${list(ours)}.`
   const work = workSentence(units)
   return work ? `${first} ${work}` : first
 }
 
 export function describeWd(i: WdDescriptionInput): string {
   const units = i.units.filter(u => u.qty > 0)
-  if (i.openings.length === 0 || units.length === 0) return `${scopeName(i)}.`
-  const outer = units.filter(u => !isInternal(u)), internal = units.filter(isInternal)
+  const left = i.notIncluded ?? []
+  if (i.openings.length === 0 || units.length === 0) return left.length ? `${scopeName(i)}.\nNot included: ${left.map(x => x.words).join(', ')}.` : `${scopeName(i)}.`
+  // supplying and fitting is only claimed for the units that are in the price; the trims and the openings in the walls are counted on them all
+  const sold = units.filter(u => !u.unitOff)
+  const outer = sold.filter(u => !isInternal(u)), internal = sold.filter(isInternal)
+  const allInternal = units.filter(isInternal)
   const lines: string[] = []
 
   if (outer.length) {
@@ -107,12 +125,17 @@ export function describeWd(i: WdDescriptionInput): string {
     const nouns = [word(isWindow, 'window', 'windows'), word(isExternal, 'external door', 'external doors'), word(isGarage, 'garage door', 'garage doors'), word(isSidePanel, 'door side panel', 'door side panels')].filter(Boolean)
     const allClient = outer.every(u => u.client)
     // a garage door on its own is not "sealed in its opening"
-    const sealed = outer.every(isGarage) ? '' : `, set and sealed in ${total(outer) === 1 ? 'its opening' : 'their openings'}`
+    // (nor is sealing claimed with the foam and sealant of any of them unticked)
+    const sealed = outer.every(isGarage) || outer.some(u => u.unsealed) ? '' : `, set and sealed in ${total(outer) === 1 ? 'its opening' : 'their openings'}`
     lines.push(`${allClient ? 'Fit' : 'Supply and fit'} the ${list(nouns)} on the schedule below${allClient ? ', supplied by the client' : ''}${sealed}.`)
   }
-  const linings = internal.some(u => u.lining && !u.existingFrame && u.kind !== 'door-int-pocket')
-  const architraves = internal.some(u => u.architrave)
-  const furniture = internal.some(u => u.ironmongery && !u.clientFurniture)
+  const linings = allInternal.some(u => u.lining && !u.existingFrame && u.kind !== 'door-int-pocket')
+  const architraves = allInternal.some(u => u.architrave)
+  const furniture = allInternal.some(u => u.ironmongery && !u.clientFurniture)
+  if (!internal.length && allInternal.length) {
+    const trims = [linings && 'linings', architraves && 'architraves', furniture && 'ironmongery'].filter(Boolean) as string[]
+    if (trims.length) lines.push(`Supply and fit the ${list(trims)} listed.`)
+  }
   if (internal.length) {
     const one = total(internal) === 1
     const allClient = internal.every(u => u.client)
@@ -126,7 +149,7 @@ export function describeWd(i: WdDescriptionInput): string {
   if (i.anyProvisional) lines.push('Where a unit is a provisional sum, the price is an allowance: the final price follows the unit chosen.')
   if (outer.some(u => u.client)) lines.push('Where the client supplies the unit, we fit it only: the size and delivery are to be confirmed before the opening is closed up.')
   else if (internal.some(u => u.client)) lines.push('Where the client supplies a door, we fit it only: the sizes are to be checked, and the door on site, before it is fitted.')
-  if (internal.some(u => u.ironmongery && u.clientFurniture)) lines.push('Where the client supplies the door furniture (handles, hinges and latch), we fit it only: it is to be on site before the doors are fitted.')
+  if (allInternal.some(u => u.ironmongery && u.clientFurniture)) lines.push('Where the client supplies the door furniture (handles, hinges and latch), we fit it only: it is to be on site before the doors are fitted.')
 
   // replacement windows and glazed or external doors need certifying; an opening newly made goes through Building Control with its own work, and a garage door needs neither
   const replaced = outer.filter(u => !u.work && !isGarage(u))
@@ -137,18 +160,127 @@ export function describeWd(i: WdDescriptionInput): string {
 
   const worked = units.filter(u => !!u.work)
   const design = 'plastering the reveals, painting and decorating, making good plaster, or any structural design beyond the lintels and beams listed'
-  if (worked.length === units.length) lines.push(`Not included: ${design} (the structural engineer's calculations only where stated).`)
-  else if (worked.length) lines.push(`Where an opening is formed or cut in the wall it is described above, with what goes over it; for the other openings the lintels, cavity closers and reveals are not included unless listed elsewhere on this quote. Not included: ${design}.`)
+  const unticked = left.map(x => `${x.words}, `).join('')
+  if (worked.length === units.length) lines.push(`Not included: ${unticked}${design}${i.engineerOff ? '' : " (the structural engineer's calculations only where stated)"}.`)
+  else if (worked.length) lines.push(`Where an opening is formed or cut in the wall it is described above, with what goes over it; for the other openings the lintels, cavity closers and reveals are not included unless listed elsewhere on this quote. Not included: ${unticked}${design}.`)
   else {
-    const out: string[] = []
-    if (outer.length) out.push('lintels, cavity closers and work to the reveals')
+    const auto: WdLeftOut[] = []
+    if (units.some(u => !isInternal(u))) auto.push({ words: 'lintels, cavity closers and work to the reveals' })
     // an internal door's trim that none of them has
-    const takesLining = internal.filter(u => !u.existingFrame && u.kind !== 'door-int-pocket')
-    if (takesLining.length && !linings) out.push('new door linings')
-    if (internal.length && !architraves) out.push('architraves')
-    if (internal.length && !internal.some(u => u.ironmongery)) out.push('door handles, hinges and latches')
-    out.push('painting and decorating', 'making good plaster')
-    lines.push(`Not included unless listed elsewhere on this quote: ${out.join(', ')}, or any structural work.`)
+    const takesLining = allInternal.filter(u => !u.existingFrame && u.kind !== 'door-int-pocket')
+    if (takesLining.length && !linings) auto.push({ words: 'new door linings', trim: 'lining' })
+    if (allInternal.length && !architraves) auto.push({ words: 'architraves', trim: 'architrave' })
+    if (allInternal.length && !allInternal.some(u => u.ironmongery)) auto.push({ words: 'door handles, hinges and latches', trim: 'ironmongery' })
+    // an unticked trim that the line names anyway is not said twice
+    const out = [...left.filter(x => !x.trim || !auto.some(a => a.trim === x.trim)), ...auto].map(x => x.words)
+    lines.push(`Not included unless listed elsewhere on this quote: ${[...out, 'painting and decorating', 'making good plaster'].join(', ')}, or any structural work.`)
   }
   return lines.join('\n')
+}
+
+// ── What is unticked in the breakdown ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const WALL_WORDS: Record<OpeningWork['wall'], string> = { cavity: 'cavity wall', solid: 'solid brick wall', block: 'solid block wall', stud: 'stud partition' }
+const LINE_WORDS: Record<string, WdLeftOut> = {
+  board: { words: 'the window board' }, cill: { words: 'the external cill' }, lining: { words: 'the door lining', trim: 'lining' }, architrave: { words: 'architraves', trim: 'architrave' },
+  ironmongery: { words: 'door handles, hinges and latches', trim: 'ironmongery' }, waste: { words: 'taking out the old one' }, lintel: { words: 'the lintel' }, beam: { words: 'the steel beam' },
+  padstones: { words: 'padstones' }, header: { words: 'the timber header' }, tray: { words: 'the cavity tray' }, weeps: { words: 'weep vents' }, closers: { words: 'cavity closers' },
+  studs: { words: 'new studs and noggins to the opening' }, rubble: { words: 'taking the rubble away' }, props: { words: 'needles and props' }, makegood: { words: 'making good the jambs' },
+  engineer: { words: "the structural engineer's calculations" }, sundries: { words: 'foam, sealant, packers and fixings' },
+}
+
+export interface WdTools {
+  /** the engine's phrases for one opening (the `parts` of lib/wd-units.ts calculateWindowsDoors for that opening alone) */
+  parts: (o: WdOpening) => string[]
+  /** the steel over an opening with what is unticked taken out (lib/structural-openings-description.ts pricedWallSteel) */
+  steel: (spec: unknown, openingId: string) => { steel: unknown; claims: [string, boolean][] }
+}
+export interface PricedWd {
+  /** the openings with what is unticked taken out */
+  views: WdOpening[]
+  /** the phrases of the openings that have something unticked, by id (the others keep the engine's) */
+  parts: Record<string, string[]>
+  /** the ids of the openings whose unit is not in the price */
+  unitOff: Set<string>
+  /** the ids of the openings whose foam, sealant and fixings are not in the price */
+  unsealed: Set<string>
+  notIncluded: WdLeftOut[]
+  engineerOff: boolean
+}
+
+export function pricedWd(openings: WdOpening[], ids: readonly string[], off: ReadonlySet<string>, tools: WdTools): PricedWd {
+  const parts: Record<string, string[]> = {}
+  const unitOff = new Set<string>()
+  const unsealed = new Set<string>()
+  // each thing a line pays for, the openings it is unticked on, and whether it is still priced on another
+  const claims = new Map<string, { off: string[]; kept: boolean; trim?: WdLeftOut['trim'] }>()
+  const claim = (words: string, isOff: boolean, ref: string, trim?: WdLeftOut['trim']) => {
+    const e = claims.get(words) ?? { off: [], kept: false, trim }
+    if (!isOff) e.kept = true
+    else if (!e.off.includes(ref)) e.off.push(ref)
+    claims.set(words, e)
+  }
+  const views = openings.map(o => {
+    const mine = ids.filter(id => id.endsWith(`|${o.id}`))
+    const unticked = mine.filter(id => off.has(id)).map(id => id.split('|')[0])
+    const gone = (key: string) => unticked.includes(key)
+    const ref = o.ref.trim() || 'Opening'
+    for (const id of mine) {
+      const key = id.split('|')[0]
+      // the unit itself is named with its reference
+      if (key === 'unit') claim(`the ${NAMES[o.kind]?.[0] ?? 'unit'} ${ref}`, off.has(id), ref)
+      else if (LINE_WORDS[key]) claim(LINE_WORDS[key].words, off.has(id), ref, LINE_WORDS[key].trim)
+    }
+    const v: WdOpening = { ...o }
+    if (gone('lining')) v.lining = false
+    if (gone('architrave')) v.architrave = false
+    if (gone('ironmongery')) v.ironmongery = false
+    if (gone('board')) v.cill = v.cill === 'both' ? 'external' : v.cill === 'internal' ? 'none' : v.cill
+    if (gone('cill')) v.cill = v.cill === 'both' ? 'internal' : v.cill === 'external' ? 'none' : v.cill
+    if (gone('waste')) v.removeOld = false
+    let noProps = false
+    if (o.work) {
+      const w: OpeningWork = { ...o.work }
+      if (w.lintel === 'steel-beam' && w.steel) {
+        const steel = tools.steel(w.steel, o.id)
+        for (const [words, isOff] of steel.claims) claim(words, isOff, ref)
+        w.steel = steel.steel
+      }
+      if (gone('lintel') || gone('beam') || gone('header')) w.lintel = 'none'
+      if (gone('closers')) w.closers = false
+      if (gone('engineer')) w.engineer = false
+      noProps = gone('props') && w.loadBearing
+      if (noProps) w.loadBearing = false
+      v.work = w
+    }
+    if (unticked.length === 0) return o
+    if (gone('sundries')) unsealed.add(o.id)
+    let said = tools.parts(v).map(p => {
+      let out = p
+      if (gone('padstones')) out = out.replace(' on padstones', '')
+      if (gone('studs')) out = out.replace('the stud opening cut and trimmed', 'the stud opening cut')
+      if (gone('makegood')) out = out.replace(' and the jambs made good', '').replace(', with the opening cut out', '')
+      // with no beam left, the steel's words start "steel: ...": that heading goes with the beam
+      out = out.replace('with steel: ', 'with ')
+      // the wall still carries load, whether or not the props are priced
+      if (noProps && v.work && v.work.wall !== 'stud') out = out.replace(`cut in the existing ${WALL_WORDS[v.work.wall]}`, m => `${m} (load-bearing)`)
+      return out
+    })
+    if (gone('unit')) {
+      unitOff.add(o.id)
+      const internal = o.kind.startsWith('door-int-')
+      // the unit's own phrase comes first: it goes, and an internal door's priced trims are named in its place
+      const trims = (internal ? [v.lining && !v.existingFrame && v.kind !== 'door-int-pocket' && 'door lining', v.architrave && 'architrave', v.ironmongery && v.ironmongerySupply !== 'client' && 'door ironmongery'].filter(Boolean) : []) as string[]
+      const rest = [...trims, ...said.slice(1).filter(p => p !== 'the door trimmed to fit the frame')]
+      said = rest.length ? [list(rest)] : []
+    }
+    parts[o.id] = said
+    return v
+  })
+  // a thing unticked on only some of the openings that have it names them
+  const notIncluded = [...claims].filter(([, e]) => e.off.length > 0).map(([words, e]): WdLeftOut => ({
+    words: e.kept && !e.off.some(ref => words.endsWith(` ${ref}`)) ? `${words} (${e.off.join(', ')})` : words, ...(e.trim ? { trim: e.trim } : {}),
+  }))
+  const engineers = ids.filter(id => id.startsWith('engineer|'))
+  return { views, parts, unitOff, unsealed, notIncluded, engineerOff: engineers.length > 0 && engineers.every(id => off.has(id)) }
 }

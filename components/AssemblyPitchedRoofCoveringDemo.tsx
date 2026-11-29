@@ -27,6 +27,7 @@ import { calculateGableRoofGeometry, type GableEndTreatment } from '@/lib/gable-
 import { calculateHipRoofGeometry, type HipEndTreatment } from '@/lib/hip-roof'
 import { calculatePitchedRoofCoveringGeometry, ABUTMENT_FLASHING, SOAKER_RATE, CHASE_MATERIALS_RATE, soakerCountFor, type AbutmentFlashing, type PitchedCoveringMaterial, type PitchedRoofCoveringGeometry } from '@/lib/pitched-roof-covering'
 import { describePitchedRoofCovering, describePitchedRoofCoveringShort } from '@/lib/pitched-roof-covering-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestPitchedRoofCoveringLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import {
@@ -244,8 +245,14 @@ export default function AssemblyPitchedRoofCoveringDemo({ onClose, onSave, labou
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the roof until it's edited by hand
-  const descInput = g ? { material, slopeAreaM2: g.slopeAreaM2, battenGaugeMm, ridgeLm: g.ridgeLm, hipLm: g.hipLm, vergeLm: g.vergeLm, abutmentLm: g.abutmentLm, flashingPhrase: ABUTMENT_FLASHING[flashing].phrase, soakerCount: soakers, valleyLm, joinAbutmentLm, makeGoodM2 } : null
+  // The customer's description follows the roof until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = allMaterialLines.map(l => l.layerId)
+  const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = {
+    membrane: isOff('membrane'), battens: isOff('battens'), covering: isOff('covering'), ridge: isOff('ridge'), hipCap: isOff('hip_cap'), verge: isOff('verge'),
+    flashing: isOff('abutment'), soakers: isOff('abutment_soakers'), chase: isOff('abutment_chase'), valley: isOff('valley_lead'), makeGood: isOff('make_good'), eaves: isOff('eaves'),
+  }
+  const descInput = g ? { material, slopeAreaM2: g.slopeAreaM2, battenGaugeMm, ridgeLm: g.ridgeLm, hipLm: g.hipLm, vergeLm: g.vergeLm, abutmentLm: g.abutmentLm, flashingPhrase: ABUTMENT_FLASHING[flashing].phrase, soakerCount: soakers, valleyLm, joinAbutmentLm, makeGoodM2, off } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyPitchedRoofCoveringDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyPitchedRoofCoveringDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describePitchedRoofCoveringShort(descInput) : '')

@@ -48,7 +48,8 @@ import {
 import {
   checkFlatRoofJoist, flatRoofSpanChart, DEFAULT_JOIST_SPAN_LOADS, SPAN_CHART_CENTRES_MM, type JoistSpanLoads,
 } from '@/lib/flat-roof-joist-spans'
-import { describeFlatRoof, describeFlatRoofShort, type FlatRoofDescriptionInput } from '@/lib/flat-roof-description'
+import { describeFlatRoof, describeFlatRoofShort, type FlatRoofDescriptionInput, type FlatRoofOff } from '@/lib/flat-roof-description'
+import { switchedOff, type LineMatch } from '@/lib/switched-off'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import {
   propInput, miniInput, PropRow, BreakdownTable, CollapsibleSection,
@@ -281,6 +282,49 @@ function buildFlatRoofLayers(o: LayerOpts): AssemblyLayerDef[] {
   for (const d of o.drainLines) layers.push(lineToLayer(d))
   layers.push({ id: 'sundries', name: 'Fixings, tapes, sealant and sundries', category: 'materials', source: 'netAreaM2', unit: 'm²', unitCost: 1.10 })
   return layers
+}
+
+// ── What is unticked in the breakdown ──────────────────────────────────────────
+// So the quote's words do not promise what is not priced. A kind counts as off only when there is a cost line of it in this part and every one is unticked.
+const TRIM_LEFT_OUT: Partial<Record<SlotId, string>> = {
+  gutter_edge: 'the trim to the gutter edge', free_low_edge: 'the trim to the low edge', raised_edge: 'the trim to the raised edges',
+  abutment: 'the trim at the junction with the existing wall', parapet_base: 'the trim at the base of the parapet', parapet_top: 'the trim to the top of the parapet',
+  kerb: 'the trim to the rooflight kerbs', corner_external: 'the preformed trim corners', corner_wall: 'the preformed trim corners',
+  corner_wall_internal: 'the preformed trim corners', corner_kerb: 'the preformed trim corners',
+}
+const EDGE_TRIM_SLOTS: SlotId[] = ['gutter_edge', 'free_low_edge', 'raised_edge']
+const DRAIN_LEFT_OUT: Partial<Record<DrainSlotId, string>> = {
+  gutter_bracket: 'the gutter brackets', stop_end: 'the gutter stop ends', running_outlet: 'the running outlets', union: 'the gutter union joints', angle: 'the gutter angles',
+  hopper: 'the hopper heads', pipe_clip: 'the downpipe clips', shoe: 'the downpipe shoes', offset: 'the downpipe offsets',
+}
+function flatRoofOff(lineIds: string[], disabled: ReadonlySet<string>, covering: CoveringType, trims: { lines: TrimLine[]; picks: Record<SlotId, string> }, drainLines: DrainLine[]): FlatRoofOff {
+  const off = (m: LineMatch) => switchedOff(lineIds, disabled, m)
+  const anyOf = (ids: string[]) => { const set = new Set(ids); return off(id => set.has(id)) }
+  const edgeCodes = new Set(trimSlotDefs(covering).filter(d => EDGE_TRIM_SLOTS.includes(d.id)).flatMap(d => d.options))
+  const edgeTrim = off('edge_trim') || anyOf(trims.lines.filter(l => edgeCodes.has(l.product.code) && (l.id.startsWith('trim_extra_') || EDGE_TRIM_SLOTS.some(s => l.id === `trim_${s}_${l.product.code}`))).map(l => l.id))
+  const flashingPick = trims.picks.abutment_flashing
+  const flashing = off('flashing') || anyOf(trims.lines.filter(l => l.id === `trim_abutment_flashing_${l.product.code}` || (l.id.startsWith('trim_extra_') && l.product.code === flashingPick)).map(l => l.id))
+  const other: string[] = []
+  for (const [slot, words] of Object.entries(TRIM_LEFT_OUT) as [SlotId, string][]) {
+    if (edgeTrim && EDGE_TRIM_SLOTS.includes(slot)) continue
+    if (off(`trim_${slot}_${trims.picks[slot]}`) && !other.includes(words)) other.push(words)
+  }
+  const drainSlot = (slot: DrainSlotId) => anyOf(drainLines.filter(l => l.product.slot === slot).map(l => l.id))
+  for (const [slot, words] of Object.entries(DRAIN_LEFT_OUT) as [DrainSlotId, string][]) if (drainSlot(slot)) other.push(words)
+  if (off('covering_bandage')) other.push('the reinforcement bandage')
+  return {
+    joists: off('joists'), trimmers: off('trimmers'), wallPlate: off('wall_plate'), ledger: off('ledger'), ledgerBolts: off('ledger_bolts'), hangers: off('hangers'), straps: off('straps'),
+    strutting: off('strutting'), firrings: off('firrings'), deck: off('deck'),
+    vcl: off('vcl'), insulation: off('insulation'), insulationFix: off('insulation_fix'), eavesVents: off('eaves_vents'),
+    membrane: off('covering'), grpMat: off('covering_csm'), grpResin: off('covering_resin'), grpHardener: off('covering_hardener'), grpTopcoat: off('covering_topcoat'),
+    adhesive: off('covering_adhesive'), seams: off('covering_seams'), edgeTrim, flashing,
+    fascia: off('fascia'), gutter: drainSlot('gutter'), downpipes: drainSlot('downpipe'), parapetOutlets: drainSlot('parapet_outlet'), overflowOutlets: drainSlot('overflow_outlet'),
+    rainwater: off(id => id.startsWith('drain_') || id === 'fascia'),
+    parapetBricks: off('parapet_bricks'), parapetBlocks: off('parapet_blocks'), parapetTies: off('parapet_ties'), parapetCement: off('parapet_cement'), parapetSand: off('parapet_sand'),
+    parapetRender: off('render_ext'), parapetTray: off('parapet_tray'), parapetCoping: off('parapet_coping'),
+    kerbTimber: off('kerb_timber'), kerbCladding: off('kerb_cladding'),
+    other,
+  }
 }
 
 // ── Rainwater outlets ──────────────────────────────────────────────────────────
@@ -635,39 +679,6 @@ export default function AssemblyFlatRoofDemo({ onClose, onSave, labourTrades = [
   suggestedLinesRef.current = suggestedLabour.lines
   const labourLines: LabourLine[] = labourOverride ?? suggestedLabour.lines
 
-  // The customer-facing description, written from the roof as it's set now (lib/flat-roof-description.ts) —
-  // one short paragraph per part of the roof. It follows the roof as it changes, so what's saved to the
-  // quote never describes a covering or a parapet the roof no longer has, until it's edited by hand
-  // (then that text is kept, and "Regenerate" goes back to following the roof).
-  const descriptionInput: FlatRoofDescriptionInput | null = g ? {
-    buildUp, lengthMm, widthMm, fallRatio, joistSystem, joistDepth, centresMm,
-    deckLabel: DECK[deck].label, strutting: joistSystem !== 'posi' && g.strutCount > 0,
-    insulationMm, covering, fascia, downpipes, edges, insulated, insulationWithStructure: insulationInStructure, garage: part === 'structure' && garageRoof,
-    brand: covering === 'grp' ? 'Cure It' : undefined,
-    gutterLabel: DRAIN_SYSTEM_DESCRIPTION[drainSystem],
-    wallFlashing: trims.picks.abutment_flashing === NONE ? 'none'
-      : trims.picks.abutment_flashing === 'LEAD4' || trims.picks.abutment_flashing === undefined ? 'lead'
-      : trims.picks.abutment_flashing === 'EPDM-COVER' ? 'cover' : 'simulated',
-    // How many ends hang from a ledger and how many bear on a wall plate, from the lengths counted.
-    ledgerEnds: g.lengthM > 0 ? Math.round(g.ledgerLm / g.lengthM) : 0,
-    wallPlateEnds: g.lengthM > 0 ? Math.round(g.wallPlateLm / g.lengthM) : 0,
-    endStraps: endAbuts && wallConnection === 'bearing',
-    sideStrapped: sideAbuts,
-    abutmentLm: g.abutmentLm, edgeTrimLm: g.edgeTrimLm, gutterLm: drain.picks.gutter === DRAIN_NONE ? 0 : g.gutterLm,
-    parapet: hasParapet ? { lm: g.parapetLm, heightMm: parapetHeightMm, type: parapetType, rainwaterOutlets: g.gullyCount, overflowOutlets: g.overflowCount } : undefined,
-    openings: openings.map(o => ({ kind: o.kind, widthMm: o.widthMm, depthMm: o.depthMm, trimmers: o.trimmers ?? 2 })),
-    extraJoists: part === 'structure' || part === 'complete' ? extraJoists : 0,
-    fallAcross: fallDir === 'across',
-  } : null
-  // Two levels: a one-line description for the quote's phase line (`description`, printed everywhere) and the
-  // full part-by-part text (`detail`, shown on the online quote behind a "What's included" toggle).
-  const autoDescription = descriptionInput ? describeFlatRoofShort(descriptionInput, part) : ''
-  const autoDetail = descriptionInput ? describeFlatRoof(descriptionInput, part) : ''
-  const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyFlatRoofDemo', 'descriptionOverride', null)
-  const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyFlatRoofDemo', 'detailOverride', null)
-  const description = descriptionOverride ?? autoDescription
-  const detail = detailOverride ?? autoDetail
-
   const layers = useMemo(() => {
     if (!geometryResult.ok) return []
     const base = buildFlatRoofLayers({
@@ -704,6 +715,41 @@ export default function AssemblyFlatRoofDemo({ onClose, onSave, labourTrades = [
     }))
   const materialLines = [...(result.ok ? result.value.lines : []), ...miscCostedLines]
   const enabledMaterialLines = materialLines.filter(l => !disabledLayerIds.has(l.layerId))
+
+  // The customer-facing description, written from the roof as it's set now (lib/flat-roof-description.ts) —
+  // one short paragraph per part of the roof. It follows the roof as it changes, so what's saved to the
+  // quote never describes a covering or a parapet the roof no longer has, until it's edited by hand
+  // (then that text is kept, and "Regenerate" goes back to following the roof). A line unticked in the
+  // breakdown is not promised in either.
+  const descriptionInput: FlatRoofDescriptionInput | null = g ? {
+    buildUp, lengthMm, widthMm, fallRatio, joistSystem, joistDepth, centresMm,
+    deckLabel: DECK[deck].label, strutting: joistSystem !== 'posi' && g.strutCount > 0,
+    insulationMm, covering, fascia, downpipes, edges, insulated, insulationWithStructure: insulationInStructure, garage: part === 'structure' && garageRoof,
+    brand: covering === 'grp' ? 'Cure It' : undefined,
+    gutterLabel: DRAIN_SYSTEM_DESCRIPTION[drainSystem],
+    wallFlashing: trims.picks.abutment_flashing === NONE ? 'none'
+      : trims.picks.abutment_flashing === 'LEAD4' || trims.picks.abutment_flashing === undefined ? 'lead'
+      : trims.picks.abutment_flashing === 'EPDM-COVER' ? 'cover' : 'simulated',
+    // How many ends hang from a ledger and how many bear on a wall plate, from the lengths counted.
+    ledgerEnds: g.lengthM > 0 ? Math.round(g.ledgerLm / g.lengthM) : 0,
+    wallPlateEnds: g.lengthM > 0 ? Math.round(g.wallPlateLm / g.lengthM) : 0,
+    endStraps: endAbuts && wallConnection === 'bearing',
+    sideStrapped: sideAbuts,
+    abutmentLm: g.abutmentLm, edgeTrimLm: g.edgeTrimLm, gutterLm: drain.picks.gutter === DRAIN_NONE ? 0 : g.gutterLm,
+    parapet: hasParapet ? { lm: g.parapetLm, heightMm: parapetHeightMm, type: parapetType, rainwaterOutlets: g.gullyCount, overflowOutlets: g.overflowCount } : undefined,
+    openings: openings.map(o => ({ kind: o.kind, widthMm: o.widthMm, depthMm: o.depthMm, trimmers: o.trimmers ?? 2 })),
+    extraJoists: part === 'structure' || part === 'complete' ? extraJoists : 0,
+    fallAcross: fallDir === 'across',
+    off: flatRoofOff(materialLines.map(l => l.layerId), disabledLayerIds, covering, trims, drain.lines),
+  } : null
+  // Two levels: a one-line description for the quote's phase line (`description`, printed everywhere) and the
+  // full part-by-part text (`detail`, shown on the online quote behind a "What's included" toggle).
+  const autoDescription = descriptionInput ? describeFlatRoofShort(descriptionInput, part) : ''
+  const autoDetail = descriptionInput ? describeFlatRoof(descriptionInput, part) : ''
+  const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyFlatRoofDemo', 'descriptionOverride', null)
+  const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyFlatRoofDemo', 'detailOverride', null)
+  const description = descriptionOverride ?? autoDescription
+  const detail = detailOverride ?? autoDetail
 
   const labourCostedLines: CostedLine[] = labourLines
     .map(l => {

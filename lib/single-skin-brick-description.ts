@@ -32,38 +32,83 @@ export interface SingleSkinDescriptionInput {
   movementJointSpacingMm: number
   outsideFinish: string   // 'none' or the finish's name
   insideFinish: string
+  /** the cost lines unticked in the breakdown: the words claim none of them (left out: everything is in the price) */
+  off?: SingleSkinOff
+}
+
+export interface SingleSkinOff {
+  wallBricks?: boolean
+  pierBricks?: boolean
+  mortarBinder?: boolean
+  mortarSand?: boolean
+  concreteLintel?: boolean
+  steelLintel?: boolean
+  padstones?: boolean
+  dpc?: boolean
+  dpcPiers?: boolean
+  coping?: boolean
+  movementJoints?: boolean
+  /** what of the outside and inside finishes was unticked, in words (outsideFinish / insideFinish then name only what is priced) */
+  finishes?: string[]
 }
 
 const m = (mm: number) => `${(mm / 1000).toFixed(2)}m`
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+const listWords = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 
 export function describeSingleSkinShort(i: SingleSkinDescriptionInput): string {
-  const piers = i.pierCount > 0 ? `, with ${plural(i.pierCount, 'brick pier')}` : ''
-  const open = i.openingCount > 0 ? ` and ${plural(i.openingCount, 'opening')} with lintels` : ''
-  return `Single skin brick wall ${m(i.lengthMm)} long x ${m(i.heightMm)} high in ${BRICK_PHRASE[i.brick]}${piers}${open}.`
+  const off = i.off ?? {}
+  const piers = i.pierCount > 0 && !off.pierBricks ? `, with ${plural(i.pierCount, 'brick pier')}` : ''
+  const open = i.openingCount > 0 ? ` and ${plural(i.openingCount, 'opening')}${off.concreteLintel || off.steelLintel ? '' : ' with lintels'}` : ''
+  const left = [off.wallBricks ? 'the bricks for the wall' : '', i.pierCount > 0 && off.pierBricks ? 'the brick piers' : ''].filter(Boolean)
+  return `Single skin brick wall ${m(i.lengthMm)} long x ${m(i.heightMm)} high${off.wallBricks ? '' : ` in ${BRICK_PHRASE[i.brick]}`}${piers}${open}.${left.length ? ` Excluding ${listWords(left)}.` : ''}`
 }
 
 export function describeSingleSkin(i: SingleSkinDescriptionInput): string {
+  const off = i.off ?? {}
+  const noMortar = !!(off.mortarBinder || off.mortarSand)
   const lines: string[] = []
-  lines.push(`Build a single skin (half-brick, 102mm) wall ${m(i.lengthMm)} long and ${m(i.heightMm)} high in ${BRICK_PHRASE[i.brick]}, laid in stretcher bond in ${MORTAR_PHRASE[i.mortar]}.`)
+  const wall = `Build a single skin (half-brick, 102mm) wall ${m(i.lengthMm)} long and ${m(i.heightMm)} high`
+  lines.push(off.wallBricks
+    ? `${wall} in stretcher bond${noMortar ? '' : ` with ${MORTAR_PHRASE[i.mortar]}`}.`
+    : `${wall} in ${BRICK_PHRASE[i.brick]}, laid in stretcher bond${noMortar ? '' : ` in ${MORTAR_PHRASE[i.mortar]}`}.`)
   if (i.pierCount > 0) {
     const place = i.pierSpacingMm > 0 ? `, at about ${m(i.pierSpacingMm)} centres and at the ends and beside the wide openings` : ''
-    lines.push(`${plural(i.pierCount, 'brick pier')} ${PIER_WIDTH_PHRASE[i.pierWidth]} wide and ${PIER_DEPTH_PHRASE[i.pierDepth]} overall on the ${i.pierSide} face, built up with the wall${place}, on a DPC.`)
+    if (!off.pierBricks) lines.push(`${plural(i.pierCount, 'brick pier')} ${PIER_WIDTH_PHRASE[i.pierWidth]} wide and ${PIER_DEPTH_PHRASE[i.pierDepth]} overall on the ${i.pierSide} face, built up with the wall${place}${off.dpcPiers ? '' : ', on a DPC'}.`)
   } else {
     lines.push('No piers are included in this wall.')
   }
   if (i.openingCount > 0) {
+    // openings over 2.4m always take the steel line; the others take whichever lintel was chosen
+    const narrow = i.openingCount - i.wideOpenings
+    const narrowOff = i.lintel === 'steel' ? off.steelLintel : off.concreteLintel
+    const pads = off.padstones ? '' : ' on padstones'
     const what = i.wideOpenings > 0
-      ? `${plural(i.wideOpenings, 'wide opening')} with a steel lintel or beam on padstones${i.openingCount > i.wideOpenings ? ` and ${i.openingCount - i.wideOpenings} with ${i.lintel === 'steel' ? 'steel' : 'precast concrete'} lintels` : ''}`
-      : `${plural(i.openingCount, 'opening')} with ${i.lintel === 'steel' ? 'steel lintels on padstones' : 'precast concrete lintels'}`
-    lines.push(`${what.charAt(0).toUpperCase() + what.slice(1)}, with the brickwork formed round each opening.`)
+      ? `${plural(i.wideOpenings, 'wide opening')}${off.steelLintel ? '' : ` with a steel lintel or beam${pads}`}${narrow > 0 ? (narrowOff ? ` and ${plural(narrow, 'other opening')}` : ` and ${narrow} with ${i.lintel === 'steel' ? 'steel' : 'precast concrete'} lintels`) : ''}`
+      : `${plural(i.openingCount, 'opening')}${narrowOff ? '' : ` with ${i.lintel === 'steel' ? `steel lintels${pads}` : 'precast concrete lintels'}`}`
+    lines.push(`${what.charAt(0).toUpperCase() + what.slice(1)}${off.wallBricks ? '' : ', with the brickwork formed round each opening'}.`)
   }
-  lines.push('DPC under the wall and the piers.')
-  if (i.coping === 'concrete') lines.push('Precast concrete coping to the top of the wall.')
-  if (i.movementJointSpacingMm > 0) lines.push(`Movement joints about every ${m(i.movementJointSpacingMm)}.`)
+  const dpcPiers = !off.dpcPiers && !off.pierBricks
+  if (!off.dpc) lines.push(dpcPiers ? 'DPC under the wall and the piers.' : 'DPC under the wall.')
+  else if (!off.dpcPiers && i.pierCount > 0) lines.push('DPC under the piers.')
+  if (i.coping === 'concrete' && !off.coping) lines.push('Precast concrete coping to the top of the wall.')
+  if (i.movementJointSpacingMm > 0 && !off.movementJoints) lines.push(`Movement joints about every ${m(i.movementJointSpacingMm)}.`)
   if (i.outsideFinish !== 'none') lines.push(`Outside finish: ${i.outsideFinish}.`)
   if (i.insideFinish !== 'none') lines.push(`Inside finish: ${i.insideFinish}.`)
   lines.push('A single skin wall is not insulated or weathertight enough for a heated or lived-in room: it is for a garage, store or outbuilding.')
-  lines.push('Not included: the foundation, the wall plate, the roof, the door or window units, and plastering or painting inside, unless priced separately. The pier size and spacing, the lintels over wide openings and the ties to the roof are to be confirmed by the designer.')
+  const left = [
+    off.wallBricks ? 'the bricks for the wall' : '',
+    off.pierBricks ? 'the brick piers' : '',
+    off.mortarBinder && off.mortarSand ? 'the mortar materials' : off.mortarBinder ? `the ${i.mortar === 'lime' ? 'lime' : 'cement'} for the mortar` : off.mortarSand ? 'the sand for the mortar' : '',
+    off.concreteLintel ? 'the concrete lintels' : '',
+    off.steelLintel ? 'the steel lintels or beams' : '',
+    off.padstones ? 'the padstones' : '',
+    off.dpc ? 'the DPC under the wall' : '',
+    off.dpcPiers ? 'the DPC under the piers' : '',
+    off.coping ? 'the coping' : '',
+    off.movementJoints ? 'movement joints' : '',
+    ...(off.finishes ?? []),
+  ].filter(Boolean)
+  lines.push(`Not included: ${left.map(x => `${x}, `).join('')}the foundation, the wall plate, the roof, the door or window units, and plastering or painting inside, unless priced separately. The pier size and spacing, the lintels over wide openings and the ties to the roof are to be confirmed by the designer.`)
   return lines.join('\n')
 }

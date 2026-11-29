@@ -13,6 +13,7 @@ import React, { useMemo, useState, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import DiggerOnSiteSection from '@/components/DiggerOnSiteSection'
 import { planDigger, diggerLayers } from '@/lib/digger-on-site'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
@@ -180,10 +181,16 @@ export default function AssemblyRaftFoundationDemo({ onClose, onSave, labourTrad
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the raft until it's edited by hand
+  // The customer's description follows the raft until it's edited by hand; a cost line unticked in the breakdown is not claimed
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
+  const off = {
+    excavator: gone('excavator'), spoil: gone('spoil'), hardcore: gone('hardcore'), compaction: gone('plate'), blinding: gone('blinding'), dpm: gone('dpm'),
+    underSlabInsulation: gone('under_ins'), edgeInsulation: gone('edge_ins'), formwork: gone('formwork'), mesh: gone('mesh'), chairs: gone('chairs'), concrete: gone('concrete'), pump: gone('pump'),
+  }
   const descInput = g ? {
     lengthM: g.lengthM, widthM: g.widthM, slabThicknessMm: slabMm, hardcoreMm, blindingMm, concreteMix: mix, meshLayers: g.meshLayers,
-    edgeBeam: edgeBeam && g.edgeExtraVolumeM3 > 0 ? edgeBeam : null, underSlabInsulationMm: underSlabMm, edgeInsulation, pumped,
+    edgeBeam: edgeBeam && g.edgeExtraVolumeM3 > 0 ? edgeBeam : null, underSlabInsulationMm: underSlabMm, edgeInsulation, pumped, off,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyRaftFoundationDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyRaftFoundationDemo', 'detailOverride', null)

@@ -20,6 +20,7 @@ import {
 } from '@/lib/block-beam-floor'
 import { HARDCORE_PER_M3, HARDCORE_COMPACTION_WASTE_PCT, BLINDING_PER_M3, EDGE_STRIP_PER_LM, PLATE_PER_DAY, MUCKAWAY_PER_M3, INSULATION_THICKNESSES_MM, INSULATION_PER_M2 } from '@/lib/concrete-slab-floor'
 import { describeBlockBeamFloor, describeBlockBeamFloorShort } from '@/lib/block-beam-floor-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestBlockBeamFloorLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -153,10 +154,16 @@ export default function AssemblyBlockBeamFloorDemo({ onClose, onSave, labourTrad
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the floor until it's edited by hand
+  // The customer's description follows the floor until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = materialLines.map(l => l.layerId)
+  const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = {
+    excavator: isOff('excavator'), spoil: isOff('spoil'), hardcore: isOff('hardcore'), blinding: isOff('blinding'), dpc: isOff('dpc'), beams: isOff('beams'), blocks: isOff('blocks'),
+    grout: isOff('grout'), insulation: isOff('insulation'), dpm: isOff('dpm'), edgeStrip: isOff('edge-strip'), crane: isOff('crane'),
+  }
   const descInput = g ? {
     areaM2: g.areaM2, spanM: g.spanM, beamCount: g.beamCount, extraBeams: g.extraBeams, centresMm, digDepthMm, hardcoreMm, blindingMm, insulationMm: g.insulationMm,
-    dpm: g.dpmAreaM2 > 0, edgeStrip: g.edgeStripLm > 0, dpcAtBearings: g.dpcLm > 0, crane: g.craneDays > 0,
+    dpm: g.dpmAreaM2 > 0, edgeStrip: g.edgeStripLm > 0, dpcAtBearings: g.dpcLm > 0, crane: g.craneDays > 0, off,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

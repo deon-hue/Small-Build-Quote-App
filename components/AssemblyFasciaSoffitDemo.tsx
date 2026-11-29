@@ -20,6 +20,7 @@ import {
   type FasciaEdges, type FasciaEdgeRole, type EdgeKey, type BoardMaterial, type FasciaDepth, type SoffitWidth,
 } from '@/lib/fascia-soffit-units'
 import { describeFasciaSoffit, describeFasciaSoffitShort } from '@/lib/fascia-soffit-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestFasciaSoffitLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -126,8 +127,11 @@ export default function AssemblyFasciaSoffitDemo({ onClose, onSave, labourTrades
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the roof until it's edited by hand
-  const descInput = g ? { eavesLm: g.eavesLm, vergeLm: g.vergeLm, fasciaMaterial, fasciaDepthMm, soffitMaterial, soffitVented, soffitWidthMm, bargeMaterial } : null
+  // The customer's description follows the roof until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = allMaterialLines.map(l => l.layerId)
+  const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = { fascia: isOff('fascia'), soffit: isOff('soffit'), vent: isOff('soffit_vent'), barge: isOff('barge'), corners: isOff('corners'), stopEnds: isOff('stop_ends'), joints: isOff('joints') }
+  const descInput = g ? { eavesLm: g.eavesLm, vergeLm: g.vergeLm, fasciaMaterial, fasciaDepthMm, soffitMaterial, soffitVented, soffitWidthMm, bargeMaterial, off } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyFasciaSoffitDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyFasciaSoffitDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeFasciaSoffitShort(descInput) : '')

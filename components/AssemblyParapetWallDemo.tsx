@@ -14,6 +14,7 @@ import React, { useMemo, useState, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import {
   calculateParapetWallCost, calculateParapetWallGeometry,
   type ParapetWallInput, type ParapetBuildType, type AssemblyLayerDef, type CostedLine,
@@ -184,7 +185,13 @@ export default function AssemblyParapetWallDemo({ onClose, onSave, labourTrades 
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the wall until it's edited by hand
-  const descInput = g ? { lengthM: g.lengthM, heightAboveRoofMm: heightMm, build, coping, outletOpenings: g.outletOpenings } : null
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
+  const off = {
+    bricks: gone('parapet_bricks'), blocks: gone('parapet_blocks'), ties: gone('parapet_ties'), cement: gone('parapet_cement'), sand: gone('parapet_sand'),
+    render: gone('render_ext'), tray: gone('parapet_tray'), coping: gone('coping'), copingDpc: gone('coping_dpc'), copingBase: gone('coping_base'),
+  }
+  const descInput = g ? { lengthM: g.lengthM, heightAboveRoofMm: heightMm, build, coping, outletOpenings: g.outletOpenings, off } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyParapetWallDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyParapetWallDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeParapetWallShort(descInput) : '')

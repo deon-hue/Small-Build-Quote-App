@@ -16,6 +16,7 @@ import React, { useMemo } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import type { AssemblyOpening, CostedLine, AssemblyLayerDef } from '@/lib/assembly-calc'
 import {
   SKIN_BRICK_LABEL, PIER_WIDTH, PIER_DEPTH, PIER_SIDE_LABEL, SKIN_LINTEL_LABEL, SKIN_COPING_LABEL, BRICK_MORTAR_LABEL, WALL_BRICKS_PER_HOUR, PIER_BRICKS_PER_HOUR, MAX_CONCRETE_LINTEL_SPAN_MM, SKIN_MM,
@@ -32,7 +33,7 @@ import {
   OpeningsEditor, newOpeningId, MaterialsListButtons,
 } from '@/components/assembly-ui'
 import {
-  FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, MasonryElevationSvg,
+  FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, MasonryElevationSvg, insideFinishPriced, outsideFinishPriced,
   type FinishType, type FinishTypeConfig, type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
@@ -173,11 +174,22 @@ export default function AssemblySingleSkinBrickWallDemo({ onClose, onSave, labou
   // The customer's description follows the settings until it is edited by hand
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(NS, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(NS, 'detailOverride', null)
+  // (a cost line unticked in the breakdown is not claimed)
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
+  const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, layerIds, disabledLayerIds)
+  const inner = internalFinish === 'none' ? null : insideFinishPriced(internalFinish, layerIds, disabledLayerIds, ' inside')
+  const off = {
+    wallBricks: gone('wall_bricks'), pierBricks: gone('pier_bricks'), mortarBinder: gone('mortar_binder'), mortarSand: gone('mortar_sand'),
+    concreteLintel: gone('lintel'), steelLintel: gone('lintel_steel'), padstones: gone('padstones'), dpc: gone('dpc'), dpcPiers: gone('dpc_piers'), coping: gone('coping'), movementJoints: gone('movement_joints'),
+    finishes: [...(outer?.leftOut ?? []), ...(inner?.leftOut ?? [])],
+  }
   const descInput = {
     lengthMm, heightMm, brick, mortar, pierCount: g?.pierCount ?? 0, pierWidth, pierDepth, pierSide, pierSpacingMm,
     openingCount: openings.length, wideOpenings: openings.filter(o => o.widthMm > MAX_CONCRETE_LINTEL_SPAN_MM).length, lintel, coping, movementJointSpacingMm,
-    outsideFinish: externalFinish === 'none' ? 'none' : EXTERNAL_FINISH_CONFIG[externalFinish].label.toLowerCase(),
-    insideFinish: internalFinish === 'none' ? 'none' : FINISH_TYPE_CONFIG[internalFinish].label.toLowerCase(),
+    // (unpainted, the brick is simply the brick: there is no "fair-faced block" finish to name on a brick wall)
+    outsideFinish: outer && outer.leftOut.length === 0 ? outer.claim! : 'none',
+    insideFinish: inner?.claim || 'none', off,
   }
   const description = descriptionOverride ?? describeSingleSkinShort(descInput)
   const detail = detailOverride ?? describeSingleSkin(descInput)

@@ -181,6 +181,8 @@ export default function AssemblyDecorationDemo({ onClose, onSave, labourTrades =
     rooms: r.rooms,
     walls: rooms.some(x => x.walls.paint), ceilings: rooms.some(x => x.ceiling.paint), woodwork: rooms.some(x => x.woodwork.paint),
     doors: rooms.some(x => x.doorWork.paint), frames: rooms.some(x => x.frames.paint), stripping: r.totalStripM2 > 0,
+    // a line unticked in the breakdown is not in the price: the words leave it out
+    cut: { ids: r.lines.map(l => l.id), off: disabledLayerIds },
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(NS, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(NS, 'detailOverride', null)

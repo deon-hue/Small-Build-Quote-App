@@ -195,7 +195,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
   const scheduleLines: CostedLine[] = enabledMaterialLines.map(l => ({ ...l, category: 'materials' as const }))
 
   // The customer's description follows the rooms until it's edited by hand
-  const descInput: ElectricsDescriptionInput | null = r ? electricsDescriptionInput(rooms, wholeHouse, r) : null
+  const descInput: ElectricsDescriptionInput | null = r ? electricsDescriptionInput(rooms, wholeHouse, r, disabledLayerIds) : null
   const [descriptionOverride, setDescriptionOverride] = useState<string | null>(null)
   const [detailOverride, setDetailOverride] = useState<string | null>(null)
   const description = descriptionOverride ?? (descInput ? describeElectricsShort(descInput) : '')

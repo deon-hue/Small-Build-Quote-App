@@ -56,7 +56,7 @@ export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades =
   const r = result.ok ? result.r : null
 
   const descInput: KitchenDescriptionInput | null = r ? {
-    kitchens: r.kitchens.map(k => ({ name: k.name, parts: k.parts, units: k.units, worktopLm: k.worktopLm })),
+    kitchens: r.kitchens.map(k => ({ id: k.kitchenId, name: k.name, parts: k.parts, units: k.units, worktopLm: k.worktopLm })),
     anyClientUnits: kitchens.some(k => k.unitSupply === 'client' && totalUnits(k) > 0),
     anyStone: kitchens.some(k => k.worktopMaterial === 'stone' && k.worktopLm > 0),
     occupied: jobSituationId === 'occupied' || kitchens.some(k => k.situationId === 'occupied'),
@@ -67,6 +67,8 @@ export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades =
       id={ID} defaultName="Kitchen installation" subject="kitchen installation" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestKitchenFitLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeKitchenShort(descInput) : ''} descFull={descInput ? describeKitchen(descInput) : ''}
+      // a line unticked in the breakdown is not in the price: the words leave it out
+      describe={descInput ? off => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off } }; return { short: describeKitchenShort(d), full: describeKitchen(d) } } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost }) => ({

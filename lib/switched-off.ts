@@ -1,5 +1,5 @@
 // A cost line unticked in a calculator's breakdown is not in the price, so the quote's words must not promise it. These two questions are what a calculator asks before writing a claim. Line ids are the calculator's
-// own (a plain id such as 'insulation', or 'key|roomId' in the by-room calculators). Pure, no imports: tested in __tests__/switched-off.test.ts.
+// own (a plain id such as 'insulation', or 'key|roomId' in the by-room calculators). Pure, no imports: tested in __tests__/assembly-qty.test.ts.
 
 export type LineMatch = string | RegExp | ((id: string) => boolean)
 

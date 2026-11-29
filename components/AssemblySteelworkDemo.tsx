@@ -16,7 +16,7 @@ import {
   type SteelMember, type SteelResult, type MemberKind, type MemberFinish, type MemberEnds, type MemberBy,
 } from '@/lib/structural-steel-units'
 import { parseStockLengths } from '@/lib/steel-stock'
-import { describeSteelwork, describeSteelworkShort, type SteelDescriptionInput } from '@/lib/structural-steel-description'
+import { describeSteelwork, describeSteelworkShort, pricedSteelwork, type SteelDescriptionInput } from '@/lib/structural-steel-description'
 import { suggestSteelworkLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
@@ -81,17 +81,33 @@ export default function AssemblySteelworkDemo({ onClose, onSave, labourTrades = 
   }, [members, jobSituationId, engineer, buildingControl, hiabVisits, stock])
   const r = result.ok ? result.r : null
 
-  const descInput: SteelDescriptionInput | null = r ? {
-    members: members.map(x => ({ ref: x.ref, location: x.location, name: KIND_BY_ID[x.kind]?.word ?? 'Member', parts: r.members.find(s => s.memberId === x.id)?.parts ?? [] })).filter(x => x.parts.length > 0),
-    anySteelContractor: members.some(x => x.by === 'sub' && KIND_BY_ID[x.kind]?.steel), engineer, buildingControl, hiabVisits,
-    occupied: jobSituationId === 'occupied' || members.some(x => x.situationId === 'occupied'),
-  } : null
+  /** what the words are written from: the members as listed, and each one's phrases */
+  const wordsFrom = (listed: SteelMember[], partsOf: (id: string) => string[]): SteelDescriptionInput => ({
+    members: listed.map(x => ({ ref: x.ref, location: x.location, name: KIND_BY_ID[x.kind]?.word ?? 'Member', parts: partsOf(x.id) })).filter(x => x.parts.length > 0),
+    anySteelContractor: listed.some(x => x.by === 'sub' && KIND_BY_ID[x.kind]?.steel), engineer, buildingControl, hiabVisits,
+    occupied: jobSituationId === 'occupied' || listed.some(x => x.situationId === 'occupied'),
+  })
+  const enginePartsOf = (id: string) => r?.members.find(s => s.memberId === id)?.parts ?? []
+  const descInput: SteelDescriptionInput | null = r ? wordsFrom(members, enginePartsOf) : null
+  /** the words with the unticked cost lines left out: what is not in the price is not promised */
+  const describe = (off: ReadonlySet<string>) => {
+    const p = pricedSteelwork(members, (r?.lines ?? []).map(l => l.id), off, m => calculateSteelwork({ members: [m], jobSituationId, situations: DEFAULT_STRUCTURAL_SITUATIONS, engineer: false, buildingControl: false, hiabVisits: 0, rates: {} }).members[0]?.parts ?? [])
+    const d: SteelDescriptionInput = {
+      ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id)),
+      engineerOff: p.engineerOff, notIncluded: p.notIncluded,
+    }
+    if (p.engineerOff) d.engineer = false
+    if (p.buildingControlOff) d.buildingControl = false
+    if (p.hiabOff) d.hiabVisits = 0
+    return { short: describeSteelworkShort(d), full: describeSteelwork(d) }
+  }
 
   return (
     <TilingCalcFrame
       id={ID} defaultName="Steel beams, columns and posts" subject="structural steelwork" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestSteelworkLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeSteelworkShort(descInput) : ''} descFull={descInput ? describeSteelwork(descInput) : ''}
+      describe={descInput ? describe : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost, totals }) => ({

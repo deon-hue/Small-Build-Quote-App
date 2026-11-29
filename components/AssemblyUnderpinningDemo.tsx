@@ -13,6 +13,7 @@ import React, { useMemo, useState, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import { calculateUnderpinningGeometry, type UnderpinningInput, type UnderpinningGeometry } from '@/lib/underpinning'
 import { describeUnderpinning, describeUnderpinningShort } from '@/lib/underpinning-description'
@@ -157,8 +158,11 @@ export default function AssemblyUnderpinningDemo({ onClose, onSave, labourTrades
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the pins until it's edited by hand
-  const descInput = g ? { lengthM: g.lengthM, pinCount: g.pinCount, pinLengthMm, pinWidthMm, depthMm, dryPackMm, concreteMix: mix, rebar: rebarOn && rebarKg > 0, support: supportOn } : null
+  // The customer's description follows the pins until it's edited by hand; a cost line unticked in the breakdown is not claimed
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
+  const off = { skips: gone('skips'), concrete: gone('concrete'), dryPack: gone('dry_pack'), formwork: gone('formwork'), rebar: gone('rebar'), props: gone('props') }
+  const descInput = g ? { lengthM: g.lengthM, pinCount: g.pinCount, pinLengthMm, pinWidthMm, depthMm, dryPackMm, concreteMix: mix, rebar: rebarOn && rebarKg > 0, support: supportOn, off } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyUnderpinningDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyUnderpinningDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeUnderpinningShort(descInput) : '')

@@ -11,6 +11,10 @@ export interface DrainDescriptionRun {
   dug: string
   /** what it crosses, in words, e.g. "block paving" */
   crosses: string
+  /** cost lines of this run unticked in the breakdown */
+  pipeOff?: boolean
+  gravelOff?: boolean
+  reinstateOff?: boolean
 }
 
 export interface DrainDescriptionInput {
@@ -22,28 +26,68 @@ export interface DrainDescriptionInput {
   connectSewer: number
   cctv: boolean
   importBackfill: boolean
+  /** whole-job cost lines unticked in the breakdown (what they price is left out of the lists above) */
+  off?: {
+    digger?: boolean
+    spoil?: boolean
+    backfill?: boolean
+    /** chambers whose line is unticked, as words */
+    chambers?: string[]
+    connectExisting?: number
+    connectSewer?: number
+    cctv?: boolean
+  }
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export function describeDrainShort(i: DrainDescriptionInput): string {
   if (i.runs.length === 0) return 'Underground drainage.'
-  const bits = [`${i.totalLm}m of drain in ${plural(i.runs.length, 'run', 'runs')}`]
+  const bits = [`${i.totalLm}m of drain in ${plural(i.runs.length, 'run', 'runs')}${i.runs.every(r => r.pipeOff) ? ' (pipe supply not included)' : ''}`]
   if (i.chambers.length > 0) bits.push(i.chambers.join(', '))
+  if (i.off?.chambers?.length) bits.push(`${i.off.chambers.join(', ')} (supply not included)`)
   return `Underground drainage: ${bits.join(', ')}${i.cctv ? ', with a CCTV survey' : ''}.`
 }
 
 export function describeDrain(i: DrainDescriptionInput): string {
   const lines: string[] = []
-  lines.push('Excavate, supply and lay the underground drainage below to the lengths and depths stated, on a granular bed and surround, to the falls the designer sets, backfilled and compacted.')
-  for (const r of i.runs) lines.push(`${r.name}: ${r.lengthM}m of ${r.what} drain, about ${(r.depthMm / 1000).toFixed(1)}m deep, dug ${r.dug}, surface reinstated in ${r.crosses}.`)
+  const off = i.off ?? {}
+  const machineRuns = i.runs.filter(r => r.dug === 'by machine')
+  // the verbs follow what is priced: no digging when the machine is unticked and nothing is hand-dug, no supply when every pipe line is unticked
+  const excavate = !(off.digger && machineRuns.length === i.runs.length)
+  const supply = i.runs.length === 0 || i.runs.some(r => !r.pipeOff)
+  const bed = i.runs.length === 0 || i.runs.some(r => !r.gravelOff)
+  const verbs = excavate ? (supply ? 'Excavate, supply and lay' : 'Excavate and lay') : supply ? 'Supply and lay' : 'Lay'
+  lines.push(`${verbs} the underground drainage below to the lengths and depths stated, ${bed ? 'on a granular bed and surround, ' : ''}to the falls the designer sets, backfilled and compacted.`)
+  for (const r of i.runs) {
+    const dug = off.digger && r.dug === 'by machine' ? '' : `, dug ${r.dug}`
+    lines.push(`${r.name}: ${r.lengthM}m of ${r.what} drain, about ${(r.depthMm / 1000).toFixed(1)}m deep${dug}${r.reinstateOff ? '' : `, surface reinstated in ${r.crosses}`}${r.pipeOff ? ' (pipe supply not included)' : ''}.`)
+  }
   if (i.chambers.length > 0) lines.push(`Build in ${i.chambers.join(', ')}.`)
+  if (off.chambers?.length) lines.push(`Build in ${off.chambers.join(', ')} (supply not included).`)
   if (i.connectExisting > 0) lines.push(`Make ${plural(i.connectExisting, 'connection', 'connections')} to the existing drain.`)
   if (i.connectSewer > 0) lines.push(`${plural(i.connectSewer, 'connection', 'connections')} to the public sewer (a provisional sum: the water company's approval and charges are separate).`)
-  lines.push(i.importBackfill ? 'All the excavated soil is taken away and the trench is backfilled with imported granular material.' : 'Surplus soil is taken away; the rest is used to backfill the trench.')
+  if (i.importBackfill) {
+    if (!off.spoil && !off.backfill) lines.push('All the excavated soil is taken away and the trench is backfilled with imported granular material.')
+    else if (!off.backfill) lines.push('The trench is backfilled with imported granular material.')
+    else if (!off.spoil) lines.push('All the excavated soil is taken away.')
+  } else lines.push(off.spoil ? 'The excavated soil is used to backfill the trench.' : 'Surplus soil is taken away; the rest is used to backfill the trench.')
   if (i.cctv) lines.push('A CCTV survey of the new drain is carried out and the report supplied.')
   // the chambers, gullies and connections are their own calculator: say so unless this (older) line still carries them
-  const separate = i.chambers.length === 0 && i.connectExisting === 0 && i.connectSewer === 0
-  lines.push(`Not included: ${separate ? 'inspection chambers, manholes, gullies and connections (priced separately), ' : ''}drainage inside the building or above ground (priced with the plumbing), soakaways and rainwater gullies (priced separately), the water company\'s fees and approvals, or diverting any services found in the trench.`)
+  const separate = i.chambers.length === 0 && i.connectExisting === 0 && i.connectSewer === 0 && !off.chambers?.length && !off.connectExisting && !off.connectSewer
+  const missing: string[] = []
+  if (off.digger && machineRuns.length > 0) missing.push('machine excavation of the trenches (the mini excavator and operator)')
+  for (const r of i.runs) {
+    if (r.pipeOff) missing.push(`the supply of the drain pipe for ${r.name}`)
+    if (r.gravelOff) missing.push(`the granular bed and surround to ${r.name}`)
+    if (r.reinstateOff) missing.push(`reinstating the surface over ${r.name}`)
+  }
+  if (off.chambers?.length) missing.push(`the supply of ${off.chambers.join(', ')}`)
+  if (off.connectExisting) missing.push(`${plural(off.connectExisting, 'connection', 'connections')} to the existing drain`)
+  if (off.connectSewer) missing.push(`${plural(off.connectSewer, 'connection', 'connections')} to the public sewer`)
+  if (off.spoil) missing.push(i.importBackfill ? 'taking the excavated soil away' : 'taking surplus soil away')
+  if (off.backfill) missing.push('imported granular backfill')
+  if (off.cctv) missing.push('a CCTV survey')
+  lines.push(`Not included: ${missing.map(m => `${m}, `).join('')}${separate ? 'inspection chambers, manholes, gullies and connections (priced separately), ' : ''}drainage inside the building or above ground (priced with the plumbing), soakaways and rainwater gullies (priced separately), the water company\'s fees and approvals, or diverting any services found in the trench.`)
   return lines.join('\n')
 }

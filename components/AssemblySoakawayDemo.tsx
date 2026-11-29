@@ -16,6 +16,7 @@ import { planDigger, diggerLayers } from '@/lib/digger-on-site'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import { calculateSoakaway, SOAKAWAY_KINDS, CHANNELS, PAVING_RUNOFF, WORKING_ROOM, type SoakawayKind, type SoakawayResult } from '@/lib/soakaway-units'
 import { describeSoakaway, describeSoakawayShort, type SoakawayDescriptionInput } from '@/lib/soakaway-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestSoakawayLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -118,7 +119,15 @@ export default function AssemblySoakawayDemo({ onClose, onSave, labourTrades = [
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the settings until it's edited by hand
-  const descInput: SoakawayDescriptionInput | null = r ? { count: r.storageM3 > 0 ? count : 0, kindWords: KIND_WORDS[kind], kind, roofAreaM2, pavedAreaM2, storageM3: r.storageM3, channelLightLm, channelHeavyLm, gullies, downpipeConnections, waterButts } : null
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = {
+    digger: gone('excavator'), body: gone(kind), coverSlab: gone('cover-slab'), surround: kind === 'rings' && gone('stone'), wrap: gone('wrap'), silt: gone('silt'), spoil: gone('spoil'),
+    channelLight: gone('channel-light'), haunchLight: gone('haunch-light'), channelHeavy: gone('channel-heavy'), haunchHeavy: gone('haunch-heavy'), outlet: gone('channel-outlet'),
+    gullies: gone('gullies'), downpipes: gone('downpipe-connections'), butts: gone('water-butts'),
+  }
+  const descInput: SoakawayDescriptionInput | null = r ? { off, count: r.storageM3 > 0 ? count : 0, kindWords: KIND_WORDS[kind], kind, roofAreaM2, pavedAreaM2, storageM3: r.storageM3, channelLightLm, channelHeavyLm, gullies, downpipeConnections, waterButts } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeSoakawayShort(descInput) : '')

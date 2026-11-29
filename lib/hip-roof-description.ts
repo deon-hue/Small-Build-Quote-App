@@ -33,6 +33,28 @@ export interface HipRoofDescriptionInput {
   ceiling?: 'flat' | 'vaulted'
   /** one sentence for each end that joins an existing roof, written by the screen (lib/roof-extras.ts describeRoofJoin) */
   extraLines?: string[]
+  /** What is unticked, so the words do not promise it. Left out, the words are as they always were. */
+  off?: HipRoofOff
+}
+
+/** Each true means every cost line of that kind is unticked in the breakdown. */
+export interface HipRoofOff {
+  commonRafters?: boolean; hipRafters?: boolean; jackRafters?: boolean
+  /** the ridge board, or the ridge beam of a vaulted roof */
+  ridge?: boolean
+  ridgeBearings?: boolean; wallPlate?: boolean; straps?: boolean; ceilingJoists?: boolean
+  /** anything else unticked (the joins' own lines), already in plain words */
+  other?: string[]
+}
+
+const listOf = (items: (string | false | undefined)[]) => {
+  const x = items.filter((s): s is string => !!s)
+  return x.length < 2 ? (x[0] ?? '') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`
+}
+// Every kind of rafter this roof has is unticked
+const allRaftersOff = (i: HipRoofDescriptionInput) => {
+  const o = i.off ?? {}
+  return (i.commonRafterCount === 0 || !!o.commonRafters) && (i.hipRafterCount === 0 || !!o.hipRafters) && (i.jackRafterCount === 0 || !!o.jackRafters)
 }
 
 const totalRafters = (i: HipRoofDescriptionInput) => i.commonRafterCount + i.hipRafterCount + i.jackRafterCount
@@ -40,20 +62,44 @@ const bothHipped = (i: HipRoofDescriptionInput) => i.endA === 'hip' && i.endB ==
 
 export function describeHipRoofShort(i: HipRoofDescriptionInput): string {
   if (totalRafters(i) === 0) return 'Hip roof structure — not set up yet.'
-  const ridge = i.isPyramid ? 'meeting at a point (a pyramid hip)' : `to a ${i.ridgeLm.toFixed(1)}m ridge`
-  const rafters = i.isPyramid
-    ? `${i.hipRafterCount} hip and ${i.jackRafterCount} jack ${i.rafterSectionLabel} rafters ${ridge}`
+  const off = i.off ?? {}
+  const kinds = listOf(i.isPyramid
+    ? [!off.hipRafters && `${i.hipRafterCount} hip`, !off.jackRafters && `${i.jackRafterCount} jack`]
     : i.hipRafterCount > 0
-      ? `${i.commonRafterCount} common, ${i.hipRafterCount} hip and ${i.jackRafterCount} jack ${i.rafterSectionLabel} rafters ${ridge}`
-      : `${i.commonRafterCount} common ${i.rafterSectionLabel} rafters ${ridge}`
+      ? [!off.commonRafters && `${i.commonRafterCount} common`, !off.hipRafters && `${i.hipRafterCount} hip`, !off.jackRafters && `${i.jackRafterCount} jack`]
+      : [!off.commonRafters && `${i.commonRafterCount} common`])
+  const ridge = i.isPyramid ? 'meeting at a point (a pyramid hip)' : off.ridge ? '' : `to a ${i.ridgeLm.toFixed(1)}m ridge`
+  const rafters = kinds
+    ? `${kinds} ${i.rafterSectionLabel} rafters${ridge ? ` ${ridge}` : ''}`
+    : i.isPyramid ? 'a pyramid hip' : off.ridge ? '' : `a ${i.ridgeLm.toFixed(1)}m ridge`
   const ends = bothHipped(i) ? '' : i.endA === i.endB ? ` — each end ${END_PHRASE[i.endA]}` : ` — one end ${END_PHRASE[i.endA]}, the other ${END_PHRASE[i.endB]}`
-  return `Hip roof structure, ${i.lengthM.toFixed(1)}m × ${i.spanM.toFixed(1)}m at ${i.pitchDeg}°: ${rafters}${ends}${i.ceiling === 'vaulted' ? ', with a vaulted ceiling' : ''}.`
+  const noRafters = allRaftersOff(i)
+  const left = listOf([
+    noRafters && 'rafters', !noRafters && off.commonRafters && 'common rafters', !noRafters && off.hipRafters && 'hip rafters', !noRafters && off.jackRafters && 'jack rafters',
+    off.ridge && (i.ceiling === 'vaulted' ? 'ridge beam' : 'ridge board'), i.ceiling !== 'vaulted' && off.ceilingJoists && 'ceiling joists',
+  ])
+  return `Hip roof structure, ${i.lengthM.toFixed(1)}m × ${i.spanM.toFixed(1)}m at ${i.pitchDeg}°${rafters ? `: ${rafters}` : ''}${ends}${i.ceiling === 'vaulted' ? ', with a vaulted ceiling' : ''}${left ? ` (${left} not included)` : ''}.`
 }
 
 export function describeHipRoof(i: HipRoofDescriptionInput): string {
   if (totalRafters(i) === 0) return 'Nothing is set up yet, so there is nothing to describe.'
+  const off = i.off ?? {}
+  const vaulted = i.ceiling === 'vaulted'
   const lines: string[] = []
-  if (i.isPyramid) {
+  if (off.commonRafters || off.hipRafters || off.jackRafters || off.ridge) {
+    // some of the timbers are unticked: name only what is priced
+    const hips = i.hipRafterCount > 0
+    const timbers = listOf([
+      !off.commonRafters && `${i.commonRafterCount} common ${i.rafterSectionLabel} rafters`,
+      hips && !off.hipRafters && `${i.hipRafterCount} hip rafters`,
+      i.isPyramid
+        ? !off.jackRafters && `${i.jackRafterCount} jack ${i.rafterSectionLabel} rafters`
+        : hips && !off.jackRafters && `${i.jackRafterCount} jack rafters filling the hip${i.hipRafterCount > 2 ? 's' : ''}`,
+    ])
+    const head = timbers ? `Rafters: ${timbers} at` : 'Roof shape: a'
+    if (i.isPyramid) lines.push(`${head} ${i.pitchDeg}° pitch, meeting at a single point — a pyramid hip, no ridge board — over ${i.slopeAreaM2.toFixed(1)}m² of slope.`)
+    else lines.push(`${head} ${i.pitchDeg}° pitch${off.ridge ? '' : ` to a ${i.ridgeLm.toFixed(1)}m ridge ${vaulted ? 'beam' : 'board'}`}${hips ? '' : ', no hips'} — ${i.slopeAreaM2.toFixed(1)}m² of slope in all.`)
+  } else if (i.isPyramid) {
     lines.push(
       `Rafters: ${i.commonRafterCount} common and ${i.jackRafterCount} jack ${i.rafterSectionLabel} rafters at ${i.pitchDeg}° pitch, plus ${i.hipRafterCount} hip rafters, ` +
       `meeting at a single point — a pyramid hip, no ridge board — over ${i.slopeAreaM2.toFixed(1)}m² of slope.`,
@@ -69,24 +115,39 @@ export function describeHipRoof(i: HipRoofDescriptionInput): string {
       `${i.slopeAreaM2.toFixed(1)}m² of slope in all.`,
     )
   }
+  const straps = !off.straps
+  // the wall plate sentence, saying only what is priced
+  const plates = (where: string, aside: string, original: string, strapsOnly: string) => {
+    if (off.wallPlate) return straps ? strapsOnly : aside ? `${aside.charAt(0).toUpperCase()}${aside.slice(1)}.` : ''
+    if (straps && !allRaftersOff(i)) return original
+    return straps ? `A wall plate is fixed along ${where}, with lateral restraint straps${aside ? ` — ${aside}` : ''}.` : `A wall plate is fixed along ${where}${aside ? ` — ${aside}` : ''}.`
+  }
   if (bothHipped(i)) {
-    lines.push('A wall plate is fixed along every wall — there are no gable ends on this roof — and the rafters are strapped to it.')
+    const aside = 'there are no gable ends on this roof'
+    lines.push(plates('every wall', aside, 'A wall plate is fixed along every wall — there are no gable ends on this roof — and the rafters are strapped to it.', `Lateral restraint straps are fitted at the eaves — ${aside}.`))
   } else {
-    const endNote = (e: HipRoofEndTreatment) => e === 'existing-wall' ? ' — no new wall needed there, just restraint straps back to it' : ''
+    const endNote = (e: HipRoofEndTreatment) => e === 'existing-wall' ? ` — no new wall needed there${straps ? ', just restraint straps back to it' : ''}` : ''
     lines.push(
       i.endA === i.endB
         ? `Each end is ${END_PHRASE[i.endA]}${endNote(i.endA)}.`
         : `One end is ${END_PHRASE[i.endA]}${endNote(i.endA)}, the other is ${END_PHRASE[i.endB]}${endNote(i.endB)}.`,
     )
-    lines.push('A wall plate is fixed along every eaves wall and any new gable end, and the rafters are strapped to it.')
+    const text = plates('every eaves wall and any new gable end', '', 'A wall plate is fixed along every eaves wall and any new gable end, and the rafters are strapped to it.', 'Lateral restraint straps are fitted at the eaves walls.')
+    if (text) lines.push(text)
     if (i.endA === 'gable' || i.endB === 'gable') lines.push('The gable end wall itself is priced separately, under External Walls.')
     for (const l of i.extraLines ?? []) lines.push(l)
   }
-  if (i.ceiling === 'vaulted') {
-    lines.push('Vaulted ceiling: there are no ceiling joists. The ridge is a beam, carried on a bearing at each end, and the ceiling follows the rafters. Not included: the insulation and the plasterboard lining of the vaulted ceiling, which are priced separately.')
-  } else {
+  if (vaulted) {
+    const ridge = !off.ridge ? `The ridge is a beam${off.ridgeBearings ? '' : ', carried on a bearing at each end'}, and the ceiling follows the rafters.`
+      : off.ridgeBearings ? 'The ceiling follows the rafters.' : 'Bearings for the ridge beam are included at each end, and the ceiling follows the rafters.'
+    lines.push(`Vaulted ceiling: there are no ceiling joists. ${ridge} Not included: the insulation and the plasterboard lining of the vaulted ceiling, which are priced separately.`)
+  } else if (!off.ceilingJoists) {
     lines.push(`Ceiling joists: ${i.ceilingJoistCount} joists span the full width, tying the wall plates together, including under any hipped end.`)
   }
-  lines.push('Not included: the roof covering, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.')
+  const missing = listOf([
+    off.commonRafters && 'the common rafters', off.hipRafters && 'the hip rafters', off.jackRafters && 'the jack rafters', off.ridge && (vaulted ? 'the ridge beam' : 'the ridge board'),
+    off.ridgeBearings && 'the bearings for the ridge beam', off.wallPlate && 'the wall plates', off.straps && 'the restraint straps', !vaulted && off.ceilingJoists && 'the ceiling joists', ...(off.other ?? []),
+  ])
+  lines.push(`Not included: the roof covering, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

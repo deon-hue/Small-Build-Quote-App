@@ -22,7 +22,7 @@ import WallSteelModal from '@/components/WallSteelModal'
 import WallSteelFields from '@/components/WallSteelFields'
 import { SteelSummaryRow, StockBarsFields, NO_STOCK } from '@/components/OpeningSteelPieces'
 import CalcSummaryCard from '@/components/CalcSummaryCard'
-import { describeStructuralOpenings, describeStructuralOpeningsShort, type StructuralDescriptionInput } from '@/lib/structural-openings-description'
+import { describeStructuralOpenings, describeStructuralOpeningsShort, pricedStructural, type StructuralDescriptionInput } from '@/lib/structural-openings-description'
 import { suggestStructuralOpeningsLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
@@ -97,21 +97,39 @@ export default function AssemblyStructuralOpeningsDemo({ onClose, onSave, labour
   }, [openings, jobSituationId, buildingControl, dustProtection, stockState])
   const r = result.ok ? result.r : null
 
-  const descInput: StructuralDescriptionInput | null = r ? {
-    openings: openings.map(x => ({ ref: x.ref, location: x.location, name: 'Structural opening', parts: r.openings.find(s => s.openingId === x.id)?.parts ?? [] })).filter(x => x.parts.length > 0),
-    anyCut: openings.some(x => x.formed === 'cut-existing'),
-    anyLoadBearing: openings.some(x => x.loadBearing),
-    anySteelContractor: openings.some(x => (x.over === undefined ? x.steelBy === 'sub' && (x.beams > 0 || x.posts > 0) : x.over === 'steel' && cleanWallSteel(x.steelSpec).members.some(m => m.by === 'sub' && KIND_BY_ID[m.kind].steel))),
-    anySteel: openings.some(x => (x.over === undefined ? x.beams > 0 || x.posts > 0 : x.over === 'steel' && cleanWallSteel(x.steelSpec).members.length > 0)),
-    buildingControl: buildingControl && openings.some(x => x.loadBearing),
-    occupied: jobSituationId === 'occupied' || openings.some(x => x.situationId === 'occupied'),
-  } : null
+  /** what the words are written from: the openings as listed, and each one's phrase */
+  const wordsFrom = (listed: StructuralOpening[], partsOf: (id: string) => string[]): StructuralDescriptionInput => ({
+    openings: listed.map(x => ({ ref: x.ref, location: x.location, name: 'Structural opening', parts: partsOf(x.id) })).filter(x => x.parts.length > 0),
+    anyCut: listed.some(x => x.formed === 'cut-existing'),
+    anyLoadBearing: listed.some(x => x.loadBearing),
+    anySteelContractor: listed.some(x => (x.over === undefined ? x.steelBy === 'sub' && (x.beams > 0 || x.posts > 0) : x.over === 'steel' && cleanWallSteel(x.steelSpec).members.some(m => m.by === 'sub' && KIND_BY_ID[m.kind].steel))),
+    anySteel: listed.some(x => (x.over === undefined ? x.beams > 0 || x.posts > 0 : x.over === 'steel' && cleanWallSteel(x.steelSpec).members.length > 0)),
+    buildingControl: buildingControl && listed.some(x => x.loadBearing),
+    occupied: jobSituationId === 'occupied' || listed.some(x => x.situationId === 'occupied'),
+  })
+  const enginePartsOf = (id: string) => r?.openings.find(s => s.openingId === id)?.parts ?? []
+  const descInput: StructuralDescriptionInput | null = r ? wordsFrom(openings, enginePartsOf) : null
+  /** the words with the unticked cost lines left out: what is not in the price is not promised */
+  const describe = (off: ReadonlySet<string>) => {
+    const p = pricedStructural(openings, (r?.lines ?? []).map(l => l.id), off, {
+      cleanSteel: cleanWallSteel,
+      sectionFor: (spanM, load) => beamFor(spanM, load).section.label,
+      words: o => priceOpenings({ openings: [o], jobSituationId, situations: DEFAULT_STRUCTURAL_SITUATIONS, buildingControl: false, dustProtection: false, rates: {} }).openings[0]?.parts[0] ?? '',
+    })
+    const d: StructuralDescriptionInput = {
+      ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id)),
+      nothingOver: p.nothingOver, propsOff: p.propsOff, engineerOff: p.engineerOff, dustOff: p.dustOff, notIncluded: p.notIncluded,
+    }
+    if (p.buildingControlOff) d.buildingControl = false
+    return { short: describeStructuralOpeningsShort(d), full: describeStructuralOpenings(d) }
+  }
 
   return (
     <TilingCalcFrame
       id={ID} defaultName="Structural openings" subject="structural openings" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestStructuralOpeningsLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeStructuralOpeningsShort(descInput) : ''} descFull={descInput ? describeStructuralOpenings(descInput) : ''}
+      describe={descInput ? describe : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost, partCost, totals }) => ({

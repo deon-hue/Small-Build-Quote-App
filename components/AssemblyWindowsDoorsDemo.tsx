@@ -24,7 +24,8 @@ import WallSteelModal from '@/components/WallSteelModal'
 import WallSteelFields from '@/components/WallSteelFields'
 import { SteelSummaryRow, StockBarsFields, NO_STOCK } from '@/components/OpeningSteelPieces'
 import CalcSummaryCard from '@/components/CalcSummaryCard'
-import { describeWd, describeWdShort, type WdDescriptionInput } from '@/lib/wd-description'
+import { describeWd, describeWdShort, pricedWd, type WdDescriptionInput } from '@/lib/wd-description'
+import { pricedWallSteel } from '@/lib/structural-openings-description'
 import { suggestWindowsDoorsLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
@@ -192,21 +193,36 @@ export default function AssemblyWindowsDoorsDemo({ onClose, onSave, labourTrades
 
   const count = (g: 'Windows' | 'External doors' | 'Internal doors') => openings.filter(o => KIND_BY_ID[o.kind]?.group === g).reduce((s, o) => s + (o.qty || 0), 0)
   // the words are written from what is in the schedule: each opening that made a line, with what it is and what goes with it
-  const worded = r ? openings.map(o => ({ o, parts: r.openings.find(x => x.openingId === o.id)?.parts ?? [] })).filter(x => x.parts.length > 0) : []
-  const descInput: WdDescriptionInput | null = r ? {
-    openings: worded.map(({ o, parts }) => ({ ref: o.ref, location: o.location, parts })),
-    units: worded.map(({ o }) => ({
-      kind: currentKind(o.kind) as OpeningKind, qty: o.qty, client: o.supply === 'client', lining: o.lining, architrave: o.architrave, ironmongery: o.ironmongery,
-      clientFurniture: o.ironmongerySupply === 'client', existingFrame: o.existingFrame, work: o.work?.formed,
-    })),
-    anyProvisional: openings.some(o => o.supply === 'pc'), scope,
-  } : null
+  const enginePartsOf = (id: string) => r?.openings.find(x => x.openingId === id)?.parts ?? []
+  const wordsFrom = (listed: WdOpening[], partsOf: (id: string) => string[], unitOff: ReadonlySet<string>, unsealed: ReadonlySet<string>): WdDescriptionInput => {
+    const worded = listed.map(o => ({ o, parts: partsOf(o.id) })).filter(x => x.parts.length > 0 || unitOff.has(x.o.id))
+    return {
+      openings: worded.filter(x => x.parts.length > 0).map(({ o, parts }) => ({ ref: o.ref, location: o.location, parts })),
+      units: worded.map(({ o }) => ({
+        kind: currentKind(o.kind) as OpeningKind, qty: o.qty, client: o.supply === 'client', lining: o.lining, architrave: o.architrave, ironmongery: o.ironmongery,
+        clientFurniture: o.ironmongerySupply === 'client', existingFrame: o.existingFrame, work: o.work?.formed, ...(unitOff.has(o.id) ? { unitOff: true } : {}), ...(unsealed.has(o.id) ? { unsealed: true } : {}),
+      })),
+      anyProvisional: listed.some(o => o.supply === 'pc' && !unitOff.has(o.id)), scope,
+    }
+  }
+  const descInput: WdDescriptionInput | null = r ? wordsFrom(openings, enginePartsOf, new Set(), new Set()) : null
+  /** the words with the unticked cost lines left out: what is not in the price is not promised */
+  const describe = (off: ReadonlySet<string>) => {
+    const ids = (r?.lines ?? []).map(l => l.id)
+    const p = pricedWd(openings, ids, off, {
+      parts: o => calculateWindowsDoors({ openings: [o], jobSituationId, situations: DEFAULT_WD_SITUATIONS, rates: {} }).openings[0]?.parts ?? [],
+      steel: (spec, openingId) => pricedWallSteel(cleanWallSteel(spec), openingId, ids, off),
+    })
+    const d: WdDescriptionInput = { ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id), p.unitOff, p.unsealed), notIncluded: p.notIncluded, engineerOff: p.engineerOff }
+    return { short: describeWdShort(d), full: describeWd(d) }
+  }
 
   return (
     <TilingCalcFrame
       id={ID} defaultName={SCOPE_NAME[scope]} subject={SCOPE_NAME[scope].toLowerCase()} lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestWindowsDoorsLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeWdShort(descInput) : ''} descFull={descInput ? describeWd(descInput) : ''}
+      describe={descInput ? describe : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost, partCost, totals }) => ({

@@ -18,6 +18,7 @@ import {
   type DrainItem, type DrainItemKind, type DrainItemGroup, type CoverGrade, type PitDig, type DrainItemsResult,
 } from '@/lib/drain-items-units'
 import { describeDrainItems, describeDrainItemsShort } from '@/lib/drain-items-description'
+import { switchedOff } from '@/lib/switched-off'
 import { mergePlacedDrainItems, type PlacedDrain } from '@/lib/drain-points'
 import { suggestDrainItemsLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -80,14 +81,30 @@ export default function AssemblyDrainItemsDemo({ onClose, onSave, labourTrades =
         .map(l => ({ id: l.id, name: l.name, category: l.category as FrameLine['category'], unit: l.unit, unitCost: l.unitCost, qty: l.fixedQty ?? 0 }))
     : []
 
-  const descInput = r ? { items: drainItemWords(items) } : null
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = [...(r?.lines ?? []), ...diggerLines].map(l => l.id)
+  const describe = (disabled: ReadonlySet<string>) => {
+    if (!r) return { short: '', full: '' }
+    const gone = (id: string) => switchedOff(lineIds, disabled, id)
+    const input = {
+      items: items.flatMap(x => drainItemWords([x]).map(w => ({
+        ...w,
+        off: {
+          unit: gone(`unit|${x.id}`), extensions: gone(`ext|${x.id}`), rings: gone(`rings|${x.id}`), cover: gone(`cover|${x.id}`),
+          bed: switchedOff(lineIds, disabled, id => id === `gravel|${x.id}` || id === `conc|${x.id}`), connection: gone(`connect|${x.id}`),
+        },
+      }))),
+      off: { digger: gone('excavator'), spoil: gone('spoil') },
+    }
+    return { short: describeDrainItemsShort(input), full: describeDrainItems(input) }
+  }
 
   return (
     <TilingCalcFrame
       id={ID} defaultName="Drainage chambers, gullies and connections" subject="drainage chambers and gullies" lines={[...(r?.lines ?? []), ...diggerLines]} labourTasks={r?.labour ?? []}
       suggestLabour={suggestDrainItemsLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
-      descShort={descInput ? describeDrainItemsShort(descInput) : ''} descFull={descInput ? describeDrainItems(descInput) : ''}
+      descShort="" descFull="" describe={describe}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost }) => ({

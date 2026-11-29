@@ -22,7 +22,8 @@ import { calculateGableRoofGeometry, type GableRoofGeometry, type GableEndTreatm
 import { describeGableRoof, describeGableRoofShort } from '@/lib/gable-roof-description'
 import { suggestGableRoofLabour, suggestRoofExtrasLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { useRoofExtras, CeilingSection, RoofJoinPanel } from '@/components/RoofExtras'
-import { calculateRoofJoin, describeRoofJoin, isRoofJoin, ROOF_JOIN_LABEL, type RoofJoinGeometry } from '@/lib/roof-extras'
+import { calculateRoofJoin, describeRoofJoin, roofJoinLeftOut, isRoofJoin, ROOF_JOIN_LABEL, type RoofJoinGeometry, type RoofJoinOff } from '@/lib/roof-extras'
+import { switchedOff, type LineMatch } from '@/lib/switched-off'
 import { ridgeBeamLayers, roofJoinLayers } from '@/lib/roof-extras-layers'
 import {
   checkFlatRoofJoist, flatRoofSpanChart, DEFAULT_JOIST_SPAN_LOADS, SPAN_CHART_CENTRES_MM,
@@ -198,8 +199,16 @@ export default function AssemblyGableRoofDemo({ onClose, onSave, labourTrades = 
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the roof until it's edited by hand
-  const descInput = g ? { lengthM: g.lengthM, spanM: g.spanM, pitchDeg: g.pitchDeg, endA: g.endA, endB: g.endB, rafterCount: g.rafterCount, rafterSectionLabel, ridgeLm: g.ridgeLm, ceilingJoistCount: g.ceilingJoistCount, slopeAreaM2: g.slopeAreaM2, ceiling, extraLines: [joinA, joinB].filter((x): x is RoofJoinGeometry => !!x).map(describeRoofJoin) } : null
+  // The customer's description follows the roof until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = allMaterialLines.map(l => l.layerId)
+  const isOff = (m: LineMatch) => switchedOff(lineIds, disabledLayerIds, m)
+  const joinOff = (tag: string): RoofJoinOff => ({ bearer: isOff(`${tag}-bearer`), fixings: isOff(`${tag}-fixings`), valley: isOff(`${tag}-valley`), trimmers: isOff(`${tag}-trimmers`), protect: isOff(`${tag}-protect`) })
+  const joinWords = [joinA ? describeRoofJoin(joinA, joinOff('joinA')) : '', joinB ? describeRoofJoin(joinB, joinOff('joinB')) : ''].filter(Boolean)
+  const off = {
+    rafters: isOff('rafters'), ridge: isOff(/^ridge(_beam)?$/), ridgeBearings: isOff('ridge_bearings'), wallPlate: isOff('wall_plate'), straps: isOff('straps'), ceilingJoists: isOff('ceiling_joists'),
+    joinTie: isOff(/^join[AB]-(bearer|fixings|valley)$/), other: roofJoinLeftOut([joinOff('joinA'), joinOff('joinB')]),
+  }
+  const descInput = g ? { lengthM: g.lengthM, spanM: g.spanM, pitchDeg: g.pitchDeg, endA: g.endA, endB: g.endB, rafterCount: g.rafterCount, rafterSectionLabel, ridgeLm: g.ridgeLm, ceilingJoistCount: g.ceilingJoistCount, slopeAreaM2: g.slopeAreaM2, ceiling, extraLines: joinWords, off } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyGableRoofDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyGableRoofDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeGableRoofShort(descInput) : '')

@@ -109,10 +109,12 @@ export default function AssemblyTrimDemo({ onClose, onSave, labourTrades = [], e
   }, [rooms, jobSituationId, wastePct])
   const r = result.ok ? result.r : null
 
+  /** raw timber that is in the price (one whose line is unticked is not counted) */
+  const unprimed = (off: ReadonlySet<string>) => rooms.some(x => !x.clientSupplies && ((x.skirting && !SKIRTING_PROFILE_BY_ID[x.skirtingId]?.primed && !off.has('skirt|' + x.id)) || ((x.doorArchSets > 0 || x.windowArchSets > 0) && !ARCHITRAVE_BY_ID[x.architraveId]?.primed && !off.has('arch|' + x.id))))
   const descInput: TrimDescriptionInput | null = r ? {
-    rooms: r.rooms.map(x => ({ name: x.name, parts: x.parts })),
+    rooms: r.rooms.map(x => ({ id: x.roomId, name: x.name, parts: x.parts })),
     anyClientSupplied: rooms.some(x => x.clientSupplies),
-    anyUnprimed: rooms.some(x => !x.clientSupplies && ((x.skirting && !SKIRTING_PROFILE_BY_ID[x.skirtingId]?.primed) || ((x.doorArchSets > 0 || x.windowArchSets > 0) && !ARCHITRAVE_BY_ID[x.architraveId]?.primed))),
+    anyUnprimed: unprimed(new Set()),
     occupied: jobSituationId === 'occupied' || rooms.some(x => x.situationId === 'occupied'),
   } : null
 
@@ -121,6 +123,8 @@ export default function AssemblyTrimDemo({ onClose, onSave, labourTrades = [], e
       id={ID} defaultName="Skirtings and trim" subject="skirtings and trim" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestTrimLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeTrimShort(descInput) : ''} descFull={descInput ? describeTrim(descInput) : ''}
+      // a line unticked in the breakdown is not in the price: the words leave it out
+      describe={descInput ? off => { const d = { ...descInput, anyUnprimed: unprimed(off), cut: { ids: (r?.lines ?? []).map(l => l.id), off } }; return { short: describeTrimShort(d), full: describeTrim(d) } } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost }) => ({

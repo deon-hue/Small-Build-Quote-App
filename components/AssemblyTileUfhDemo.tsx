@@ -105,7 +105,7 @@ export default function AssemblyTileUfhDemo({ onClose, onSave, labourTrades = []
   const r = result.ok ? result.r : null
 
   const descInput: TilingDescriptionInput | null = r ? {
-    rooms: r.rooms.map(x => ({ name: x.name, parts: x.parts })),
+    rooms: r.rooms.map(x => ({ id: x.roomId, name: x.name, parts: x.parts })),
     occupied: jobSituationId === 'occupied' || rooms.some(x => x.situationId === 'occupied'),
     electricianByOthers: !electricianIncluded,
   } : null
@@ -115,6 +115,8 @@ export default function AssemblyTileUfhDemo({ onClose, onSave, labourTrades = []
       id={ID} defaultName="Electric underfloor heating" subject="underfloor heating" lines={r?.lines ?? []} labourTasks={r?.labour ?? []}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeTileUfhShort(descInput) : ''} descFull={descInput ? describeTileUfh(descInput) : ''}
+      // a line unticked in the breakdown is not in the price: the words leave it out
+      describe={descInput ? off => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off } }; return { short: describeTileUfhShort(d), full: describeTileUfh(d) } } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost }) => ({

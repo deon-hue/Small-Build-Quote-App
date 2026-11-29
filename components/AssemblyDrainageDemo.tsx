@@ -20,6 +20,7 @@ import {
   type DrainRun, type DrainUse, type DigMethod, type Surface, type ChamberKind, type DrainResult,
 } from '@/lib/drain-units'
 import { describeDrain, describeDrainShort, type DrainDescriptionInput } from '@/lib/drain-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestUndergroundDrainageLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -143,10 +144,19 @@ export default function AssemblyDrainageDemo({ onClose, onSave, labourTrades = [
 
   // The customer's description follows the runs until it's edited by hand
   const priced = runs.filter(x => x.lengthM > 0 && DRAIN_PIPE[x.size] && x.depthMm >= 300)
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const chamberWords = (k: ChamberKind) => `${chambers[k]} ${chambers[k] === 1 ? CHAMBER_WORDS[k][0] : CHAMBER_WORDS[k][1]}`
+  const asked = CHAMBER_KINDS.filter(k => (chambers[k] ?? 0) > 0)
   const descInput: DrainDescriptionInput | null = r ? {
-    runs: priced.map(x => ({ name: x.name.trim() || `${DRAIN_USE_LABEL[x.use]} drain`, what: `${x.size}mm ${DRAIN_USE_LABEL[x.use].toLowerCase()}`, lengthM: x.lengthM, depthMm: x.depthMm, dug: x.dig === 'machine' ? 'by machine' : 'by hand', crosses: SURFACE_LABEL[x.surface].split(' (')[0].toLowerCase() })),
-    totalLm: r.totalLm, chambers: CHAMBER_KINDS.filter(k => (chambers[k] ?? 0) > 0).map(k => `${chambers[k]} ${chambers[k] === 1 ? CHAMBER_WORDS[k][0] : CHAMBER_WORDS[k][1]}`),
-    connectExisting, connectSewer, cctv, importBackfill,
+    runs: priced.map(x => ({ name: x.name.trim() || `${DRAIN_USE_LABEL[x.use]} drain`, what: `${x.size}mm ${DRAIN_USE_LABEL[x.use].toLowerCase()}`, lengthM: x.lengthM, depthMm: x.depthMm, dug: x.dig === 'machine' ? 'by machine' : 'by hand', crosses: SURFACE_LABEL[x.surface].split(' (')[0].toLowerCase(), pipeOff: gone(`pipe|${x.id}`), gravelOff: gone(`gravel|${x.id}`), reinstateOff: gone(`reinstate|${x.id}`) })),
+    totalLm: r.totalLm, chambers: asked.filter(k => !gone(`chamber|${k}`)).map(chamberWords),
+    connectExisting: gone('connect-existing') ? 0 : connectExisting, connectSewer: gone('connect-sewer') ? 0 : connectSewer, cctv: cctv && !gone('cctv'), importBackfill,
+    off: {
+      digger: gone('excavator'), spoil: gone('spoil'), backfill: gone('backfill'), chambers: asked.filter(k => gone(`chamber|${k}`)).map(chamberWords),
+      connectExisting: gone('connect-existing') ? connectExisting : 0, connectSewer: gone('connect-sewer') ? connectSewer : 0, cctv: gone('cctv'),
+    },
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

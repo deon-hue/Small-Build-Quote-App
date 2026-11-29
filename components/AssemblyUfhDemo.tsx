@@ -14,6 +14,7 @@ import { useCalcState } from '@/components/calc-state'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import { calculateUfh, UFH_FLOORS, SPACINGS_MM, MAX_LOOP_M, type UfhFloor, type UfhZone, type UfhResult } from '@/lib/ufh-units'
 import { describeUfh, describeUfhShort, type UfhDescriptionInput } from '@/lib/ufh-description'
+import { switchedOff } from '@/lib/switched-off'
 import { fmt } from '@/lib/utils'
 import PlanRoomsBar from '@/components/PlanRoomsBar'
 import type { PlanRoomInfo } from '@/lib/rooms-from-walls'
@@ -42,6 +43,9 @@ export const LAID: Record<UfhFloor, string> = {
   overlay: 'in low-profile overlay panels',
   joisted: 'between the joists on spreader plates',
 }
+
+/** how the pipe is laid when the floor fixing (clip rail, panels or plates) is unticked, so it is not claimed */
+const PLAIN_LAID: Record<UfhFloor, string> = { screed: 'in the screed', overlay: 'over the existing floor', joisted: 'between the joists' }
 
 const uid = () => Math.random().toString(36).slice(2, 9)
 
@@ -141,8 +145,21 @@ export default function AssemblyUfhDemo({ onClose, onSave, labourTrades = [], ex
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the zones until it's edited by hand
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const zoneWords = (zoneId: string, floor: UfhFloor) => {
+    const fixingOff = switchedOff(lineIds, disabledLayerIds, `fix|${zoneId}`)
+    return {
+      laid: fixingOff ? PLAIN_LAID[floor] : LAID[floor],
+      ...(fixingOff ? { fixingOff: UFH_FLOORS[floor].fixingName.toLowerCase() } : {}),
+      pipeOff: gone(`pipe|${zoneId}`), layOff: gone(`fit|${zoneId}`), actuatorsOff: gone(`actuators|${zoneId}`), thermostatOff: gone(`stat|${zoneId}`),
+    }
+  }
+  const manifoldsOff = lineIds.filter(id => id.startsWith('manifold|') && disabledLayerIds.has(id)).length
   const descInput: UfhDescriptionInput | null = r ? {
-    zones: r.zoneSummaries.map(s => { const z = zones.find(x => x.id === s.zoneId)!; return { name: s.name, areaM2: s.areaM2, laid: LAID[z.floor], spacingMm: z.spacingMm, loops: s.loops } }),
+    zones: r.zoneSummaries.map(s => { const z = zones.find(x => x.id === s.zoneId)!; return { name: s.name, areaM2: s.areaM2, spacingMm: z.spacingMm, loops: s.loops, ...zoneWords(z.id, z.floor) } }),
+    off: { manifolds: manifoldsOff, wiring: gone('wiring'), mixing: gone('mixing'), manifoldFit: gone('manifold-fit'), commission: gone('commission') },
     totalAreaM2: r.totalAreaM2, manifolds: r.manifolds, mixingGroup, commission,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)

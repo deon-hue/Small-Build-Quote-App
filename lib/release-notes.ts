@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-29T18:00:00+00:00',
+    title: 'Calculators: Qty now reaches the quote, and unticked items are no longer promised',
+    detail: 'Setting Qty to 2 or more in a calculator now prices that many on the quote (before, the quote only got the price for one) and the wording says how many. When you untick a cost line, the quote wording no longer promises it and lists it as not included where there is a Not included line. The descriptions on stud and metal partitions, 215mm block, timber garden room, dwarf and sleeper walls now follow your changes until you type over them. The screeded floor minimum charge now drops with the screed, and a lean-to roof joining an existing roof now updates its cost when you change the join. Quotes already saved change only when you open the calculator and press Save & Price.',
+  },
+  {
     at: '2026-11-29T12:00:00+00:00',
     title: 'Windows and doors: the quote says what you are actually fitting',
     detail: 'The quote line and the What\'s included text now follow what is on the schedule: internal doors only read as internal doors, windows only as windows, and anything the client supplies says we fit it only. The usual double glazing is no longer claimed for a garage door or a solid door chosen on the drawing. Take-off now sends separate Windows and Doors lines, priced from the openings on the plan, and no longer sends the older combined Windows and Doors line. That older calculator is no longer offered, though anything already priced with it still opens. An existing line takes the new words when you open its calculator and press Save & Price.',

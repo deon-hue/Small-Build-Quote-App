@@ -17,26 +17,62 @@ export interface ConcreteSlabDescriptionInput {
   placing: 'direct' | 'pump' | 'barrow'
   /** the Insulated Concrete Floor sub-phase: named as such, and its insulation said to be high-performance */
   insulated?: boolean
+  /** What is unticked in the cost breakdown, so the words do not promise it. Left out, the words are as they always were. */
+  off?: ConcreteSlabOff
+}
+
+/** Each true means every cost line of that kind is unticked. */
+export interface ConcreteSlabOff {
+  /** the digger with its operator */
+  excavator?: boolean
+  spoil?: boolean; hardcore?: boolean; blinding?: boolean; dpm?: boolean; insulation?: boolean; edgeStrip?: boolean; mesh?: boolean; spacers?: boolean; concrete?: boolean
+  pump?: boolean; barrows?: boolean; powerFloat?: boolean
+}
+
+const listOf = (items: (string | false | undefined)[]) => {
+  const x = items.filter((s): s is string => !!s)
+  return x.length < 2 ? (x[0] ?? '') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`
 }
 
 export function describeConcreteSlabFloorShort(i: ConcreteSlabDescriptionInput): string {
-  const parts = [`${i.slabMm}mm ${i.mix} concrete slab`]
-  if (i.hardcoreMm > 0) parts.push(`on ${i.hardcoreMm}mm of compacted hardcore`)
-  if (i.insulationMm > 0) parts.push(`with ${i.insulationMm}mm insulation`)
-  return `${i.insulated ? 'Insulated concrete floor' : 'Concrete floor slab'}, ${i.areaM2.toFixed(1)}m²: ${parts.join(', ')}.`
+  const off = i.off ?? {}
+  const parts: string[] = []
+  if (!off.concrete) parts.push(`${i.slabMm}mm ${i.mix} concrete slab`)
+  if (i.hardcoreMm > 0 && !off.hardcore) parts.push(off.concrete ? `${i.hardcoreMm}mm of compacted hardcore` : `on ${i.hardcoreMm}mm of compacted hardcore`)
+  if (i.insulationMm > 0 && !off.insulation) parts.push(off.concrete ? `${i.insulationMm}mm insulation` : `with ${i.insulationMm}mm insulation`)
+  const name = off.concrete ? 'Floor slab preparation' : i.insulated && !off.insulation ? 'Insulated concrete floor' : 'Concrete floor slab'
+  const left = listOf([off.concrete && 'concrete', i.hardcoreMm > 0 && off.hardcore && 'hardcore', i.insulationMm > 0 && off.insulation && 'insulation'])
+  return `${name}, ${i.areaM2.toFixed(1)}m²${parts.length ? `: ${parts.join(', ')}` : ''}${left ? ` (${left} not included)` : ''}.`
 }
 
 export function describeConcreteSlabFloor(i: ConcreteSlabDescriptionInput): string {
+  const off = i.off ?? {}
   const lines: string[] = []
-  if (i.digDepthMm > 0) lines.push(`Excavate the ${i.areaM2.toFixed(1)}m² floor area by machine to formation level (about ${i.digDepthMm}mm down), taking the soil away from site.`)
-  if (i.hardcoreMm > 0) lines.push(`Lay and compact ${i.hardcoreMm}mm of hardcore in layers.`)
-  if (i.blindingMm > 0) lines.push(`Blind the hardcore with ${i.blindingMm}mm of sand.`)
-  if (i.dpm) lines.push('Lay a damp-proof membrane over it, lapped and taped.')
-  if (i.insulationMm > 0) lines.push(`Lay ${i.insulationMm}mm of ${i.insulated ? 'high-performance PIR' : 'rigid'} insulation board under the slab.`)
-  if (i.edgeStrip) lines.push('Fit edge insulation strip round the edges of the slab, against the walls.')
-  if (i.meshLayers > 0) lines.push(`Fix ${i.meshLayers === 1 ? 'one layer' : 'two layers'} of reinforcing mesh on spacers, lapped.`)
-  const how = i.placing === 'pump' ? ', placed by pump' : i.placing === 'barrow' ? ', carried in by wheelbarrow' : ''
-  lines.push(`Pour ${i.slabMm}mm of ${i.mix} ready-mixed concrete over ${i.areaM2.toFixed(1)}m²${how}, and level it${i.powerFloat ? ' and power-float the surface' : ''}.`)
-  lines.push('Not included: any screed or floor covering on top of the slab (priced separately), services passing through the slab, or an engineer\'s design and any changes to the thickness or mesh they require.')
+  if (i.digDepthMm > 0) {
+    if (!off.excavator) lines.push(`Excavate the ${i.areaM2.toFixed(1)}m² floor area by machine to formation level (about ${i.digDepthMm}mm down)${off.spoil ? '' : ', taking the soil away from site'}.`)
+    else if (!off.spoil) lines.push('Take the dug soil away from site.')
+  }
+  if (i.hardcoreMm > 0 && !off.hardcore) lines.push(`Lay and compact ${i.hardcoreMm}mm of hardcore in layers.`)
+  if (i.blindingMm > 0 && !off.blinding) lines.push(`Blind the hardcore with ${i.blindingMm}mm of sand.`)
+  if (i.dpm && !off.dpm) lines.push('Lay a damp-proof membrane over it, lapped and taped.')
+  if (i.insulationMm > 0 && !off.insulation) lines.push(`Lay ${i.insulationMm}mm of ${i.insulated ? 'high-performance PIR' : 'rigid'} insulation board under the slab.`)
+  if (i.edgeStrip && !off.edgeStrip) lines.push('Fit edge insulation strip round the edges of the slab, against the walls.')
+  if (i.meshLayers > 0 && !off.mesh) lines.push(`Fix ${i.meshLayers === 1 ? 'one layer' : 'two layers'} of reinforcing mesh${off.spacers ? '' : ' on spacers'}, lapped.`)
+  const byPump = i.placing === 'pump' && !off.pump
+  const byBarrow = i.placing === 'barrow' && !off.barrows
+  const how = byPump ? ', placed by pump' : byBarrow ? ', carried in by wheelbarrow' : ''
+  const float = i.powerFloat && !off.powerFloat
+  if (!off.concrete) lines.push(`Pour ${i.slabMm}mm of ${i.mix} ready-mixed concrete over ${i.areaM2.toFixed(1)}m²${how}, and level it${float ? ' and power-float the surface' : ''}.`)
+  else {
+    if (byPump) lines.push('The concrete is placed by pump.')
+    if (byBarrow) lines.push('The concrete is carried in by wheelbarrow.')
+    if (float) lines.push('Power-float the surface of the slab.')
+  }
+  const missing = listOf([
+    i.digDepthMm > 0 && off.excavator && 'digging out the floor', i.digDepthMm > 0 && off.spoil && 'taking the soil away', off.hardcore && 'the hardcore', off.blinding && 'the sand blinding',
+    off.dpm && 'the damp-proof membrane', off.insulation && 'the insulation board', off.edgeStrip && 'the edge insulation strip', off.mesh && 'the reinforcing mesh',
+    off.spacers && 'the mesh spacers and chairs', off.concrete && 'the concrete', off.pump && 'the concrete pump', off.barrows && 'the wheelbarrow hire', off.powerFloat && 'power-floating the surface',
+  ])
+  lines.push(`Not included: any screed or floor covering on top of the slab (priced separately), services passing through the slab, or an engineer\'s design and any changes to the thickness or mesh they require.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

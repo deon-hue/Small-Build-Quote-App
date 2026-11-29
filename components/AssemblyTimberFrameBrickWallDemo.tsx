@@ -17,6 +17,7 @@ import React, { useMemo } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import type { AssemblyOpening, CostedLine, AssemblyLayerDef } from '@/lib/assembly-calc'
 import {
   LEAF_BRICK_LABEL, STUD_SECTIONS, DEFAULT_STUD, SHEATHING_LABEL, SHEATHING_THICKNESS, FRAME_INSULATION_LABEL, FRAME_LINING_LABEL, BRICK_MORTAR_LABEL, MIN_CAVITY_MM, LEAF_MM, LEAF_BRICKS_PER_HOUR,
@@ -166,9 +167,19 @@ export default function AssemblyTimberFrameBrickWallDemo({ onClose, onSave, labo
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(NS, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(NS, 'detailOverride', null)
   const stud = STUD_SECTIONS[studKey] ?? STUD_SECTIONS[DEFAULT_STUD]
+  // (a cost line unticked in the breakdown is not claimed)
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string | RegExp) => switchedOff(layerIds, disabledLayerIds, id)
+  const off = {
+    frameTimber: gone('frame_timber'), headers: layerIds.some(id => id.startsWith('header_') && disabledLayerIds.has(id)), allHeaders: gone(/^header_/),
+    dpcSole: gone('dpc_sole'), sheathing: gone('sheathing'), membrane: gone('membrane'), studInsulation: gone('stud_insulation'), outerInsulation: gone('outer_insulation'),
+    vcl: gone('vcl'), plasterboard: gone('plasterboard'), jointing: gone('board_jointing'), bricks: gone('leaf_bricks'), mortarBinder: gone('mortar_binder'), mortarSand: gone('mortar_sand'),
+    ties: gone('frame_ties'), barriers: gone('cavity_barriers'), weeps: gone('weeps'), angleLintels: gone('lintel_angle'), beamLintels: gone('lintel_beam'), trays: gone('cavity_tray'),
+    movementJoints: gone('movement_joints'),
+  }
   const descInput = {
     lengthMm, heightMm, brick, mortar, studLabel: stud.label, studDepthMm: stud.depthMm, studCentresMm, cavityMm, sheathing, insulation, outerInsulationMm, vcl, lining,
-    openingCount: openings.length, wideOpenings: g ? g.headers.filter(h => h.wide).length : 0, movementJointSpacingMm,
+    openingCount: openings.length, wideOpenings: g ? g.headers.filter(h => h.wide).length : 0, movementJointSpacingMm, off,
   }
   const description = descriptionOverride ?? describeTimberFrameBrickShort(descInput)
   const detail = detailOverride ?? describeTimberFrameBrick(descInput)

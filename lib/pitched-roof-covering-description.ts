@@ -28,40 +28,69 @@ export interface PitchedRoofCoveringDescriptionInput {
   valleyLm?: number
   joinAbutmentLm?: number
   makeGoodM2?: number
+  /** What is unticked, so the words do not promise it. Left out, the words are as they always were. */
+  off?: PitchedCoveringOff
+}
+
+/** Each true means every cost line of that kind is unticked in the breakdown. */
+export interface PitchedCoveringOff {
+  membrane?: boolean; battens?: boolean; covering?: boolean; ridge?: boolean; hipCap?: boolean; verge?: boolean
+  /** the flashing along a wall or a join */
+  flashing?: boolean
+  soakers?: boolean; chase?: boolean; valley?: boolean; makeGood?: boolean; eaves?: boolean
+}
+
+const listOf = (items: (string | false | undefined)[]) => {
+  const x = items.filter((s): s is string => !!s)
+  return x.length < 2 ? (x[0] ?? '') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`
 }
 
 export function describePitchedRoofCoveringShort(i: PitchedRoofCoveringDescriptionInput): string {
   if (i.slopeAreaM2 === 0) return 'Pitched roof covering — not set up yet.'
-  const bits: string[] = [`${MATERIAL_PHRASE[i.material]}, ${i.slopeAreaM2.toFixed(1)}m² at a ${i.battenGaugeMm}mm gauge`]
-  if (i.ridgeLm > 0) bits.push(`${i.ridgeLm.toFixed(1)}m ridge`)
-  if (i.hipLm > 0) bits.push(`${i.hipLm.toFixed(1)}m hips`)
-  if (i.vergeLm > 0) bits.push(`${i.vergeLm.toFixed(1)}m verge`)
-  if (i.abutmentLm > 0) bits.push(`${i.abutmentLm.toFixed(1)}m abutment flashing`)
-  if ((i.valleyLm ?? 0) > 0) bits.push(`${(i.valleyLm ?? 0).toFixed(1)}m of lead valleys`)
-  return `Pitched roof covering: ${bits.join(', ')}.`
+  const off = i.off ?? {}
+  const gauge = off.battens ? '' : ` at a ${i.battenGaugeMm}mm gauge`
+  const area = i.slopeAreaM2.toFixed(1)
+  const bits: string[] = [!off.covering ? `${MATERIAL_PHRASE[i.material]}, ${area}m²${gauge}` : off.battens ? `${area}m² of roof slope` : `battens${gauge}, ${area}m²`]
+  if (i.ridgeLm > 0 && !off.ridge) bits.push(`${i.ridgeLm.toFixed(1)}m ridge`)
+  if (i.hipLm > 0 && !off.hipCap) bits.push(`${i.hipLm.toFixed(1)}m hips`)
+  if (i.vergeLm > 0 && !off.verge) bits.push(`${i.vergeLm.toFixed(1)}m verge`)
+  if (i.abutmentLm > 0 && !off.flashing) bits.push(`${i.abutmentLm.toFixed(1)}m abutment flashing`)
+  if ((i.valleyLm ?? 0) > 0 && !off.valley) bits.push(`${(i.valleyLm ?? 0).toFixed(1)}m of lead valleys`)
+  const left = listOf([off.covering && MATERIAL_PHRASE[i.material], off.battens && 'battens'])
+  return `Pitched roof covering: ${bits.join(', ')}${left ? ` (${left} not included)` : ''}.`
 }
 
 export function describePitchedRoofCovering(i: PitchedRoofCoveringDescriptionInput): string {
   if (i.slopeAreaM2 === 0) return 'Nothing is set up yet, so there is nothing to describe.'
+  const off = i.off ?? {}
   const lines: string[] = []
-  lines.push(`Covering: ${MATERIAL_PHRASE[i.material]} over battens at a ${i.battenGaugeMm}mm gauge and a breather membrane, ${i.slopeAreaM2.toFixed(1)}m² in all.`)
+  const under = listOf([!off.battens && `battens at a ${i.battenGaugeMm}mm gauge`, !off.membrane && 'a breather membrane'])
+  if (!off.covering) lines.push(`Covering: ${MATERIAL_PHRASE[i.material]}${under ? ` over ${under}` : ''}, ${i.slopeAreaM2.toFixed(1)}m² in all.`)
+  else if (under) lines.push(`Under the covering: ${under}, ${i.slopeAreaM2.toFixed(1)}m² in all.`)
   const trims: string[] = []
-  if (i.ridgeLm > 0) trims.push(`${i.ridgeLm.toFixed(1)}m of ridge capping`)
-  if (i.hipLm > 0) trims.push(`${i.hipLm.toFixed(1)}m of hip capping`)
-  if (i.vergeLm > 0) trims.push(`${i.vergeLm.toFixed(1)}m of verge`)
+  if (i.ridgeLm > 0 && !off.ridge) trims.push(`${i.ridgeLm.toFixed(1)}m of ridge capping`)
+  if (i.hipLm > 0 && !off.hipCap) trims.push(`${i.hipLm.toFixed(1)}m of hip capping`)
+  if (i.vergeLm > 0 && !off.verge) trims.push(`${i.vergeLm.toFixed(1)}m of verge`)
   const joinFlash = i.joinAbutmentLm ?? 0
   const wallFlash = Math.max(0, i.abutmentLm - joinFlash)
   if (wallFlash > 0) {
-    const soakers = (i.soakerCount ?? 0) > 0 ? `, with ${i.soakerCount} soakers` : ''
-    trims.push(`${wallFlash.toFixed(1)}m of ${i.flashingPhrase ?? 'lead flashing'} where the roof meets a wall${soakers}, chased into the brickwork and pointed`)
+    const soakerCount = off.soakers ? 0 : (i.soakerCount ?? 0)
+    const soakers = soakerCount > 0 ? `, with ${soakerCount} soakers` : ''
+    if (!off.flashing) trims.push(`${wallFlash.toFixed(1)}m of ${i.flashingPhrase ?? 'lead flashing'} where the roof meets a wall${soakers}${off.chase ? '' : ', chased into the brickwork and pointed'}`)
+    else if (soakerCount > 0) trims.push(`${soakerCount} lead soakers where the roof meets a wall`)
   }
-  if (joinFlash > 0) trims.push(`${joinFlash.toFixed(1)}m of ${i.flashingPhrase ?? 'lead flashing'} where the new roof meets the existing roof`)
-  if ((i.valleyLm ?? 0) > 0) trims.push(`${(i.valleyLm ?? 0).toFixed(1)}m of lead-lined valleys`)
+  if (joinFlash > 0 && !off.flashing) trims.push(`${joinFlash.toFixed(1)}m of ${i.flashingPhrase ?? 'lead flashing'} where the new roof meets the existing roof`)
+  if ((i.valleyLm ?? 0) > 0 && !off.valley) trims.push(`${(i.valleyLm ?? 0).toFixed(1)}m of lead-lined valleys`)
   if (trims.length) {
     const joined = trims.length > 1 ? `${trims.slice(0, -1).join(', ')} and ${trims[trims.length - 1]}` : trims[0]
     lines.push(`Trims: ${joined}.`)
   }
-  if ((i.makeGoodM2 ?? 0) > 0) lines.push(`Where the new roof joins the existing roof, about ${(i.makeGoodM2 ?? 0).toFixed(1)}m² of the existing tiling is lifted and relaid, with any broken tiles replaced.`)
-  lines.push('Not included: the roof structure, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.')
+  if ((i.makeGoodM2 ?? 0) > 0 && !off.makeGood) lines.push(`Where the new roof joins the existing roof, about ${(i.makeGoodM2 ?? 0).toFixed(1)}m² of the existing tiling is lifted and relaid, with any broken tiles replaced.`)
+  const missing = listOf([
+    off.covering && `the ${MATERIAL_PHRASE[i.material]}`, off.battens && 'the battens', off.membrane && 'the roofing membrane', off.ridge && 'the ridge capping', off.hipCap && 'the hip capping',
+    off.verge && 'the verge trim', off.flashing && 'the flashing', off.soakers && 'the lead soakers', off.chase && 'the wedges, mortar and sealant for the flashing chase',
+    off.valley && 'the valley linings', off.makeGood && 'making good the existing tiling at the join', off.eaves && 'the eaves support trays',
+  ])
+  lines.push(`Not included: the roof structure, gutters and downpipes, and any fascia, soffit and barge boards, which are priced separately.${missing ? ` Also not included: ${missing}.` : ''}`)
   return lines.join('\n')
 }

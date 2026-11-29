@@ -15,10 +15,11 @@
 
 import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
-import React, { useMemo, useState, useEffect } from 'react'
+import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import {
   calculateSolidBlockGeometry, calculateSolidBlockWallCost,
   type SolidBlockWallInput, type BlockLaid, type AssemblyOpening, type AssemblyLayerDef, type CostedLine,
@@ -33,6 +34,7 @@ import {
 } from '@/components/assembly-ui'
 import {
   FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, MasonryElevationSvg,
+  excludingSentence, mortarLeftOut, insideFinishPriced, outsideFinishPriced,
   type FinishType, type FinishTypeConfig, type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
@@ -174,25 +176,6 @@ export default function AssemblySolidBlockWallDemo({ laidDefault = 'flat', onClo
   }
   const noSidesLayers = useMemo(() => new Set<string>(), [])
 
-  function buildAutoDescription(): string {
-    const thickness = laid === 'flat' ? 215 : blockWidthMm
-    const parts = [
-      `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high external solid blockwork wall, ${thickness}mm thick`,
-      `${BLOCK[blockType].label.toLowerCase()} ${blockWidthMm}mm laid ${laid === 'flat' ? 'flat' : 'on its side'}`,
-      externalFinish === 'none' ? 'no outside finish' : `${EXTERNAL_FINISH_CONFIG[externalFinish].label.toLowerCase()} outside`,
-      internalFinish === 'none' ? 'no inside finish' : `${FINISH_TYPE_CONFIG[internalFinish].label.toLowerCase()} inside`,
-    ]
-    if (coping) parts.push('concrete coping')
-    let text = parts.join(', ') + '.'
-    if (pierSpacingMm > 0) text += ` Piers ${pierWidthMm}×${pierProjectionMm}mm at up to ${(pierSpacingMm / 1000).toFixed(2)}m centres${pierAtEnds ? ', including the ends' : ''}, ${pierFaces === 2 ? 'both faces' : 'outside face'}.`
-    if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
-      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
-    }
-    return text
-  }
-  const [description, setDescription] = useCalcState('AssemblySolidBlockWallDemo', 'description', buildAutoDescription)
-
   const input: SolidBlockWallInput = {
     lengthMm, heightMm, blockWidthMm, laid, openings,
     pierSpacingMm, pierWidthMm, pierProjectionMm, pierFaces, pierAtEnds,
@@ -216,6 +199,51 @@ export default function AssemblySolidBlockWallDemo({ laidDefault = 'flat', onClo
     })
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, blockType, blockWidthMm, laid, externalFinish, internalFinish, coping, rateOverrides])
+
+  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed.
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds): string {
+    const ids = layers.map(l => l.id)
+    const gone = (id: string) => switchedOff(ids, off, id)
+    const noBlocks = gone('blocks')
+    const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, ids, off)
+    const inner = internalFinish === 'none' ? null : insideFinishPriced(internalFinish, ids, off, ' inside')
+    const thickness = laid === 'flat' ? 215 : blockWidthMm
+    const parts = [
+      `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high external solid blockwork wall, ${thickness}mm thick`,
+      noBlocks ? null : `${BLOCK[blockType].label.toLowerCase()} ${blockWidthMm}mm laid ${laid === 'flat' ? 'flat' : 'on its side'}`,
+      !outer ? 'no outside finish' : outer.claim && `${outer.claim} outside`,
+      !inner ? 'no inside finish' : inner.claim && `${inner.claim} inside`,
+    ].filter(Boolean) as string[]
+    if (coping && !gone('coping')) parts.push('concrete coping')
+    let text = parts.join(', ') + '.'
+    if (pierSpacingMm > 0 && !noBlocks) text += ` Piers ${pierWidthMm}×${pierProjectionMm}mm at up to ${(pierSpacingMm / 1000).toFixed(2)}m centres${pierAtEnds ? ', including the ends' : ''}, ${pierFaces === 2 ? 'both faces' : 'outside face'}.`
+    if (openings.length) {
+      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
+    }
+    const leftOut = [
+      noBlocks ? (pierSpacingMm > 0 ? 'the blocks (the piers included)' : 'the blocks') : null,
+      mortarLeftOut(gone('cement'), gone('sand')),
+      openings.length && gone('lintel') ? 'the lintels over the openings' : null,
+      gone('dpc') ? 'the damp-proof course' : null,
+      gone('coping') ? 'the concrete coping' : null,
+      gone('pier_caps') ? 'the pier caps' : null,
+      ...(outer ? outer.leftOut : []),
+      ...(inner ? inner.leftOut : []),
+    ].filter(Boolean) as string[]
+    return text + excludingSentence(leftOut)
+  }
+  const [description, setDescription] = useCalcState('AssemblySolidBlockWallDemo', 'description', buildAutoDescription)
+  // One saved with a line unticked, before the words knew about that, is the generated text with nothing unticked: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const autoDescription = buildAutoDescription()
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()))
+  const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
+  useEffect(() => {
+    if (autoDescription === lastAutoDescription.current) return
+    if (description === lastAutoDescription.current) setDescription(autoDescription)
+    lastAutoDescription.current = autoDescription
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDescription])
 
   function setRate(layerId: string, unitCost: number) {
     setRateOverrides(prev => ({ ...prev, [layerId]: Math.max(0, unitCost) }))
