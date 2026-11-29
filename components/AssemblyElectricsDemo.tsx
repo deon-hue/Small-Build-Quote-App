@@ -227,7 +227,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
         <label style={{ fontSize: 11, color: '#64748b' }}>Qty</label>
         <NumInput type="number" min={1} value={qty} onChange={e => setQty(Math.max(1, +e.target.value || 1))} style={{ width: 48, fontSize: 12, padding: '3px 5px', border: '1px solid #e2e8f0', borderRadius: 4 }} />
         {r && <span style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: 700, color: '#7ab533' }}>{fmt(totalCost * qty)}</span>}
-        {r && <MaterialsListButtons lines={scheduleLines} title={`${name} — schedule of points`} location={location} description={description} compact />}
+        {r && <MaterialsListButtons qty={qty} lines={scheduleLines} title={`${name} — schedule of points`} location={location} description={description} compact />}
         {onSave && r && (
           <button onClick={() => onSave({ name, qty, location, description, detail, lines: [...enabledMaterialLines, ...labourCostedLines, ...(profitLine ? [profitLine] : [])],
             state: { rooms, wholeHouse, jobSituationId, situations, pointRates, fittingRates, wholeHouseRates, profitPct, rateOverrides, disabledLayerIds: Array.from(disabledLayerIds), labourLines, miscMaterialLines, name, location, qty } })}
