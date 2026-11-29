@@ -46,6 +46,8 @@ interface FrameProps {
   /** the descriptions written from the rooms; '' while the engine has an error */
   descShort: string
   descFull: string
+  /** the same, told which cost lines are unticked, so nothing left out of the price is promised (see lib/switched-off.ts); used instead of descShort / descFull when given */
+  describe?: (off: ReadonlySet<string>, work: { labourPriced: boolean }) => { short: string; full: string }
   hasResult: boolean
   onClose?: () => void
   onSave?: (result: TilingSaveResult) => void
@@ -54,7 +56,7 @@ interface FrameProps {
   children: (ctx: { roomCost: (roomId: string) => number; /** the materials of one part of a room: the lines of that room whose key (the part of the line id before the room) passes the test */ partCost: (roomId: string, test: (key: string) => boolean) => number; /** what the job comes to by kind of cost, the profit and the total (ex VAT), live, for a summary */ totals: CalcTotals }) => { main: React.ReactNode; side: React.ReactNode }
 }
 
-export default function TilingCalcFrame({ id, defaultName, subject, lines, labourTasks, error, warnings, descShort, descFull, hasResult, onClose, onSave, labourTrades, suggestLabour, children }: FrameProps) {
+export default function TilingCalcFrame({ id, defaultName, subject, lines, labourTasks, error, warnings, descShort, descFull, describe, hasResult, onClose, onSave, labourTrades, suggestLabour, children }: FrameProps) {
   const [name, setName] = useCalcState(id, 'name', defaultName)
   const [location, setLocation] = useCalcState(id, 'location', '')
   const [qty, setQty] = useCalcState(id, 'qty', 1)
@@ -114,8 +116,10 @@ export default function TilingCalcFrame({ id, defaultName, subject, lines, labou
   // The customer's description follows the rooms until it's edited by hand
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(id, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(id, 'detailOverride', null)
-  const description = descriptionOverride ?? descShort
-  const detail = detailOverride ?? descFull
+  // (labour priced: an unticked material is then "supply not included, we fit it", not "not included")
+  const written = describe?.(disabledLayerIds, { labourPriced: labourCostedLines.length > 0 })
+  const description = descriptionOverride ?? written?.short ?? descShort
+  const detail = detailOverride ?? written?.full ?? descFull
 
   const box: React.CSSProperties = { width: '100%', fontSize: 12, lineHeight: 1.5, color: '#1e293b', padding: '6px 9px', border: '1px solid #e2e8f0', borderRadius: 5, boxSizing: 'border-box', resize: 'vertical', fontFamily: 'inherit' }
   const following = (override: string | null, reset: () => void, what: string) => override === null

@@ -23,7 +23,8 @@ import {
 import { describeMonoPitchRoof, describeMonoPitchRoofShort } from '@/lib/mono-pitch-roof-description'
 import { suggestMonoPitchRoofLabour, suggestRoofExtrasLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { useRoofExtras, CeilingSection, RoofJoinPanel } from '@/components/RoofExtras'
-import { calculateRoofJoin, describeRoofJoin, isRoofJoin, ROOF_JOIN_LABEL, type RoofJoinGeometry, type RoofJoinKind } from '@/lib/roof-extras'
+import { calculateRoofJoin, describeRoofJoin, roofJoinLeftOut, isRoofJoin, ROOF_JOIN_LABEL, type RoofJoinGeometry, type RoofJoinKind, type RoofJoinOff } from '@/lib/roof-extras'
+import { switchedOff, type LineMatch } from '@/lib/switched-off'
 import { roofJoinLayers } from '@/lib/roof-extras-layers'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
 import {
@@ -199,7 +200,7 @@ export default function AssemblyMonoPitchRoofDemo({ onClose, onSave, labourTrade
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [g, rafterSectionLabel, rafterRate, rafterDepthMm, wastePct])
+  }, [g, rafterSectionLabel, rafterRate, rafterDepthMm, wastePct, join])
 
   const costedLines: CostedLine[] = useMemo(() => layers.map(l => {
     const withRate = rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l
@@ -227,7 +228,8 @@ export default function AssemblyMonoPitchRoofDemo({ onClose, onSave, labourTrade
   // normally priced under Roof → Rooflights & Dormers instead.
   const [includeFitting, setIncludeFitting] = useCalcState('AssemblyMonoPitchRoofDemo', 'includeFitting', false)
   const labourSuggestions: LabourSuggestion[] = g ? [...suggestMonoPitchRoofLabour({ ...g, openings }), ...suggestRoofExtrasLabour({ ridgeBeamLm: 0, joins: join ? [{ label: 'high edge', ...join }] : [] })] : []
-  const suggestedLabour = toLabourLines(labourSuggestions, labourTrades, includeFitting)
+  // the task's name goes on the quote: it must not say the rooflights are supplied by anyone (their supply is not in this price)
+  const suggestedLabour = toLabourLines(labourSuggestions.map(s => (s.key === 'mono-fit-rooflights' ? { ...s, task: 'Fit the rooflights' } : s)), labourTrades, includeFitting)
   const [labourOverride, setLabourOverride] = useCalcState<LabourLine[] | null>('AssemblyMonoPitchRoofDemo', 'labourOverride', null)
   const suggestedRef = useRef<LabourLine[]>([])
   suggestedRef.current = suggestedLabour.lines
@@ -250,10 +252,19 @@ export default function AssemblyMonoPitchRoofDemo({ onClose, onSave, labourTrade
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the roof until it's edited by hand
+  // The customer's description follows the roof until it's edited by hand. A line unticked in the breakdown is not promised in it (with labour priced it is still fitted, and only its supply is left out).
+  const labourPriced = labourCostedLines.length > 0
+  const lineIds = allMaterialLines.map(l => l.layerId)
+  const isOff = (m: LineMatch) => switchedOff(lineIds, disabledLayerIds, m)
+  const joinOff: RoofJoinOff = { bearer: isOff('joinHigh-bearer'), fixings: isOff('joinHigh-fixings'), valley: isOff('joinHigh-valley'), trimmers: isOff('joinHigh-trimmers'), protect: isOff('joinHigh-protect') }
   const descInput = g ? {
-    lengthM: g.lengthM, spanM: g.spanM, pitchDeg: g.pitchDeg, rafterCount: g.rafterCount, rafterSectionLabel, highWallConnection, slopeAreaM2: g.slopeAreaM2, ceiling, extraLines: join ? [describeRoofJoin(join)] : [],
+    lengthM: g.lengthM, spanM: g.spanM, pitchDeg: g.pitchDeg, rafterCount: g.rafterCount, rafterSectionLabel, highWallConnection, slopeAreaM2: g.slopeAreaM2, ceiling, extraLines: join ? [describeRoofJoin(join, labourPriced ? {} : joinOff)] : [],
     openings: openings.map(o => ({ kind: o.kind, widthMm: o.widthMm, depthMm: o.depthMm, trimmers: o.trimmers ?? 2 })),
+    off: {
+      rafters: isOff('rafters'), wallPlate: isOff('wall_plate'), ledger: isOff('ledger'), ledgerBolts: isOff('ledger_bolts'), hangers: isOff('hangers'), straps: isOff('straps'),
+      trimmers: isOff('trimmers'), kerbTimber: isOff('kerb_timber'), kerbCladding: isOff('kerb_cladding'), joinTie: isOff(/^joinHigh-(bearer|fixings)$/), other: roofJoinLeftOut([joinOff]),
+    },
+    labourPriced, fittingRooflights: labourCostedLines.some(l => l.layerId === 'suggested-mono-fit-rooflights'),
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyMonoPitchRoofDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyMonoPitchRoofDemo', 'detailOverride', null)

@@ -109,7 +109,8 @@ export function calculateUfh(i: UfhInput): UfhResult {
     lines.push({ id: `pipe|${z.id}`, name: `${zn} — 16mm underfloor heating pipe (${loops} loop${loops === 1 ? '' : 's'}, ${z.spacingMm}mm centres)`, category: 'materials', unit: 'm', unitCost: PIPE_PER_M, qty: round1(pipe), roomId: z.id })
     lines.push({ id: `fix|${z.id}|${z.floor}`, name: `${zn} — ${info.fixingName}`, category: 'materials', unit: 'm²', unitCost: info.fixing, qty: z.areaM2, roomId: z.id })
     lines.push({ id: `fit|${z.id}`, name: `${zn} — lay the pipe (${info.label.split(' (')[0].toLowerCase()})`, category: 'subcontractors', unit: 'm²', unitCost: info.fitRate, qty: z.areaM2, roomId: z.id })
-    lines.push({ id: `actuators|${z.id}`, name: `${zn} — manifold actuators, one per loop`, category: 'materials', unit: 'nr', unitCost: ACTUATOR_EACH, qty: loops, roomId: z.id })
+    // (actuators sit on a manifold: with the manifolds set to 0 there is nothing to put them on)
+    if (!(i.manifoldsOverride !== null && Math.round(i.manifoldsOverride) <= 0)) lines.push({ id: `actuators|${z.id}`, name: `${zn} — manifold actuators, one per loop`, category: 'materials', unit: 'nr', unitCost: ACTUATOR_EACH, qty: loops, roomId: z.id })
     lines.push({ id: `stat|${z.id}`, name: `${zn} — room thermostat`, category: 'materials', unit: 'nr', unitCost: THERMOSTAT_EACH, qty: 1, roomId: z.id })
   }
 

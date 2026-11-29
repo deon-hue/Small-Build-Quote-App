@@ -14,6 +14,7 @@ import { useCalcState } from '@/components/calc-state'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import { calculateUfh, UFH_FLOORS, SPACINGS_MM, MAX_LOOP_M, type UfhFloor, type UfhZone, type UfhResult } from '@/lib/ufh-units'
 import { describeUfh, describeUfhShort, type UfhDescriptionInput } from '@/lib/ufh-description'
+import { switchedOff } from '@/lib/switched-off'
 import { fmt } from '@/lib/utils'
 import PlanRoomsBar from '@/components/PlanRoomsBar'
 import type { PlanRoomInfo } from '@/lib/rooms-from-walls'
@@ -42,6 +43,9 @@ export const LAID: Record<UfhFloor, string> = {
   overlay: 'in low-profile overlay panels',
   joisted: 'between the joists on spreader plates',
 }
+
+/** how the pipe is laid when neither the floor fixing (clip rail, panels or plates) nor laying it is priced, so it is not claimed */
+const PLAIN_LAID: Record<UfhFloor, string> = { screed: 'in the screed', overlay: 'over the existing floor', joisted: 'between the joists' }
 
 const uid = () => Math.random().toString(36).slice(2, 9)
 
@@ -141,8 +145,22 @@ export default function AssemblyUfhDemo({ onClose, onSave, labourTrades = [], ex
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the zones until it's edited by hand
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const zoneWords = (zoneId: string, floor: UfhFloor) => {
+    const fixingOff = switchedOff(lineIds, disabledLayerIds, `fix|${zoneId}`)
+    return {
+      // the fixing is still fitted while the laying is priced, so how the pipe is laid is still said then
+      laid: fixingOff && gone(`fit|${zoneId}`) ? PLAIN_LAID[floor] : LAID[floor],
+      ...(fixingOff ? { fixingOff: UFH_FLOORS[floor].fixingName.toLowerCase() } : {}),
+      pipeOff: gone(`pipe|${zoneId}`), layOff: gone(`fit|${zoneId}`), actuatorsOff: gone(`actuators|${zoneId}`), thermostatOff: gone(`stat|${zoneId}`),
+    }
+  }
+  const manifoldsOff = lineIds.filter(id => id.startsWith('manifold|') && disabledLayerIds.has(id)).length
   const descInput: UfhDescriptionInput | null = r ? {
-    zones: r.zoneSummaries.map(s => { const z = zones.find(x => x.id === s.zoneId)!; return { name: s.name, areaM2: s.areaM2, laid: LAID[z.floor], spacingMm: z.spacingMm, loops: s.loops } }),
+    zones: r.zoneSummaries.map(s => { const z = zones.find(x => x.id === s.zoneId)!; return { name: s.name, areaM2: s.areaM2, spacingMm: z.spacingMm, loops: s.loops, ...zoneWords(z.id, z.floor) } }),
+    off: { manifolds: manifoldsOff, wiring: gone('wiring'), mixing: gone('mixing'), manifoldFit: gone('manifold-fit'), commission: gone('commission') },
     totalAreaM2: r.totalAreaM2, manifolds: r.manifolds, mixingGroup, commission,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
@@ -206,7 +224,7 @@ export default function AssemblyUfhDemo({ onClose, onSave, labourTrades = [], ex
 
       {/* An engine error is a banner above the controls, never instead of them: typing a value digit by digit passes through invalid ones. */}
       {!result.ok && <div style={{ color: '#c0392b', fontSize: 12, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '6px 10px', marginBottom: 10 }}>⚠ {result.error}</div>}
-      {r && r.warnings.map((w, i) => (
+      {r && [...(r.zoneSummaries.length > 0 && r.manifolds === 0 ? ['The manifolds are set to 0: no manifold, actuators, fitting, mixing group, wiring centre or commissioning is priced, and the words list the manifold and commissioning as not included.'] : []), ...r.warnings].map((w, i) => (
         <div key={i} style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 4, padding: '4px 8px', marginBottom: 6 }}>⚠ {w}</div>
       ))}
 

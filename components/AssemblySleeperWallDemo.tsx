@@ -14,10 +14,11 @@
  * calculateSleeperWallGeometry in lib/assembly-calc.ts.
  */
 
-import React, { useMemo, useState, useEffect } from 'react'
+import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import {
   calculateSleeperWallGeometry, calculateSleeperWallCost,
   type SleeperWallInput, type SleeperWallGeometry, type SleeperVentType, type DwarfFoundationType,
@@ -31,7 +32,7 @@ import {
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
   MaterialsListButtons,
 } from '@/components/assembly-ui'
-import { CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE } from '@/components/AssemblyMasonryWallDemo'
+import { CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, excludingSentence, mortarLeftOut, labourIsPriced, notSupplied } from '@/components/AssemblyMasonryWallDemo'
 
 // Sample rates, like every calculator here — editable per line in the breakdown until Back
 // Office products/plant replace them.
@@ -155,25 +156,58 @@ export default function AssemblySleeperWallDemo({ onClose, onSave, labourTrades 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lengthMm, topAboveGroundMm, laid, blockWidthMm, foundationType, trenchWidthMm, foundationDepthMm, concreteThicknessMm, concreteTopBelowGroundMm, hardcoreThicknessMm, ventSpacingMm, ventType])
 
-  function buildAutoDescription(): string {
-    const g = geometryResult.ok ? geometryResult.geometry : null
-    const thick = g ? g.thicknessMm : (laid === 'flat' ? 215 : blockWidthMm)
-    const found = foundationType === 'strip'
-      ? `${trenchWidthMm}mm wide strip foundation, ${concreteThicknessMm}mm concrete`
-      : `${trenchWidthMm}mm wide trench-fill foundation`
-    let text = `${(lengthMm / 1000).toFixed(2)}m long single-skin sleeper wall supporting block and beam flooring, ${blockWidthMm}mm dense concrete blocks laid ${laid === 'flat' ? 'flat' : 'on their side'} (${thick}mm thick), built up${g ? ` ${g.wallHeightMm}mm` : ''} from a ${found}, ${(foundationDepthMm / 1000).toFixed(2)}m deep, to the underside of the beams ${topAboveGroundMm}mm above ground.`
-    if (ventSpacingMm > 0 && g && g.ventCount > 0) {
-      text += ` ${g.ventCount} × ${VENT_LABEL[ventType].toLowerCase()} ventilation hole${g.ventCount !== 1 ? 's' : ''} through the wall at up to ${(ventSpacingMm / 1000).toFixed(2)}m centres.`
-    }
-    return text
-  }
-  const [description, setDescription] = useCalcState('AssemblySleeperWallDemo', 'description', buildAutoDescription)
-
   const layers = useMemo(() => {
     if (!geometryResult.ok) return []
     const base = buildSleeperLayers({ wastePct, blockWidthMm, laid, ventType, g: geometryResult.geometry, hardcore: hardcoreThicknessMm > 0 })
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, blockWidthMm, laid, ventType, hardcoreThicknessMm, rateOverrides])
+
+  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed; with labour priced we still build or fit it, so only its supply is left out.
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
+    const g = geometryResult.ok ? geometryResult.geometry : null
+    const ids = layers.map(l => l.id)
+    const out = (id: string) => switchedOff(ids, off, id)
+    const gone = (id: string) => !labour && out(id)   // the materials: with labour priced they are still built or fitted
+    const left = (id: string, what: string, weStill: string) => (out(id) ? notSupplied(what, weStill, labour) : null)
+    const noBlocks = gone('blocks'), noConcrete = gone('concrete')
+    const thick = g ? g.thicknessMm : (laid === 'flat' ? 215 : blockWidthMm)
+    const found = foundationType === 'strip'
+      ? `${trenchWidthMm}mm wide strip foundation, ${concreteThicknessMm}mm concrete`
+      : `${trenchWidthMm}mm wide trench-fill foundation`
+    const head = `${(lengthMm / 1000).toFixed(2)}m long single-skin sleeper wall supporting block and beam flooring`
+    const deep = `${(foundationDepthMm / 1000).toFixed(2)}m deep`
+    const beams = `the underside of the beams ${topAboveGroundMm}mm above ground`
+    let text = noBlocks
+      ? (noConcrete ? `${head}, with ${beams}.` : `${head}: ${found}, ${deep}, with ${beams}.`)
+      : `${head}, ${blockWidthMm}mm dense concrete blocks laid ${laid === 'flat' ? 'flat' : 'on their side'} (${thick}mm thick), built up${g ? ` ${g.wallHeightMm}mm` : ''}${noConcrete ? '' : ` from a ${found}, ${deep},`} to ${beams}.`
+    // the formed openings are part of the blockwork; the pipe sleeves are a line of their own
+    if (ventSpacingMm > 0 && g && g.ventCount > 0 && !(noBlocks && ventType === 'opening')) {
+      text += ` ${g.ventCount} ${gone('vent_pipes') ? '' : `× ${VENT_LABEL[ventType].toLowerCase()} `}ventilation hole${g.ventCount !== 1 ? 's' : ''} through the wall at up to ${(ventSpacingMm / 1000).toFixed(2)}m centres.`
+    }
+    const leftOut = [
+      // digging and carting away are plant, not materials: unticked they are not included, whatever the labour
+      out('excavation') ? 'the excavation' : null,
+      out('spoil') ? 'taking the spoil away' : null,
+      left('hardcore', 'the hardcore', 'lay it'),
+      left('concrete', 'the foundation concrete', 'pour it'),
+      left('blocks', 'the blocks', 'lay them'),
+      mortarLeftOut(out('cement'), out('sand'), '', labour),
+      left('vent_pipes', 'the 100mm pipe sleeves', 'fit them'),
+    ].filter(Boolean) as string[]
+    return text + excludingSentence(leftOut)
+  }
+  const [description, setDescription] = useCalcState('AssemblySleeperWallDemo', 'description', () => buildAutoDescription())
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const autoDescription = buildAutoDescription()
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
+  const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
+  useEffect(() => {
+    if (autoDescription === lastAutoDescription.current) return
+    if (description === lastAutoDescription.current) setDescription(autoDescription)
+    lastAutoDescription.current = autoDescription
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDescription])
 
   function setRate(layerId: string, unitCost: number) {
     setRateOverrides(prev => ({ ...prev, [layerId]: Math.max(0, unitCost) }))

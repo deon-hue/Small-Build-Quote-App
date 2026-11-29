@@ -13,6 +13,7 @@ import React, { useMemo, useState, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import DiggerOnSiteSection from '@/components/DiggerOnSiteSection'
 import { planDigger, diggerLayers } from '@/lib/digger-on-site'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
@@ -28,6 +29,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
+import { labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 import { costFromBasics, type PricedFromBasics } from '@/components/assembly-basics-pricing'
 import type { AssemblyBasics } from '@/lib/assembly-basics'
 
@@ -170,8 +172,14 @@ export default function AssemblyPiledFoundationDemo({ onClose, onSave, labourTra
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the foundation until it's edited by hand
-  const descInput = g ? { lengthM: g.lengthM, pileCount: g.pileCount, pileDiameterMm: pileDiaMm, pileDepthMm, beamWidthMm: beamW, beamDepthMm: beamD, concreteMix: mix, voidFormer, blindingMm } : null
+  // The customer's description follows the foundation until it's edited by hand; a cost line unticked in the breakdown is not claimed
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
+  const off = {
+    piles: gone('piles'), rig: gone('rig'), excavator: gone('excavator'), spoil: gone('spoil'), blinding: gone('blinding'), voidFormer: gone('void'),
+    formwork: gone('formwork'), cage: gone('cage'), concrete: gone('concrete'), compaction: gone('plate'),
+  }
+  const descInput = g ? { lengthM: g.lengthM, pileCount: g.pileCount, pileDiameterMm: pileDiaMm, pileDepthMm, beamWidthMm: beamW, beamDepthMm: beamD, concreteMix: mix, voidFormer, blindingMm, off, labour: labourIsPriced(labourLines, labourTrades) } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyPiledFoundationDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyPiledFoundationDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describePiledFoundationShort(descInput) : '')

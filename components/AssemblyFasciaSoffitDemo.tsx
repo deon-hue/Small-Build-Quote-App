@@ -20,6 +20,7 @@ import {
   type FasciaEdges, type FasciaEdgeRole, type EdgeKey, type BoardMaterial, type FasciaDepth, type SoffitWidth,
 } from '@/lib/fascia-soffit-units'
 import { describeFasciaSoffit, describeFasciaSoffitShort } from '@/lib/fascia-soffit-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestFasciaSoffitLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -40,9 +41,12 @@ interface Props {
 
 const EDGE_ROLE_LABEL: Record<FasciaEdgeRole, string> = { eaves: 'Eaves', verge: 'Verge / gable', none: 'None (wall, or nothing)' }
 
+// No painting is priced, so neither the cost lines nor the choices call a timber board painted
+const unpainted = (label: string) => label.replace(BOARD_MATERIAL_LABEL.timber, 'Timber')
+
 function materialLineToLayer(l: { id: string; name: string; qty: number; unit: string; rate: number }, wastePct: number): AssemblyLayerDef {
   const isCount = l.unit === 'nr'
-  return { id: l.id, name: l.name, category: 'materials', source: 'fixed', fixedQty: l.qty, unit: l.unit, unitCost: l.rate, roundToWhole: isCount, wastePct: isCount ? 0 : wastePct }
+  return { id: l.id, name: unpainted(l.name), category: 'materials', source: 'fixed', fixedQty: l.qty, unit: l.unit, unitCost: l.rate, roundToWhole: isCount, wastePct: isCount ? 0 : wastePct }
 }
 
 export default function AssemblyFasciaSoffitDemo({ onClose, onSave, labourTrades = [], externalLengthMm, externalWidthMm }: Props) {
@@ -126,12 +130,18 @@ export default function AssemblyFasciaSoffitDemo({ onClose, onSave, labourTrades
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the roof until it's edited by hand
-  const descInput = g ? { eavesLm: g.eavesLm, vergeLm: g.vergeLm, fasciaMaterial, fasciaDepthMm, soffitMaterial, soffitVented, soffitWidthMm, bargeMaterial } : null
+  // The customer's description follows the roof until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = allMaterialLines.map(l => l.layerId)
+  const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = { fascia: isOff('fascia'), soffit: isOff('soffit'), vent: isOff('soffit_vent'), barge: isOff('barge'), corners: isOff('corners'), stopEnds: isOff('stop_ends'), joints: isOff('joints') }
+  const descInput = g ? { eavesLm: g.eavesLm, vergeLm: g.vergeLm, fasciaMaterial, fasciaDepthMm, soffitMaterial, soffitVented, soffitWidthMm, bargeMaterial, off, labourPriced: labourCostedLines.length > 0 } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyFasciaSoffitDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyFasciaSoffitDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeFasciaSoffitShort(descInput) : '')
   const detail = detailOverride ?? (descInput ? describeFasciaSoffit(descInput) : '')
+
+  // timber boards are in the price, and there is no painting line
+  const timberPriced = !!g && ((g.eavesLm > 0 && ((fasciaMaterial === 'timber' && !off.fascia) || (soffitMaterial === 'timber' && !off.soffit))) || (g.vergeLm > 0 && bargeMaterial === 'timber' && !off.barge))
 
   const numInput = (v: number, set: (n: number) => void, min = 0) => (
     <NumInput type="number" min={min} value={v} onChange={e => set(Math.max(min, +e.target.value || 0))} style={propInput} />
@@ -195,7 +205,7 @@ export default function AssemblyFasciaSoffitDemo({ onClose, onSave, labourTrades
         <div>
           {g && (<>
             <FasciaPlanSvg lengthMm={lengthMm} widthMm={widthMm} edges={edges} />
-            {g.warnings.map((w, i) => (
+            {[...g.warnings, ...(timberPriced ? ['No painting is priced here: if the timber boards are to be painted on site, add the painting separately.'] : [])].map((w, i) => (
               <div key={i} style={{ fontSize: 11, color: '#c0392b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '4px 8px', marginTop: 6 }}>⚠ {w}</div>
             ))}
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8, lineHeight: 1.5 }}>
@@ -224,7 +234,7 @@ export default function AssemblyFasciaSoffitDemo({ onClose, onSave, labourTrades
           <CollapsibleSection title="Fascia and soffit (eaves)" borderColor="#bae6fd">
             <PropRow label="Fascia material">
               <select value={fasciaMaterial} onChange={e => setFasciaMaterial(e.target.value as BoardMaterial)} style={propInput}>
-                {(Object.entries(BOARD_MATERIAL_LABEL) as [BoardMaterial, string][]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {(Object.entries(BOARD_MATERIAL_LABEL) as [BoardMaterial, string][]).map(([k, v]) => <option key={k} value={k}>{unpainted(v)}</option>)}
               </select>
             </PropRow>
             <div style={{ marginTop: 6 }}>
@@ -238,7 +248,7 @@ export default function AssemblyFasciaSoffitDemo({ onClose, onSave, labourTrades
             <div style={{ marginTop: 6 }}>
               <PropRow label="Soffit material">
                 <select value={soffitMaterial} onChange={e => setSoffitMaterial(e.target.value as BoardMaterial)} style={propInput}>
-                  {(Object.entries(BOARD_MATERIAL_LABEL) as [BoardMaterial, string][]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {(Object.entries(BOARD_MATERIAL_LABEL) as [BoardMaterial, string][]).map(([k, v]) => <option key={k} value={k}>{unpainted(v)}</option>)}
                 </select>
               </PropRow>
             </div>
@@ -262,7 +272,7 @@ export default function AssemblyFasciaSoffitDemo({ onClose, onSave, labourTrades
           <CollapsibleSection title="Barge board (verge)" borderColor="#bae6fd">
             <PropRow label="Barge board material">
               <select value={bargeMaterial} onChange={e => setBargeMaterial(e.target.value as BoardMaterial)} style={propInput}>
-                {(Object.entries(BOARD_MATERIAL_LABEL) as [BoardMaterial, string][]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {(Object.entries(BOARD_MATERIAL_LABEL) as [BoardMaterial, string][]).map(([k, v]) => <option key={k} value={k}>{unpainted(v)}</option>)}
               </select>
             </PropRow>
           </CollapsibleSection>

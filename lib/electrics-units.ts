@@ -88,16 +88,16 @@ export const DEFAULT_SITUATIONS: Situation[] = [
 ]
 
 /** Special fittings: the point is charged as normal, and fitting a chandelier or similar is an extra install charge on top. */
-export interface FittingType { id: string; name: string; plural: string; installRate: number }
+export interface FittingType { id: string; name: string; plural: string; installRate: number; /** a sample price of the fitting itself, put on one the AI quote says we supply (the scope never gives a price) */ sampleSupply: number }
 
 export const FITTING_TYPES: FittingType[] = [
-  { id: 'chandelier', name: 'Chandelier', plural: 'chandeliers', installRate: 120 },
-  { id: 'pendant-cluster', name: 'Pendant cluster / breakfast bar pendants', plural: 'pendant clusters', installRate: 80 },
-  { id: 'feature-wall-light', name: 'Feature wall light', plural: 'feature wall lights', installRate: 35 },
-  { id: 'picture-light', name: 'Picture light', plural: 'picture lights', installRate: 30 },
-  { id: 'led-strip', name: 'LED strip run', plural: 'LED strip runs', installRate: 45 },
-  { id: 'feature-fan', name: 'Feature ceiling fan', plural: 'feature ceiling fans', installRate: 90 },
-  { id: 'other-fitting', name: 'Other special fitting', plural: 'other special fittings', installRate: 60 },
+  { id: 'chandelier', sampleSupply: 250, name: 'Chandelier', plural: 'chandeliers', installRate: 120 },
+  { id: 'pendant-cluster', sampleSupply: 150, name: 'Pendant cluster / breakfast bar pendants', plural: 'pendant clusters', installRate: 80 },
+  { id: 'feature-wall-light', sampleSupply: 60, name: 'Feature wall light', plural: 'feature wall lights', installRate: 35 },
+  { id: 'picture-light', sampleSupply: 40, name: 'Picture light', plural: 'picture lights', installRate: 30 },
+  { id: 'led-strip', sampleSupply: 50, name: 'LED strip run', plural: 'LED strip runs', installRate: 45 },
+  { id: 'feature-fan', sampleSupply: 120, name: 'Feature ceiling fan', plural: 'feature ceiling fans', installRate: 90 },
+  { id: 'other-fitting', sampleSupply: 80, name: 'Other special fitting', plural: 'other special fittings', installRate: 60 },
 ]
 
 export const FITTING_BY_ID: Record<string, FittingType> = Object.fromEntries(FITTING_TYPES.map(f => [f.id, f]))
@@ -127,6 +127,8 @@ export interface ElectricsFitting {
   supply: 'client' | 'us'
   /** the price of the fitting itself when we supply it (a provisional sum), £ each */
   fittingCost: number
+  /** fittingCost is a SAMPLE put in by the AI quote (it is never told a price): shown on the line until a price is typed */
+  samplePrice?: boolean
   /** set when this fitting was marked on a Take-off plan point: it follows that point */
   planPointId?: string
 }
@@ -233,8 +235,9 @@ export function calculateElectrics(input: ElectricsInput): ElectricsResult {
       const rate = input.fittingRates[f.typeId] ?? ft?.installRate ?? 0
       lines.push({ id: `fit|${room.id}|${f.id}`, name: `${rn} — install ${label}${f.supply === 'client' ? ' (client-supplied)' : ''}`, category: 'subcontractors', unit: 'nr', unitCost: money(rate * uplift), qty: f.count, roomId: room.id })
       if (f.supply === 'us') {
-        lines.push({ id: `fitmat|${room.id}|${f.id}`, name: `${rn} — ${label} (supplied by us${f.fittingCost > 0 ? '' : ' — price to be added'})`, category: 'materials', unit: 'nr', unitCost: money(f.fittingCost), qty: f.count, roomId: room.id })
+        lines.push({ id: `fitmat|${room.id}|${f.id}`, name: `${rn} — ${label} (supplied by us${f.fittingCost > 0 ? (f.samplePrice ? ' — sample price, check it' : '') : ' — price to be added'})`, category: 'materials', unit: 'nr', unitCost: money(f.fittingCost), qty: f.count, roomId: room.id })
         if (!(f.fittingCost > 0)) warnings.push(`The fitting "${label}" in ${rn} is supplied by us but has no price yet.`)
+        else if (f.samplePrice) warnings.push(`The fitting "${label}" in ${rn} is priced at a sample £${f.fittingCost} each: type the price of the one the client is having.`)
       }
       roomFittings += f.count
     }

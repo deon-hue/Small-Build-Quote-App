@@ -13,12 +13,13 @@
  * calculateSolidBlockGeometry in lib/assembly-calc.ts.
  */
 
-import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
+import { usePlanWallOpenings, openingName } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
-import React, { useMemo, useState, useEffect } from 'react'
+import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import {
   calculateSolidBlockGeometry, calculateSolidBlockWallCost,
   type SolidBlockWallInput, type BlockLaid, type AssemblyOpening, type AssemblyLayerDef, type CostedLine,
@@ -33,6 +34,7 @@ import {
 } from '@/components/assembly-ui'
 import {
   FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, MasonryElevationSvg,
+  excludingSentence, mortarLeftOut, insideFinishPriced, outsideFinishPriced, labourIsPriced, notSupplied,
   type FinishType, type FinishTypeConfig, type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
@@ -174,25 +176,6 @@ export default function AssemblySolidBlockWallDemo({ laidDefault = 'flat', onClo
   }
   const noSidesLayers = useMemo(() => new Set<string>(), [])
 
-  function buildAutoDescription(): string {
-    const thickness = laid === 'flat' ? 215 : blockWidthMm
-    const parts = [
-      `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high external solid blockwork wall, ${thickness}mm thick`,
-      `${BLOCK[blockType].label.toLowerCase()} ${blockWidthMm}mm laid ${laid === 'flat' ? 'flat' : 'on its side'}`,
-      externalFinish === 'none' ? 'no outside finish' : `${EXTERNAL_FINISH_CONFIG[externalFinish].label.toLowerCase()} outside`,
-      internalFinish === 'none' ? 'no inside finish' : `${FINISH_TYPE_CONFIG[internalFinish].label.toLowerCase()} inside`,
-    ]
-    if (coping) parts.push('concrete coping')
-    let text = parts.join(', ') + '.'
-    if (pierSpacingMm > 0) text += ` Piers ${pierWidthMm}×${pierProjectionMm}mm at up to ${(pierSpacingMm / 1000).toFixed(2)}m centres${pierAtEnds ? ', including the ends' : ''}, ${pierFaces === 2 ? 'both faces' : 'outside face'}.`
-    if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
-      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
-    }
-    return text
-  }
-  const [description, setDescription] = useCalcState('AssemblySolidBlockWallDemo', 'description', buildAutoDescription)
-
   const input: SolidBlockWallInput = {
     lengthMm, heightMm, blockWidthMm, laid, openings,
     pierSpacingMm, pierWidthMm, pierProjectionMm, pierFaces, pierAtEnds,
@@ -216,6 +199,61 @@ export default function AssemblySolidBlockWallDemo({ laidDefault = 'flat', onClo
     })
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, blockType, blockWidthMm, laid, externalFinish, internalFinish, coping, rateOverrides])
+
+  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed; with labour priced we still build or fit it, so only its supply is left out.
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
+    const ids = layers.map(l => l.id)
+    const out = (id: string) => switchedOff(ids, off, id)
+    const gone = (id: string) => !labour && out(id)
+    const noBlocks = gone('blocks')
+    // piers are only described when the settings give some pier blocks (none when no pier fits the wall, or a pier has no size)
+    const hasPiers = pierSpacingMm > 0 && (!geometryResult.ok || geometryResult.geometry.pierBlockCount > 0)
+    const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, ids, off, labour)
+    const inner = internalFinish === 'none' ? null : insideFinishPriced(internalFinish, ids, off, ' inside', labour)
+    const thickness = laid === 'flat' ? 215 : blockWidthMm
+    const parts = [
+      `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high external solid blockwork wall, ${thickness}mm thick`,
+      noBlocks ? null : `${BLOCK[blockType].label.toLowerCase()} ${blockWidthMm}mm laid ${laid === 'flat' ? 'flat' : 'on its side'}`,
+      !outer ? 'no outside finish' : outer.claim && `${outer.claim} outside`,
+      !inner ? 'no inside finish' : inner.claim && `${inner.claim} inside`,
+    ].filter(Boolean) as string[]
+    if (coping && !gone('coping')) parts.push('concrete coping')
+    // movement joints and bed-joint reinforcement are said when they are priced
+    if (ids.includes('movement_joints') && !gone('movement_joints')) parts.push(`movement joints at up to ${(movementJointSpacingMm / 1000).toFixed(2)}m centres`)
+    if (ids.includes('bed_reinforcement') && !gone('bed_reinforcement')) parts.push(reinforceEveryNCourses === 1 ? 'bed-joint reinforcement in every course' : `bed-joint reinforcement every ${reinforceEveryNCourses} courses`)
+    let text = parts.join(', ') + '.'
+    if (hasPiers && !noBlocks) text += ` Piers ${pierWidthMm}×${pierProjectionMm}mm at up to ${(pierSpacingMm / 1000).toFixed(2)}m centres${pierAtEnds ? ', including the ends' : ''}, ${pierFaces === 2 ? 'both faces' : 'outside face'}.`
+    if (openings.length) {
+      const list = openings.map(o => `${openingName(o)} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
+    }
+    const blocksName = !hasPiers ? 'the blocks' : labour ? 'the blocks, piers included' : 'the blocks (the piers included)'
+    const leftOut = [
+      out('blocks') ? notSupplied(blocksName, 'lay them', labour) : null,
+      mortarLeftOut(out('cement'), out('sand'), '', labour),
+      openings.length && out('lintel') ? notSupplied('the lintels over the openings', 'fit them', labour) : null,
+      out('dpc') ? notSupplied('the damp-proof course', 'lay it', labour) : null,
+      out('coping') ? notSupplied('the concrete coping', 'fit it', labour) : null,
+      out('pier_caps') ? notSupplied('the pier caps', 'fit them', labour) : null,
+      out('movement_joints') ? (labour ? notSupplied('the movement joint materials', 'form the joints', labour) : 'the movement joints') : null,
+      out('bed_reinforcement') ? notSupplied('the bed-joint reinforcement', 'lay it', labour) : null,
+      ...(outer ? outer.leftOut : []),
+      ...(inner ? inner.leftOut : []),
+    ].filter(Boolean) as string[]
+    return text + excludingSentence(leftOut)
+  }
+  const [description, setDescription] = useCalcState('AssemblySolidBlockWallDemo', 'description', () => buildAutoDescription())
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const autoDescription = buildAutoDescription()
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
+  const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
+  useEffect(() => {
+    if (autoDescription === lastAutoDescription.current) return
+    if (description === lastAutoDescription.current) setDescription(autoDescription)
+    lastAutoDescription.current = autoDescription
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDescription])
 
   function setRate(layerId: string, unitCost: number) {
     setRateOverrides(prev => ({ ...prev, [layerId]: Math.max(0, unitCost) }))
@@ -278,6 +316,9 @@ export default function AssemblySolidBlockWallDemo({ laidDefault = 'flat', onClo
   }
 
   const g = geometryResult.ok ? geometryResult.geometry : null
+  // piers with no width or projection add no blocks (and are not described), yet each still gets a cap when there is coping
+  const choiceWarnings = g && g.pierCount > 0 && g.pierBlockCount === 0
+    ? [`The piers have no width or no projection, so no pier blocks are priced and the quote does not mention piers${coping && !disabledLayerIds.has('pier_caps') ? ' (a cap for each is still priced: give the piers a size, or untick the pier caps)' : ''}.`] : []
   const numInput = (v: number, set: (n: number) => void, min = 0) => (
     <NumInput type="number" min={min} value={v} onChange={e => set(Math.max(min, +e.target.value || 0))} style={propInput} />
   )
@@ -357,9 +398,9 @@ export default function AssemblySolidBlockWallDemo({ laidDefault = 'flat', onClo
               pierCount={g.pierCount} pierWidthMm={pierWidthMm} pierProjectionMm={pierProjectionMm}
               pierFaces={pierFaces} pierAtEnds={pierAtEnds}
             />
-            {g.warnings.length > 0 && (
+            {g.warnings.length + choiceWarnings.length > 0 && (
               <div style={{ marginTop: 6 }}>
-                {g.warnings.map((w, i) => (
+                {[...g.warnings, ...choiceWarnings].map((w, i) => (
                   <div key={i} style={{ fontSize: 11, color: '#c0392b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '4px 8px', marginBottom: 3 }}>
                     ⚠ {w}
                   </div>

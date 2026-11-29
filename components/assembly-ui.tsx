@@ -7,6 +7,8 @@
 // callbacks. Each calculator component supplies its own geometry, layer list, and elevation
 // drawing; everything here is what stays identical across all of them.
 
+import { useCalcQty } from '@/components/calc-state'
+import { qtyOf, scaleLines, qtyDescription } from '@/lib/assembly-qty'
 import React, { useEffect, useRef, useState } from 'react'
 import NumInput from '@/components/NumInput'
 import { createPortal } from 'react-dom'
@@ -54,7 +56,9 @@ export function CollapsibleSection({ title, borderColor = '#bae6fd', defaultOpen
 // possibly-unsaved calculation) and on a quote's sub-phase (its last-saved snapshot). Only
 // materials-category lines make sense here (labour/profit aren't something you buy), so
 // this filters defensively even though every caller today already passes materials only.
-export function MaterialsListButtons({ lines, title, location, description, compact }: {
+export function MaterialsListButtons({ lines, title, location, description: words, compact, qty: ownQty }: {
+  /** how many of this the list is for, when the calculator keeps its Qty outside the saved state */
+  qty?: number
   lines: CostedLine[]
   title: string
   location?: string
@@ -62,7 +66,11 @@ export function MaterialsListButtons({ lines, title, location, description, comp
   /** Smaller icon-only buttons for a tight header row, vs. labelled buttons for a summary panel. */
   compact?: boolean
 }) {
-  const materials = lines.filter(l => l.category === 'materials')
+  // the materials for as many as the calculator's Qty says, as the saved quote has them
+  const calcQty = useCalcQty()
+  const qty = qtyOf(ownQty ?? calcQty)
+  const materials = scaleLines(lines.filter(l => l.category === 'materials'), qty)
+  const description = words === undefined ? undefined : qtyDescription(words, qty)
   const [asking, setAsking] = useState(false)
   // for the suppliers, a line linked to a Back Office product is asked for as that product, in its own unit (and whole packs), not in the calculator's unit
   const rlinks = useRateLinks()

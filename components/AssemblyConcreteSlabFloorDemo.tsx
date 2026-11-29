@@ -21,6 +21,7 @@ import {
   PLATE_PER_DAY, POWER_FLOAT_PER_DAY, MUCKAWAY_PER_M3, INSULATION_THICKNESSES_MM, INSULATION_PER_M2, type SlabMix, type ConcreteSlabGeometry,
 } from '@/lib/concrete-slab-floor'
 import { describeConcreteSlabFloor, describeConcreteSlabFloorShort } from '@/lib/concrete-slab-floor-description'
+import { switchedOff, type LineMatch } from '@/lib/switched-off'
 import { suggestConcreteSlabFloorLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -161,10 +162,16 @@ export default function AssemblyConcreteSlabFloorDemo({ onClose, onSave, labourT
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the floor until it's edited by hand
+  // The customer's description follows the floor until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = materialLines.map(l => l.layerId)
+  const isOff = (m: LineMatch) => switchedOff(lineIds, disabledLayerIds, m)
+  const off = {
+    excavator: isOff('excavator'), spoil: isOff('spoil'), hardcore: isOff('hardcore'), blinding: isOff('blinding'), dpm: isOff('dpm'), insulation: isOff('insulation'),
+    edgeStrip: isOff('edge-strip'), mesh: isOff('mesh'), spacers: isOff('spacers'), concrete: isOff('concrete'), pump: isOff(/^pump-/), barrows: isOff('barrows'), powerFloat: isOff('power-float'),
+  }
   const descInput = g ? {
     areaM2: g.areaM2, digDepthMm, hardcoreMm, blindingMm, dpm: g.dpmAreaM2 > 0, insulationMm: g.insulationMm, slabMm, mix, meshLayers: g.meshLayers, edgeStrip: g.edgeStripLm > 0,
-    powerFloat: g.powerFloatDays > 0, placing: placingMethod, insulated,
+    powerFloat: g.powerFloatDays > 0, placing: placingMethod, insulated, off, labourPriced: labourCostedLines.length > 0,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

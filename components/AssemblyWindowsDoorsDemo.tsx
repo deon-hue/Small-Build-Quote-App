@@ -12,7 +12,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useCalcState } from '@/components/calc-state'
 import type { CostedLine } from '@/lib/assembly-calc'
 import {
-  calculateWindowsDoors, newOpening, unitPrice, mergePlanOpenings, planOpeningSig, KINDS, KIND_BY_ID, isInternalDoor, isWindow, kindInScope, DEFAULT_WD_SITUATIONS,
+  calculateWindowsDoors, newOpening, unitPrice, mergePlanOpenings, planOpeningSig, currentKind, KINDS, KIND_BY_ID, isInternalDoor, isWindow, kindInScope, DEFAULT_WD_SITUATIONS,
   MATERIAL_LABEL, GLAZING_LABEL, SUPPLY_LABEL, SWING_LABEL, CILL_LABEL,
   WALL_LABEL, FORMED_LABEL, LINTEL_LABEL, LINTELS_FOR, BEAM_SIZES, DEFAULT_BEAM, defaultWork, defaultLintel, withSteel, openingSteel, beamListName,
   type OpeningWork, type OpeningFormed, type WdWall, type LintelKind,
@@ -24,7 +24,8 @@ import WallSteelModal from '@/components/WallSteelModal'
 import WallSteelFields from '@/components/WallSteelFields'
 import { SteelSummaryRow, StockBarsFields, NO_STOCK } from '@/components/OpeningSteelPieces'
 import CalcSummaryCard from '@/components/CalcSummaryCard'
-import { describeWd, describeWdShort, type WdDescriptionInput } from '@/lib/wd-description'
+import { describeWd, describeWdShort, pricedWd, type WdDescriptionInput } from '@/lib/wd-description'
+import { pricedWallSteel } from '@/lib/structural-openings-description'
 import { suggestWindowsDoorsLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
@@ -191,18 +192,39 @@ export default function AssemblyWindowsDoorsDemo({ onClose, onSave, labourTrades
   const r = result.ok ? result.r : null
 
   const count = (g: 'Windows' | 'External doors' | 'Internal doors') => openings.filter(o => KIND_BY_ID[o.kind]?.group === g).reduce((s, o) => s + (o.qty || 0), 0)
-  const descInput: WdDescriptionInput | null = r ? {
-    openings: openings.map(o => ({ ref: o.ref, location: o.location, parts: r.openings.find(x => x.openingId === o.id)?.parts ?? [] })).filter(o => o.parts.length > 0),
-    windows: count('Windows'), externalDoors: count('External doors'), internalDoors: count('Internal doors'),
-    anyProvisional: openings.some(o => o.supply === 'pc'), anyClientSupplied: openings.some(o => o.supply === 'client'), anyClientFurniture: openings.some(o => isInternalDoor(o.kind) && o.ironmongery && o.ironmongerySupply === 'client'), scope,
-    anyOpeningWork: openings.some(o => !!o.work), allOpeningWork: openings.length > 0 && openings.every(o => !!o.work),
-  } : null
+  // the words are written from what is in the schedule: each opening that made a line, with what it is and what goes with it
+  const enginePartsOf = (id: string) => r?.openings.find(x => x.openingId === id)?.parts ?? []
+  const wordsFrom = (listed: WdOpening[], partsOf: (id: string) => string[], unitOff: ReadonlySet<string>, unsealed: ReadonlySet<string>, unsupplied: ReadonlySet<string> = new Set()): WdDescriptionInput => {
+    const worded = listed.map(o => ({ o, parts: partsOf(o.id) })).filter(x => x.parts.length > 0 || unitOff.has(x.o.id))
+    return {
+      openings: worded.filter(x => x.parts.length > 0).map(({ o, parts }) => ({ ref: o.ref, location: o.location, parts })),
+      units: worded.map(({ o }) => ({
+        kind: currentKind(o.kind) as OpeningKind, qty: o.qty, client: o.supply === 'client', lining: o.lining, architrave: o.architrave, ironmongery: o.ironmongery,
+        clientFurniture: o.ironmongerySupply === 'client', existingFrame: o.existingFrame, work: o.work?.formed, ...(unitOff.has(o.id) ? { unitOff: true } : {}), ...(unsealed.has(o.id) ? { unsealed: true } : {}), ...(unsupplied.has(o.id) ? { supplyOff: true } : {}),
+      })),
+      anyProvisional: listed.some(o => o.supply === 'pc' && !unitOff.has(o.id) && !unsupplied.has(o.id)), scope,
+    }
+  }
+  const descInput: WdDescriptionInput | null = r ? wordsFrom(openings, enginePartsOf, new Set(), new Set()) : null
+  /** the words with the unticked cost lines left out: what is not in the price is not promised */
+  const describe = (off: ReadonlySet<string>, work: { labourPriced: boolean }) => {
+    const ids = (r?.lines ?? []).map(l => l.id)
+    // with labour priced, an unticked material is only its supply (rubble, skips, galvanising and offcuts stay not included)
+    const supply = new Set(work.labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id) && !/^(st-)?(rubble|waste|pad-spoil|galv)(?=[-|])|^offcut/.test(l.id)).map(l => l.id) : [])
+    const p = pricedWd(openings, ids, off, {
+      parts: o => calculateWindowsDoors({ openings: [o], jobSituationId, situations: DEFAULT_WD_SITUATIONS, rates: {} }).openings[0]?.parts ?? [],
+      steel: (spec, openingId, gone) => pricedWallSteel(cleanWallSteel(spec), openingId, ids, gone),
+    }, supply)
+    const d: WdDescriptionInput = { ...wordsFrom(p.views, id => p.parts[id] ?? enginePartsOf(id), p.unitOff, p.unsealed, p.unsupplied), notIncluded: p.notIncluded, engineerOff: p.engineerOff, supply: p.supply }
+    return { short: describeWdShort(d), full: describeWd(d) }
+  }
 
   return (
     <TilingCalcFrame
       id={ID} defaultName={SCOPE_NAME[scope]} subject={SCOPE_NAME[scope].toLowerCase()} lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestWindowsDoorsLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeWdShort(descInput) : ''} descFull={descInput ? describeWd(descInput) : ''}
+      describe={descInput ? describe : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost, partCost, totals }) => ({

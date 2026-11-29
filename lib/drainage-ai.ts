@@ -151,7 +151,7 @@ export function servicesFromScope(spec: unknown): AiServices | null {
     if (work !== 'cap-off') {
       const len = between(raw.lengthM, 0, 500)
       if (len !== null) lengthM = len
-      else assumed.push(`${name || `${UTILITIES[utility].label.toLowerCase()} ${WORK_LABEL[work].toLowerCase()}`}: no trench length stated, so only the utility's charge and the meter box are priced`)
+      else assumed.push(`${name || `${UTILITIES[utility].label.toLowerCase()} ${WORK_LABEL[work].toLowerCase()}`}: no trench length stated, so only the utility's charge is priced (no trench, pipe or meter box)`)
     }
     items.push({ id: 'ai-svc-' + ++seq, name, utility, work, lengthM, dig: digOf(raw.dig), surface: surfaceOf(raw.surface), box: raw.box !== false, chargeOverride: null })
   }

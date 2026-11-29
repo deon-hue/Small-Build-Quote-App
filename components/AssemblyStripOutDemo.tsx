@@ -17,6 +17,7 @@ import {
   type StripRoom, type StripGroup, type StripResult,
 } from '@/lib/strip-out-units'
 import { describeStripOut, describeStripOutShort, type StripDescriptionInput } from '@/lib/strip-out-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestStripOutLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -151,12 +152,17 @@ export default function AssemblyStripOutDemo({ onClose, onSave, labourTrades = [
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the rooms until it's edited by hand
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
   const descInput: StripDescriptionInput | null = r ? {
+    off: { skips: gone('skips'), asbestos: gone('asbestos') },
     rooms: rooms.map(rm => ({
       name: rm.name.trim() || 'Room',
+      dustOff: gone(`dust|${rm.id}`), plumberOff: gone(`plumber|${rm.id}`), electricianOff: gone(`electrician|${rm.id}`),
       items: STRIP_ITEMS.filter(it => (rm.items[it.id] ?? 0) > 0).map(it => it.unit === 'nr' ? `${rm.items[it.id]} ${it.name.toLowerCase().replace(/ \(.*\)$/, '')}` : `${rm.items[it.id]}${unitWord(it, rm.items[it.id])} of ${it.name.toLowerCase().replace(/ \(.*\)$/, '')}`),
-      dust: rm.dust,
-      disconnects: [...(rm.disconnectPlumber ? ['a plumber disconnects and caps off the water and waste'] : []), ...(rm.disconnectElectrician ? ['an electrician disconnects and makes safe'] : [])],
+      dust: rm.dust && !gone(`dust|${rm.id}`),
+      disconnects: [...(rm.disconnectPlumber && !gone(`plumber|${rm.id}`) ? ['a plumber disconnects and caps off the water and waste'] : []), ...(rm.disconnectElectrician && !gone(`electrician|${rm.id}`) ? ['an electrician disconnects and makes safe'] : [])],
     })),
     skips: r.skips, asbestosSurveys,
   } : null

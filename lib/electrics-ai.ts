@@ -57,7 +57,7 @@ export function electricsFromScope(spec: unknown): AiElectrics | null {
         if (count === null) continue
         fittings.push({
           id: 'ai-fit-' + ++seq, typeId, name: typeof fr.name === 'string' ? fr.name.trim().slice(0, 60) : '', count,
-          supply: fr.supply === 'us' ? 'us' : 'client', fittingCost: 0,
+          supply: fr.supply === 'us' ? 'us' : 'client', ...(fr.supply === 'us' ? { fittingCost: FITTING_BY_ID[typeId].sampleSupply, samplePrice: true } : { fittingCost: 0 }),
         })
       }
     }

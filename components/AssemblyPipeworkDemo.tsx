@@ -17,6 +17,7 @@ import {
   type PipeRun, type RunType, type PipeMaterial, type Route, type Situation, type PipeworkResult,
 } from '@/lib/pipework-units'
 import { describePipework, describePipeworkShort, type PipeworkDescriptionInput } from '@/lib/pipework-description'
+import { switchedOff } from '@/lib/switched-off'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import {
@@ -131,9 +132,13 @@ export default function AssemblyPipeworkDemo({ onClose, onSave, labourTrades = [
 
   // The customer's description follows the runs until it's edited by hand
   const priced = runs.filter(x => x.lengthM > 0)
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
   const descInput: PipeworkDescriptionInput | null = r ? {
-    runs: priced.map(x => ({ name: x.name.trim() || RUN_TYPES[x.type].label, what: `${x.size}mm ${x.material} ${RUN_TYPES[x.type].short}`, lengthM: x.lengthM, routed: ROUTED_WORDS[x.route], lagged: x.lagged && RUN_TYPES[x.type].lagging })),
-    totalLm: r.totalLm, valves, boxingLm, pressureTest, hasGas: r.lmByType.gas > 0,
+    runs: priced.map(x => ({ name: x.name.trim() || RUN_TYPES[x.type].label, what: `${x.size}mm ${x.material} ${RUN_TYPES[x.type].short}`, lengthM: x.lengthM, routed: ROUTED_WORDS[x.route], lagged: x.lagged && RUN_TYPES[x.type].lagging, runOff: gone(`run|${x.id}`), lagOff: gone(`lag|${x.id}`) })),
+    totalLm: r.totalLm, valves, boxingLm, pressureTest, hasGas: priced.some(x => x.type === 'gas' && !gone(`run|${x.id}`)),
+    off: { valves: gone('valves'), boxing: gone('boxing'), test: gone('ptest') }, labourPriced: labourCostedLines.length > 0,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

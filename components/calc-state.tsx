@@ -11,10 +11,11 @@
 import React, { createContext, useContext, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { CalcStateSnapshot } from '@/lib/calc-snapshot'
 import { sizeFromValues } from '@/lib/calc-size'
+import { applyQty, qtyOf } from '@/lib/assembly-qty'
 
 export type { CalcStateSnapshot }
 
-interface Ctx { initial?: Record<string, Record<string, unknown>>; record: (ns: string, key: string, value: unknown) => void }
+interface Ctx { initial?: Record<string, Record<string, unknown>>; record: (ns: string, key: string, value: unknown) => void; qty: () => number }
 const CalcCtx = createContext<Ctx | null>(null)
 
 function toPlain(values: Record<string, Record<string, unknown>>): Record<string, Record<string, unknown>> {
@@ -42,9 +43,11 @@ export function CalcScope({ assemblyId, initial, onSave, children }: {
   // when each namespace last wrote a value, so the size a calculator was left at is read from the one on screen (a roof switched from one type to another leaves the old type's values behind)
   const stamps = useRef<Record<string, number>>({})
   const counter = useRef(0)
+  const qty = useRef(1)
   const ctx = useRef<Ctx>({
     initial: initial && initial.id === assemblyId ? initial.values : undefined,
-    record: (ns, key, value) => { (values.current[ns] ??= {})[key] = value; stamps.current[ns] = ++counter.current },
+    record: (ns, key, value) => { (values.current[ns] ??= {})[key] = value; stamps.current[ns] = ++counter.current; if (key === 'qty') qty.current = qtyOf(value) },
+    qty: () => qty.current,
   })
   // The profit % the calculator was set to is its state named profitPct (the electrics calculator keeps it in its own saved state)
   const profitOf = (result: { [k: string]: unknown }): number | undefined => {
@@ -53,9 +56,15 @@ export function CalcScope({ assemblyId, initial, onSave, children }: {
     return typeof st?.profitPct === 'number' ? st.profitPct : undefined
   }
   const wrapped = onSave
-    ? (result: { [k: string]: unknown }) => (onSave as (r: unknown) => void)({ ...result, profitPct: profitOf(result), size: sizeFromValues(values.current, stamps.current), calcState: { id: assemblyId, values: toPlain(values.current) } satisfies CalcStateSnapshot })
+    // (Qty: every line and the words are for that many; what is kept in calcState stays as typed, "for one", so saving again never multiplies twice)
+    ? (result: { [k: string]: unknown }) => (onSave as (r: unknown) => void)({ ...applyQty(result), profitPct: profitOf(result), size: sizeFromValues(values.current, stamps.current), calcState: { id: assemblyId, values: toPlain(values.current) } satisfies CalcStateSnapshot })
     : undefined
   return <CalcCtx.Provider value={ctx.current}>{children(wrapped)}</CalcCtx.Provider>
+}
+
+/** The calculator's Qty as it is on screen (1 outside a calculator): what its printed materials list and price request are multiplied by. Read it while drawing, after the calculator's own state. */
+export function useCalcQty(): number {
+  return useContext(CalcCtx)?.qty() ?? 1
 }
 
 /** Exactly useState, but the value starts from what was saved with the calculator (if anything) and is reported so it can be saved. */

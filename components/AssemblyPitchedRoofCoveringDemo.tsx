@@ -27,6 +27,7 @@ import { calculateGableRoofGeometry, type GableEndTreatment } from '@/lib/gable-
 import { calculateHipRoofGeometry, type HipEndTreatment } from '@/lib/hip-roof'
 import { calculatePitchedRoofCoveringGeometry, ABUTMENT_FLASHING, SOAKER_RATE, CHASE_MATERIALS_RATE, soakerCountFor, type AbutmentFlashing, type PitchedCoveringMaterial, type PitchedRoofCoveringGeometry } from '@/lib/pitched-roof-covering'
 import { describePitchedRoofCovering, describePitchedRoofCoveringShort } from '@/lib/pitched-roof-covering-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestPitchedRoofCoveringLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import {
@@ -191,7 +192,7 @@ export default function AssemblyPitchedRoofCoveringDemo({ onClose, onSave, labou
     }
     // where the new roof joins an existing roof: lead-lined valleys, and the existing tiling made good (a quarter of it replaced, with new battens and membrane)
     if (valleyLm > 0) out.push({ id: 'valley_lead', name: 'Lead-lined valley, with valley boards (the join to the existing roof)', category: 'materials', source: 'fixed', fixedQty: valleyLm, unit: 'lm', unitCost: VALLEY_LEAD_PER_LM, wastePct })
-    if (makeGoodM2 > 0) out.push({ id: 'make_good', name: `Replacement ${MATERIAL_LABEL[material].toLowerCase()}, battens and membrane to make good the existing roof at the join`, category: 'materials', source: 'fixed', fixedQty: makeGoodM2, unit: 'm²', unitCost: +(MATERIAL_RATE[material] * 0.25 + 2).toFixed(2), wastePct })
+    if (makeGoodM2 > 0) out.push({ id: 'make_good', name: `Replacement ${MATERIAL_LABEL[material].toLowerCase()}, battens and ${membraneType === 'felt' ? 'felt' : 'membrane'} to make good the existing roof at the join`, category: 'materials', source: 'fixed', fixedQty: makeGoodM2, unit: 'm²', unitCost: +(MATERIAL_RATE[material] * 0.25 + 2).toFixed(2), wastePct })
     if (g.eavesLm > 0) out.push({ id: 'eaves', name: 'Eaves felt support tray / eaves closure', category: 'materials', source: 'fixed', fixedQty: g.eavesLm, unit: 'lm', unitCost: 3.50, wastePct })
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -220,7 +221,9 @@ export default function AssemblyPitchedRoofCoveringDemo({ onClose, onSave, labou
 
   // Labour — the roofer laying the membrane, battens, covering and dressing the trims, following the roof
   // until edited by hand
-  const labourSuggestions: LabourSuggestion[] = g ? [...suggestPitchedRoofCoveringLabour({ material, ...g, soakerCount: soakers }), ...suggestRoofJoinCoveringLabour({ valleyLm, joinAbutmentLm, makeGoodM2 })] : []
+  // the roofer's first task names the underlay actually priced
+  const coveringLabour = g ? suggestPitchedRoofCoveringLabour({ material, ...g, soakerCount: soakers }).map(s => (s.key === 'pitch-cov-membrane-batten' && membraneType === 'felt' ? { ...s, task: 'Lay the roofing felt and fix the battens' } : s)) : []
+  const labourSuggestions: LabourSuggestion[] = g ? [...coveringLabour, ...suggestRoofJoinCoveringLabour({ valleyLm, joinAbutmentLm, makeGoodM2 })] : []
   const suggestedLabour = toLabourLines(labourSuggestions, labourTrades, false)
   const [labourOverride, setLabourOverride] = useCalcState<LabourLine[] | null>('AssemblyPitchedRoofCoveringDemo', 'labourOverride', null)
   const suggestedRef = useRef<LabourLine[]>([])
@@ -244,8 +247,14 @@ export default function AssemblyPitchedRoofCoveringDemo({ onClose, onSave, labou
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the roof until it's edited by hand
-  const descInput = g ? { material, slopeAreaM2: g.slopeAreaM2, battenGaugeMm, ridgeLm: g.ridgeLm, hipLm: g.hipLm, vergeLm: g.vergeLm, abutmentLm: g.abutmentLm, flashingPhrase: ABUTMENT_FLASHING[flashing].phrase, soakerCount: soakers, valleyLm, joinAbutmentLm, makeGoodM2 } : null
+  // The customer's description follows the roof until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = allMaterialLines.map(l => l.layerId)
+  const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = {
+    membrane: isOff('membrane'), battens: isOff('battens'), covering: isOff('covering'), ridge: isOff('ridge'), hipCap: isOff('hip_cap'), verge: isOff('verge'),
+    flashing: isOff('abutment'), soakers: isOff('abutment_soakers'), chase: isOff('abutment_chase'), valley: isOff('valley_lead'), makeGood: isOff('make_good'), eaves: isOff('eaves'),
+  }
+  const descInput = g ? { material, slopeAreaM2: g.slopeAreaM2, battenGaugeMm, ridgeLm: g.ridgeLm, hipLm: g.hipLm, vergeLm: g.vergeLm, abutmentLm: g.abutmentLm, flashingPhrase: ABUTMENT_FLASHING[flashing].phrase, soakerCount: soakers, valleyLm, joinAbutmentLm, makeGoodM2, eavesLm: g.eavesLm, off, underlay: membraneType, labourPriced: labourCostedLines.length > 0 } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyPitchedRoofCoveringDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyPitchedRoofCoveringDemo', 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describePitchedRoofCoveringShort(descInput) : '')

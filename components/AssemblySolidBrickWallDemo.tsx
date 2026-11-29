@@ -17,6 +17,7 @@ import React, { useMemo } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import type { AssemblyOpening, CostedLine, AssemblyLayerDef } from '@/lib/assembly-calc'
 import {
   BRICK_THICKNESS, BRICK_BOND_LABEL, FACING_BRICK, BRICK_MORTAR_LABEL, BRICK_LINTEL_LABEL, BRICKS_PER_BRICKLAYER_HOUR,
@@ -33,13 +34,15 @@ import {
   OpeningsEditor, newOpeningId, MaterialsListButtons,
 } from '@/components/assembly-ui'
 import {
-  FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, MasonryElevationSvg,
+  FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, MasonryElevationSvg, insideFinishPriced, outsideFinishPriced, labourIsPriced,
   type FinishType, type FinishTypeConfig, type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
 type ExtFinish = ExternalFinishType | 'none'
 type IntFinish = FinishType | 'none'
 const NS = 'AssemblySolidBrickWallDemo'
+// what an unticked outside finish leaves out of the price, in the short line's words
+const OUTSIDE_MATERIAL: Record<Exclude<ExternalFinishType, 'none'>, string> = { render: 'the external render', 'brick-slip': 'the brick slip cladding', 'painted-block': 'the masonry paint' }
 
 interface Props {
   onClose?: () => void
@@ -168,12 +171,25 @@ export default function AssemblySolidBrickWallDemo({ onClose, onSave, labourTrad
   // The customer's description follows the settings until it is edited by hand
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(NS, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(NS, 'detailOverride', null)
+  // (a cost line unticked in the breakdown is not claimed; with labour priced a material is still built or fitted, so only its supply is left out)
+  const labour = labourIsPriced(labourLines, labourTrades)
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
+  const outer = externalFinish === 'none' ? null : outsideFinishPriced(externalFinish, layerIds, disabledLayerIds, labour)
+  const inner = internalFinish === 'none' ? null : insideFinishPriced(internalFinish, layerIds, disabledLayerIds, ' inside', labour)
+  const off = {
+    facingBricks: gone('facing_bricks'), commonBricks: gone('common_bricks'), mortarBinder: gone('mortar_binder'), mortarSand: gone('mortar_sand'),
+    lintel: gone('lintel'), padstones: gone('padstones'), arch: gone('arch'), dpc: gone('dpc'), movementJoints: gone('movement_joints'),
+    finishes: [...(outer?.leftOut ?? []), ...(inner?.leftOut ?? [])],
+  }
   const descInput = {
     lengthMm, heightMm, thickness, bond, facing, backing, mortar, lintel,
     openingCount: openings.length,
-    outsideFinish: externalFinish === 'none' ? 'none' : EXTERNAL_FINISH_CONFIG[externalFinish].label.toLowerCase(),
-    insideFinish: internalFinish === 'none' ? 'none' : FINISH_TYPE_CONFIG[internalFinish].label.toLowerCase(),
-    movementJointSpacingMm,
+    // (unpainted, the brick is simply the brick: there is no "fair-faced block" finish to name on a brick wall)
+    outsideFinish: outer && (labour || outer.leftOut.length === 0) ? outer.claim! : 'none',
+    insideFinish: inner?.claim || 'none',
+    outsideOff: externalFinish !== 'none' && outer && outer.leftOut.length > 0 ? OUTSIDE_MATERIAL[externalFinish] : undefined,
+    movementJointSpacingMm, off, labour,
   }
   const description = descriptionOverride ?? describeSolidBrickShort(descInput)
   const detail = detailOverride ?? describeSolidBrick(descInput)

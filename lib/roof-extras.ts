@@ -123,11 +123,34 @@ export function calculateRoofJoin(i: RoofJoinInput): RoofJoinGeometry {
   return { kind: i.kind, ...base, bearerLm: round2(J), fixingCount: Math.ceil(J / centres) + 1, trimmerLm: round2(J), strippedAreaM2: round2(stripped), protectionM2: round2(stripped), abutmentLm: round2(J), makeGoodM2: round2(J * 0.6), warnings }
 }
 
-/** The plain-English lines for the quote description of one join. */
-export function describeRoofJoin(g: RoofJoinGeometry): string {
-  if (g.kind === 'roof-abut') return `The new roof goes up onto the existing roof: the existing tiles are opened up along the ${g.joinLm.toFixed(1)}m join, a bearer is fixed to the existing rafters, and the join is flashed in lead and the existing tiling made good.`
-  if (g.kind === 'roof-valley') return `The new roof joins into the existing roof: the existing roof is opened up and its rafters trimmed, valley rafters are fitted (${g.valleyCount} valleys, about ${g.valleyEachLm.toFixed(1)}m each), and the valleys are lined in lead.`
-  return `The new roof is built over part of the existing roof: about ${g.strippedAreaM2.toFixed(1)}m² of the existing covering is stripped, the new roof is tied to the existing structure, and the edge is flashed in lead.`
+/** Which of a join's structure lines are unticked in the cost breakdown, so the words do not promise them. */
+export interface RoofJoinOff { bearer?: boolean; fixings?: boolean; valley?: boolean; trimmers?: boolean; protect?: boolean }
+
+/** The plain-English lines for the quote description of one join. `off` leaves out what is unticked; without it the words are as they always were. */
+export function describeRoofJoin(g: RoofJoinGeometry, off: RoofJoinOff = {}): string {
+  const sentence = (bits: (string | false)[]) => {
+    const x = bits.filter((b): b is string => !!b)
+    return `${x.length > 2 ? `${x.slice(0, -1).join(', ')}, and ${x[x.length - 1]}` : x.join(', and ')}.`
+  }
+  // the lead and the making good are never priced on this structure line
+  const covering = (lead: string) => ` The ${lead} and making good the existing tiling are not included in this price.`
+  if (g.kind === 'roof-abut') return `The new roof goes up onto the existing roof: ${sentence([`the existing tiles are opened up along the ${g.joinLm.toFixed(1)}m join`, !off.bearer && 'a bearer is fixed to the existing rafters'])}${covering('lead flashing along the join')}`
+  if (g.kind === 'roof-valley') {
+    const valleys = !off.valley && `valley rafters are fitted (${g.valleyCount} valleys, about ${g.valleyEachLm.toFixed(1)}m each)`
+    return `The new roof joins into the existing roof: ${sentence([`the existing roof is opened up${off.trimmers ? '' : ' and its rafters trimmed'}`, valleys])}${covering('lead lining to the valleys')}`
+  }
+  const tied = !(off.bearer && off.fixings) && 'the new roof is tied to the existing structure'
+  return `The new roof is built over part of the existing roof: ${sentence([`about ${g.strippedAreaM2.toFixed(1)}m² of the existing covering is stripped`, tied])}${covering('lead flashing at the edge')}`
+}
+
+/** What is unticked of the joins' own lines, in plain words, for the quote's 'Also not included' sentence. */
+export function roofJoinLeftOut(joins: RoofJoinOff[]): string[] {
+  const any = (k: keyof RoofJoinOff) => joins.some(j => j[k])
+  const x: (string | false)[] = [
+    any('bearer') && 'the bearer fixed to the existing rafters', any('fixings') && 'the ties and hangers tying the new roof to the old', any('valley') && 'the valley rafters',
+    any('trimmers') && 'the trimmers in the existing roof', any('protect') && 'temporary weather protection over the opened-up roof',
+  ]
+  return x.filter((s): s is string => !!s)
 }
 
 /** Sample rates for the structure side of a join (the covering's side is priced in Roof Coverings). */

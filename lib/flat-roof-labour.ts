@@ -29,7 +29,7 @@ export const LABOUR_TRADE_LABEL: Record<LabourTradeKind, string> = {
 export const LABOUR_RATES = {
   carpenter: { joist: 0.4, posiJoist: 0.3, ledgerLm: 0.3, wallPlateLm: 0.15, strutPair: 0.1, firringLm: 0.12, deckM2: 0.3, trimmerLm: 0.25, kerbLm: 0.5, fasciaLm: 0.4, soffitLm: 0.3, bargeLm: 0.35, cornerNr: 0.2, endCapNr: 0.1, rafter: 0.45, hangerNr: 0.1, strapNr: 0.1, ridgeLm: 0.3, ceilingJoist: 0.35, hipRafter: 0.6, jackRafter: 0.35 },
   roofer: {
-    insulationM2: 0.2, coveringM2: { grp: 0.55, epdm: 0.4, tpo: 0.45, 'concrete-tile': 0.5, 'clay-tile': 0.7, 'natural-slate': 0.8, 'fibre-cement-slate': 0.6 } as Record<string, number>,
+    insulationM2: 0.2, vclOnlyM2: 0.06, coveringM2: { grp: 0.55, epdm: 0.4, tpo: 0.45, 'concrete-tile': 0.5, 'clay-tile': 0.7, 'natural-slate': 0.8, 'fibre-cement-slate': 0.6 } as Record<string, number>,
     trimLm: 0.3, cornerNr: 0.2, leadLm: 0.5, outletNr: 0.75, overflowNr: 0.5,
     membraneM2: 0.15, battenLm: 0.08, ridgeLm: 0.35, hipLm: 0.4, vergeLm: 0.3, abutmentLm: 0.4, eavesLm: 0.15, chaseLm: 0.3, soakerNr: 0.05,
   },
@@ -45,6 +45,8 @@ export interface FlatRoofLabourInput {
   buildUp: 'warm' | 'cold'
   /** False for an uninsulated roof (a garage): no insulation to lay. True when not given. */
   insulated?: boolean
+  /** insulated, but at no thickness: only the vapour control layer is laid */
+  vclOnly?: boolean
   /** The insulation is laid with the structure (a garage roof priced as its structure), so its hours belong to the structure's trades, not the covering's. */
   insulationWithStructure?: boolean
   covering: 'epdm' | 'grp' | 'tpo'
@@ -133,8 +135,9 @@ export function suggestFlatRoofLabour(i: FlatRoofLabourInput, scope: LabourScope
   out.push(line('carp-fascia', 'carpenter', 'Fix the fascia board', [{ qty: i.fasciaLm, unit: 'lm', what: 'fascia', rate: c.fasciaLm }]))
 
   // Roofer
-  if (i.insulated !== false) out.push(line('roof-insulation', 'roofer', i.buildUp === 'warm' ? 'Lay the vapour control layer and the insulation' : 'Fit the insulation and vapour control layer',
-    [{ qty: i.netAreaM2, unit: 'm²', what: '', rate: r.insulationM2 }]))
+  // (an insulated roof given no thickness has only the vapour control layer to lay)
+  if (i.insulated !== false) out.push(line('roof-insulation', 'roofer', i.vclOnly ? 'Lay the vapour control layer' : i.buildUp === 'warm' ? 'Lay the vapour control layer and the insulation' : 'Fit the insulation and vapour control layer',
+    [{ qty: i.netAreaM2, unit: 'm²', what: '', rate: i.vclOnly ? r.vclOnlyM2 : r.insulationM2 }]))
   out.push(line('roof-covering', 'roofer', COVERING_TASK[i.covering],
     [{ qty: i.membraneAreaM2, unit: 'm²', what: 'covering, upstands and kerbs', rate: r.coveringM2[i.covering] }]))
   const outlets = i.parapet ? i.parapet.rainwaterOutlets : 0
@@ -203,7 +206,7 @@ const TRADE_PATTERN: Record<LabourTradeKind, RegExp | RegExp[]> = {
   labourer:   /labourer|general operative|site labour|^labour/i,
   fitter:     [/(window|door).*(window|door|fitter)|glaz/i, /window|rooflight/i, /^(?!.*(kitchen|gutter|bathroom)).*fitter/i],
   painter:    /paint|decorat/i,
-  tiler:      /tiler|tiling|tile/i,
+  tiler:      /tiler|tiling|\btile/i,
 }
 
 /** The Back Office trade that suits a kind of work, judged by its name; undefined when none does. */
@@ -732,7 +735,7 @@ export function suggestWallRemovalLabour(g: {
     { qty: g.dustProtection ? 1 : 0, unit: 'job', what: 'dust protection', rate: 0.75 },
     { qty: g.wallVolumeM3, unit: 'm³', what: 'wall taken down and loaded', rate: g.hoursPerM3 },
   ])
-  const props = line('wall-props', 'carpenter', 'Put up the needles and props, and take them down again', [{ qty: g.structural ? g.lengthM : 0, unit: 'lm', what: 'needles and props', rate: 1.5 }])
+  const props = line('wall-props', 'carpenter', 'Put up the needles and props, and take them down again', [{ qty: g.structural && g.propWeeks > 0 ? g.lengthM : 0, unit: 'lm', what: 'needles and props', rate: 1.5 }])
   const beam = line('wall-beam', 'labourer', 'Lift the steel beam into place and pack it', [
     { qty: g.structural ? 1 : 0, unit: 'beam', what: 'set up and lifted', rate: 6 },
     { qty: g.structural ? g.lengthM : 0, unit: 'lm', what: 'beam positioned', rate: 1.2 },

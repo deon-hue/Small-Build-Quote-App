@@ -11,12 +11,13 @@
  * See lib/timber-frame-brick-wall.ts.
  */
 
-import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
+import { usePlanWallOpenings, openingName } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
 import React, { useMemo } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import type { AssemblyOpening, CostedLine, AssemblyLayerDef } from '@/lib/assembly-calc'
 import {
   LEAF_BRICK_LABEL, STUD_SECTIONS, DEFAULT_STUD, SHEATHING_LABEL, SHEATHING_THICKNESS, FRAME_INSULATION_LABEL, FRAME_LINING_LABEL, BRICK_MORTAR_LABEL, MIN_CAVITY_MM, LEAF_MM, LEAF_BRICKS_PER_HOUR,
@@ -32,9 +33,20 @@ import {
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
   OpeningsEditor, newOpeningId, MaterialsListButtons,
 } from '@/components/assembly-ui'
-import { MasonryElevationSvg } from '@/components/AssemblyMasonryWallDemo'
+import { MasonryElevationSvg, labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 
 const NS = 'AssemblyTimberFrameBrickWallDemo'
+
+/** A header's cost line names its opening in words (it used to carry the calculator's internal id): numbered along the wall, with its width and kind. The line ids are unchanged. */
+function nameHeaders(layers: AssemblyLayerDef[], headers: readonly { openingId: string }[], openings: readonly AssemblyOpening[]): AssemblyLayerDef[] {
+  return layers.map(l => {
+    const n = headers.findIndex(h => l.id === `header_${h.openingId}`)
+    const o = n < 0 ? undefined : openings.find(x => x.id === headers[n].openingId)
+    if (!o) return l
+    const kind = o.kind === 'bifold' ? 'bi-fold door' : openingName(o) === 'custom' ? 'wide' : openingName(o)
+    return { ...l, name: l.name.replace(`"${o.id}"`, `opening ${n + 1}, ${(o.widthMm / 1000).toFixed(2)}m ${kind}`) }
+  })
+}
 
 interface Props {
   onClose?: () => void
@@ -106,7 +118,7 @@ export default function AssemblyTimberFrameBrickWallDemo({ onClose, onSave, labo
 
   const layers = useMemo((): AssemblyLayerDef[] => {
     if (!geometryResult.ok) return []
-    const base = buildTimberFrameBrickLayers(geometryResult.geometry, { wastePct, brick, mortar, studKey, sheathing, insulation, outerInsulationMm, vcl, lining })
+    const base = nameHeaders(buildTimberFrameBrickLayers(geometryResult.geometry, { wastePct, brick, mortar, studKey, sheathing, insulation, outerInsulationMm, vcl, lining }), geometryResult.geometry.headers, openings)
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, brick, mortar, studKey, sheathing, insulation, outerInsulationMm, vcl, lining, rateOverrides])
 
@@ -166,9 +178,19 @@ export default function AssemblyTimberFrameBrickWallDemo({ onClose, onSave, labo
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(NS, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(NS, 'detailOverride', null)
   const stud = STUD_SECTIONS[studKey] ?? STUD_SECTIONS[DEFAULT_STUD]
+  // (a cost line unticked in the breakdown is not claimed)
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string | RegExp) => switchedOff(layerIds, disabledLayerIds, id)
+  const off = {
+    frameTimber: gone('frame_timber'), headers: layerIds.some(id => id.startsWith('header_') && disabledLayerIds.has(id)), allHeaders: gone(/^header_/),
+    dpcSole: gone('dpc_sole'), sheathing: gone('sheathing'), membrane: gone('membrane'), studInsulation: gone('stud_insulation'), outerInsulation: gone('outer_insulation'),
+    vcl: gone('vcl'), plasterboard: gone('plasterboard'), jointing: gone('board_jointing'), bricks: gone('leaf_bricks'), mortarBinder: gone('mortar_binder'), mortarSand: gone('mortar_sand'),
+    ties: gone('frame_ties'), barriers: gone('cavity_barriers'), weeps: gone('weeps'), angleLintels: gone('lintel_angle'), beamLintels: gone('lintel_beam'), trays: gone('cavity_tray'),
+    movementJoints: gone('movement_joints'),
+  }
   const descInput = {
     lengthMm, heightMm, brick, mortar, studLabel: stud.label, studDepthMm: stud.depthMm, studCentresMm, cavityMm, sheathing, insulation, outerInsulationMm, vcl, lining,
-    openingCount: openings.length, wideOpenings: g ? g.headers.filter(h => h.wide).length : 0, movementJointSpacingMm,
+    openingCount: openings.length, wideOpenings: g ? g.headers.filter(h => h.wide).length : 0, movementJointSpacingMm, off, labour: labourIsPriced(labourLines, labourTrades),
   }
   const description = descriptionOverride ?? describeTimberFrameBrickShort(descInput)
   const detail = detailOverride ?? describeTimberFrameBrick(descInput)

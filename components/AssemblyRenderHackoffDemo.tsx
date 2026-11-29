@@ -18,6 +18,7 @@ import {
   type HackWall, type HackResult, type HackKind, type HackTool,
 } from '@/lib/render-hackoff-units'
 import { describeRenderHackoff, describeRenderHackoffShort, type RenderHackoffDescriptionInput } from '@/lib/render-hackoff-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestRenderHackoffLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -124,7 +125,17 @@ export default function AssemblyRenderHackoffDemo({ onClose, onSave, labourTrade
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the walls until it's edited by hand
-  const descInput: RenderHackoffDescriptionInput | null = r ? { walls: r.walls.map(x => ({ name: x.name, parts: x.parts })), scaffold, totalAreaM2: r.totalAreaM2, skips: r.skips, grabLoads: r.grabLoads, asbestosTests } : null
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const rubbleGone = gone('skips') || gone('grab')
+  /** is the labour for this wall's task priced? (a line added by hand may be any of them) */
+  const works = (key: string) => labourCostedLines.some(l => l.layerId === `suggested-${key}` || !l.layerId.startsWith('suggested-'))
+  const descInput: RenderHackoffDescriptionInput | null = r ? {
+    walls: r.walls.map(x => ({ name: x.name, parts: x.parts, fits: { protect: works(`hackoff-protect|${x.wallId}`), wash: works(`hackoff-brush|${x.wallId}`), repoint: works(`hackoff-repoint|${x.wallId}`) }, off: { protect: gone(`protect|${x.wallId}`), wash: gone(`wash|${x.wallId}`), repoint: gone(`repoint|${x.wallId}`), scaffold: gone(`scaffold|${x.wallId}`) } })),
+    scaffold, totalAreaM2: r.totalAreaM2, skips: rubbleGone ? 0 : r.skips, grabLoads: rubbleGone ? 0 : r.grabLoads, asbestosTests: gone('asbestos') ? 0 : asbestosTests,
+    off: { rubble: rubbleGone, asbestos: gone('asbestos') },
+  } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeRenderHackoffShort(descInput) : '')

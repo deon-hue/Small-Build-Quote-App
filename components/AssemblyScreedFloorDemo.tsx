@@ -18,6 +18,7 @@ import {
   type ScreedType, type ScreedFloorGeometry,
 } from '@/lib/screed-floor'
 import { describeScreedFloor, describeScreedFloorShort } from '@/lib/screed-floor-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestScreedFloorLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -118,7 +119,8 @@ export default function AssemblyScreedFloorDemo({ onClose, onSave, labourTrades 
   const miscCostedLines: CostedLine[] = miscMaterialLines
     .filter(m => m.name.trim() !== '' && m.qty > 0)
     .map(m => ({ layerId: m.id, name: m.name, category: 'materials', source: 'fixed', wastePct: 0, rawQty: m.qty, purchaseQty: m.qty, unit: m.unit || 'item', unitCost: m.unitCost, cost: +(m.qty * m.unitCost).toFixed(2) }))
-  const materialLines = [...(g ? costedLines : []), ...miscCostedLines]
+  // the firm's minimum charge only tops up the screed's own price: with the screed unticked there is nothing to top up, so it goes too
+  const materialLines = [...(g ? costedLines : []), ...miscCostedLines].filter(l => !(l.layerId === 'screed-min' && disabledLayerIds.has('screed')))
   const enabledMaterialLines = materialLines.filter(l => !disabledLayerIds.has(l.layerId))
   const labourCostedLines: CostedLine[] = labourLines
     .map(l => {
@@ -133,8 +135,11 @@ export default function AssemblyScreedFloorDemo({ onClose, onSave, labourTrades 
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the floor until it's edited by hand
-  const descInput = g ? { areaM2: g.areaM2, screedType, thicknessMm, insulationMm, dpm, edgeStrip, mesh } : null
+  // The customer's description follows the floor until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = materialLines.map(l => l.layerId)
+  const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = { screed: isOff('screed'), insulation: isOff('insulation'), dpm: isOff('dpm'), edgeStrip: isOff('edge-strip'), mesh: isOff('mesh') }
+  const descInput = g ? { areaM2: g.areaM2, screedType, thicknessMm, insulationMm, dpm, edgeStrip, mesh, off, labourPriced: labourCostedLines.length > 0 } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeScreedFloorShort(descInput) : '')

@@ -109,10 +109,12 @@ export default function AssemblyTrimDemo({ onClose, onSave, labourTrades = [], e
   }, [rooms, jobSituationId, wastePct])
   const r = result.ok ? result.r : null
 
+  /** raw timber that we fit, ours or the client's (one that is not in the price at all is not counted) */
+  const unprimed = (off: ReadonlySet<string>) => rooms.some(x => (x.skirting && !SKIRTING_PROFILE_BY_ID[x.skirtingId]?.primed && !off.has('skirt|' + x.id)) || ((x.doorArchSets > 0 || x.windowArchSets > 0) && !ARCHITRAVE_BY_ID[x.architraveId]?.primed && !off.has('arch|' + x.id)))
   const descInput: TrimDescriptionInput | null = r ? {
-    rooms: r.rooms.map(x => ({ name: x.name, parts: x.parts })),
+    rooms: r.rooms.map(x => { const room = rooms.find(y => y.id === x.roomId); return { id: x.roomId, name: x.name, parts: x.parts, clientSupplies: !!room?.clientSupplies, externalCorners: room?.externalCorners } }),
     anyClientSupplied: rooms.some(x => x.clientSupplies),
-    anyUnprimed: rooms.some(x => !x.clientSupplies && ((x.skirting && !SKIRTING_PROFILE_BY_ID[x.skirtingId]?.primed) || ((x.doorArchSets > 0 || x.windowArchSets > 0) && !ARCHITRAVE_BY_ID[x.architraveId]?.primed))),
+    anyUnprimed: unprimed(new Set()),
     occupied: jobSituationId === 'occupied' || rooms.some(x => x.situationId === 'occupied'),
   } : null
 
@@ -121,6 +123,12 @@ export default function AssemblyTrimDemo({ onClose, onSave, labourTrades = [], e
       id={ID} defaultName="Skirtings and trim" subject="skirtings and trim" lines={r?.lines ?? []} labourTasks={r?.labour ?? []} suggestLabour={suggestTrimLabour as (t: any[]) => any}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeTrimShort(descInput) : ''} descFull={descInput ? describeTrim(descInput) : ''}
+      // a line unticked in the breakdown is not in the price: the words leave it out (with labour priced, an unticked material is only its supply)
+      describe={descInput ? (off, { labourPriced }) => {
+        const supply = new Set(labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id)).map(l => l.id) : [])
+        const d = { ...descInput, anyUnprimed: unprimed(new Set([...off].filter(id => !supply.has(id)))), cut: { ids: (r?.lines ?? []).map(l => l.id), off, supply } }
+        return { short: describeTrimShort(d), full: describeTrim(d) }
+      } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost }) => ({

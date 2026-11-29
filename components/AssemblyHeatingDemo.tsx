@@ -17,6 +17,7 @@ import {
   calculateHeating, HEAT_SOURCE_LABEL, BOILER_SIZES, FIT_LABEL, FLUE_LABEL, CONTROLS_LABEL, type FitMode, type FlueKind, type ControlsKind, type HeatingResult,
 } from '@/lib/heating-units'
 import { describeHeating, describeHeatingShort, type HeatingDescriptionInput } from '@/lib/heating-description'
+import { switchedOff } from '@/lib/switched-off'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import {
@@ -108,7 +109,15 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the settings until it's edited by hand
-  const descInput: HeatingDescriptionInput | null = r ? { boilerLabel: r.boilerLabel, boilerIsProduct: !!boilerProduct, clientSupplied: boilerSupply === 'client', fit, flue, coreDrill, plumeKit, controls, magneticFilter, flush, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm } : null
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const cleaningOff = switchedOff(lineIds, disabledLayerIds, /^flush(-rad)?$/)
+  const off = {
+    boiler: gone('boiler'), fit: gone('fit'), remove: gone('remove'), flue: gone('flue'), core: gone('core'), plume: gone('plume'), gasPipe: gone('gas-pipe'), heatingPipe: gone('heating-pipe'),
+    condensate: gone('condensate'), condensatePump: gone('cond-pump'), filter: gone('filter'), cleaner: gone('flush') && !cleaningOff, cleaning: cleaningOff, controls: gone('controls'), commission: gone('commission'),
+  }
+  const descInput: HeatingDescriptionInput | null = r ? { off, labourPriced: labourCostedLines.length > 0, boilerLabel: r.boilerLabel, boilerIsProduct: !!boilerProduct, clientSupplied: boilerSupply === 'client', fit, flue, coreDrill: coreDrill && flue === 'horizontal', plumeKit: plumeKit && flue !== 'existing', controls, magneticFilter, flush, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeHeatingShort(descInput) : '')

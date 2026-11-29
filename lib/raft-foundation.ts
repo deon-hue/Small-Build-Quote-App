@@ -105,7 +105,7 @@ export function calculateRaftFoundationGeometry(input: RaftFoundationInput): Raf
     excavatorDays: halfDays(digVolumeM3 / RAFT_DIG_M3_PER_DAY),
     hardcoreVolumeM3: +hardcoreVolumeM3.toFixed(4),
     hardcoreTonnes: +(hardcoreVolumeM3 * HARDCORE_T_PER_M3).toFixed(4),
-    plateDays: halfDays(area / PLATE_M2_PER_DAY),
+    plateDays: input.hardcoreMm > 0 ? halfDays(area / PLATE_M2_PER_DAY) : 0,   // (nothing to compact, no plate)
     blindingTonnes: +(area * toM(blindingMm) * BLINDING_T_PER_M3).toFixed(4),
     dpmAreaM2: +area.toFixed(4),
     underSlabInsulationM2: input.underSlabInsulationMm > 0 ? +area.toFixed(4) : 0,

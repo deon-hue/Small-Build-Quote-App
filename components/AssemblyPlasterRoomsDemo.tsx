@@ -152,9 +152,11 @@ export default function AssemblyPlasterRoomsDemo({ onClose, onSave, labourTrades
 
   // The customer's description follows the rooms until it's edited by hand
   const descInput: PlasterDescriptionInput | null = r ? {
-    rooms: r.rooms.map(x => ({ name: x.name, parts: x.parts })),
+    rooms: r.rooms.map(x => ({ id: x.roomId, name: x.name, parts: x.parts, protect: r.lines.some(l => l.id === `protect|${x.roomId}`) })),
     occupied: jobSituationId === 'occupied' || rooms.some(x => x.situationId === 'occupied'),
     towerWeeks,
+    // a line unticked in the breakdown is not in the price: the words leave it out (with labour priced, an unticked material is only its supply)
+    cut: { ids: r.lines.map(l => l.id), off: disabledLayerIds, supply: new Set(labourCostedLines.length > 0 ? r.lines.filter(l => l.category === 'materials' && disabledLayerIds.has(l.id)).map(l => l.id) : []) },
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

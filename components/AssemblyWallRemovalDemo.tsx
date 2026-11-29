@@ -14,6 +14,7 @@ import { useCalcState } from '@/components/calc-state'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import { calculateWallRemoval, WALL_KINDS, BEAM_SIZES, PROPS_PER_LM_WEEK, type WallKind, type WallRemovalResult } from '@/lib/wall-removal-units'
 import { describeWallRemoval, describeWallRemovalShort, type WallRemovalDescriptionInput } from '@/lib/wall-removal-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestWallRemovalLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -118,8 +119,17 @@ export default function AssemblyWallRemovalDemo({ onClose, onSave, labourTrades 
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the settings until it's edited by hand
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = {
+    props: gone('props'), beam: gone('beam'), padstones: gone('padstones'), encase: gone('encase'), engineer: gone('engineer'), buildingControl: gone('building-control'),
+    skip: gone('skip'), dust: gone('dust'), services: gone('services'), plaster: gone('plaster'), floor: gone('floor'),
+  }
+  /** is the labour for this task priced? (a line added by hand may be any of them) */
+  const works = (key: string) => labourCostedLines.some(l => l.layerId === `suggested-${key}` || !l.layerId.startsWith('suggested-'))
   const descInput: WallRemovalDescriptionInput | null = r ? {
-    wallWords: WALL_WORDS[kind], lengthM, heightM, thicknessMm, structural: isStructural, propWeeks, engineer, buildingControl, boxInSteel, makeGoodPlaster, makeGoodFloor, dustProtection, skips: r.skips, services, beamLabel: r.beamLabel,
+    off, fits: { beam: works('wall-beam'), padstones: works('wall-pads'), encase: works('wall-plaster'), dust: works('wall-demo'), plaster: works('wall-plaster'), floor: works('wall-floor') }, wallWords: WALL_WORDS[kind], lengthM, heightM, thicknessMm, structural: isStructural, propWeeks, engineer, buildingControl, boxInSteel, makeGoodPlaster, makeGoodFloor, dustProtection, skips: r.skips, services, beamLabel: r.beamLabel,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
@@ -181,7 +191,7 @@ export default function AssemblyWallRemovalDemo({ onClose, onSave, labourTrades 
 
       {/* An engine error is a banner above the controls, never instead of them: typing a value digit by digit passes through invalid ones. */}
       {!result.ok && <div style={{ color: '#c0392b', fontSize: 12, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '6px 10px', marginBottom: 10 }}>⚠ {result.error}</div>}
-      {r && r.warnings.map((w, i) => (
+      {r && [...(isStructural && !(propWeeks > 0) ? ['The props are set to 0 weeks: no prop hire and no time to put them up are priced, and the words list the needles and props as not included. If you are using your own props, add the hours in the labour section.'] : []), ...r.warnings].map((w, i) => (
         <div key={i} style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 4, padding: '4px 8px', marginBottom: 6 }}>⚠ {w}</div>
       ))}
 

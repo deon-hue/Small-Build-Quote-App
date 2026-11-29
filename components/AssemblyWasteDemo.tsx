@@ -14,6 +14,7 @@ import { useCalcState } from '@/components/calc-state'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import { calculateWaste, WASTE_KINDS, HAZARDOUS_EACH, PERMIT_EACH, type WasteItem, type WasteKind, type WasteResult } from '@/lib/waste-units'
 import { describeWaste, describeWasteShort, type WasteDescriptionInput } from '@/lib/waste-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestWasteLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -108,9 +109,18 @@ export default function AssemblyWasteDemo({ onClose, onSave, labourTrades = [] }
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the waste until it's edited by hand
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = (r?.lines ?? []).map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const kindGone = (k: WasteKind) => switchedOff(lineIds, disabledLayerIds, id => id === `skip|${k}` || id === `grab|${k}`)
+  const pricedQty = (start: string) => (r?.lines ?? []).filter(l => l.id.startsWith(start) && !disabledLayerIds.has(l.id)).reduce((s, l) => s + l.qty, 0)
+  const kindWords = (k: WasteKind) => `${WASTE_KINDS[k].label.split(' (')[0].toLowerCase()}, ${r!.byKind[k].toFixed(1)}m³`
+  // our labour is the loading: the suggested task, or any labour while loading is asked for
+  const loading = labourCostedLines.some(l => loadLabour || l.layerId === 'suggested-waste-load')
   const descInput: WasteDescriptionInput | null = r ? {
-    kinds: KINDS.filter(k => r.byKind[k] > 0).map(k => `${WASTE_KINDS[k].label.split(' (')[0].toLowerCase()}, ${r.byKind[k].toFixed(1)}m³`),
-    skips: r.skips, grabLoads: r.grabLoads, hazardous, roadPermits: roadSkips > 0 && roadWeeks > 0,
+    loading, kinds: KINDS.filter(k => r.byKind[k] > 0 && !kindGone(k)).map(kindWords),
+    skips: pricedQty('skip|'), grabLoads: pricedQty('grab|'), hazardous: gone('hazardous') ? 0 : hazardous, roadPermits: roadSkips > 0 && roadWeeks > 0 && !gone('permits'),
+    off: { kinds: KINDS.filter(k => r.byKind[k] > 0 && kindGone(k)).map(kindWords), hazardous: gone('hazardous') ? hazardous : 0, permits: gone('permits') },
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

@@ -79,17 +79,17 @@ export const DEFAULT_SITUATIONS: Situation[] = [
 ]
 
 /** Special fittings: the fitting is charged as normal, and a freestanding bath or similar is an extra install charge on top. */
-export interface SpecialType { id: string; name: string; plural: string; installRate: number }
+export interface SpecialType { id: string; name: string; plural: string; installRate: number; /** a sample price of the item itself, put on one the AI quote says we supply (the scope never gives a price) */ sampleSupply: number }
 
 export const SPECIAL_TYPES: SpecialType[] = [
-  { id: 'freestanding-bath', name: 'Freestanding bath (floor-standing filler)', plural: 'freestanding baths', installRate: 120 },
-  { id: 'wet-room', name: 'Wet room (former, drain and tanking connections)', plural: 'wet rooms', installRate: 220 },
-  { id: 'rainfall-shower', name: 'Large rainfall or body-jet shower', plural: 'large showers', installRate: 150 },
-  { id: 'wall-hung-wc', name: 'Wall-hung WC with concealed frame', plural: 'wall-hung WCs', installRate: 90 },
-  { id: 'boiling-tap', name: 'Boiling water tap', plural: 'boiling water taps', installRate: 150 },
-  { id: 'macerator', name: 'Macerator (WC without a soil pipe)', plural: 'macerators', installRate: 160 },
-  { id: 'designer-radiator', name: 'Designer or column radiator', plural: 'designer radiators', installRate: 40 },
-  { id: 'other-fitting', name: 'Other special fitting', plural: 'other special fittings', installRate: 60 },
+  { id: 'freestanding-bath', sampleSupply: 600, name: 'Freestanding bath (floor-standing filler)', plural: 'freestanding baths', installRate: 120 },
+  { id: 'wet-room', sampleSupply: 350, name: 'Wet room (former, drain and tanking connections)', plural: 'wet rooms', installRate: 220 },
+  { id: 'rainfall-shower', sampleSupply: 300, name: 'Large rainfall or body-jet shower', plural: 'large showers', installRate: 150 },
+  { id: 'wall-hung-wc', sampleSupply: 350, name: 'Wall-hung WC with concealed frame', plural: 'wall-hung WCs', installRate: 90 },
+  { id: 'boiling-tap', sampleSupply: 700, name: 'Boiling water tap', plural: 'boiling water taps', installRate: 150 },
+  { id: 'macerator', sampleSupply: 350, name: 'Macerator (WC without a soil pipe)', plural: 'macerators', installRate: 160 },
+  { id: 'designer-radiator', sampleSupply: 250, name: 'Designer or column radiator', plural: 'designer radiators', installRate: 40 },
+  { id: 'other-fitting', sampleSupply: 150, name: 'Other special fitting', plural: 'other special fittings', installRate: 60 },
 ]
 
 export const SPECIAL_BY_ID: Record<string, SpecialType> = Object.fromEntries(SPECIAL_TYPES.map(f => [f.id, f]))
@@ -117,6 +117,8 @@ export interface PlumbingSpecial {
   supply: 'client' | 'us'
   /** the price of the item itself when we supply it (a provisional sum), £ each */
   itemCost: number
+  /** itemCost is a SAMPLE put in by the AI quote (it is never told a price): shown on the line until a price is typed */
+  samplePrice?: boolean
 }
 
 export interface PlumbingRoom {
@@ -290,8 +292,9 @@ export function calculatePlumbing(input: PlumbingInput): PlumbingResult {
       const rate = input.specialRates[f.typeId] ?? st?.installRate ?? 0
       lines.push({ id: `spec|${room.id}|${f.id}`, name: `${rn} — install ${label}${f.supply === 'client' ? ' (client-supplied)' : ''}`, category: 'subcontractors', unit: 'nr', unitCost: money(rate * uplift), qty: f.count, roomId: room.id })
       if (f.supply === 'us') {
-        lines.push({ id: `specmat|${room.id}|${f.id}`, name: `${rn} — ${label} (supplied by us${f.itemCost > 0 ? '' : ' — price to be added'})`, category: 'materials', unit: 'nr', unitCost: money(f.itemCost), qty: f.count, roomId: room.id })
+        lines.push({ id: `specmat|${room.id}|${f.id}`, name: `${rn} — ${label} (supplied by us${f.itemCost > 0 ? (f.samplePrice ? ' — sample price, check it' : '') : ' — price to be added'})`, category: 'materials', unit: 'nr', unitCost: money(f.itemCost), qty: f.count, roomId: room.id })
         if (!(f.itemCost > 0)) warnings.push(`The special fitting "${label}" in ${rn} is supplied by us but has no price yet.`)
+        else if (f.samplePrice) warnings.push(`The special fitting "${label}" in ${rn} is priced at a sample £${f.itemCost} each: type the price of the one the client is having.`)
       }
       roomSpecials += f.count
     }

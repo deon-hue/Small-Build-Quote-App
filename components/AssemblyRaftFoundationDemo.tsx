@@ -13,6 +13,7 @@ import React, { useMemo, useState, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import DiggerOnSiteSection from '@/components/DiggerOnSiteSection'
 import { planDigger, diggerLayers } from '@/lib/digger-on-site'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
@@ -28,6 +29,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
+import { labourIsPriced } from '@/components/AssemblyMasonryWallDemo'
 import { costFromBasics, type PricedFromBasics } from '@/components/assembly-basics-pricing'
 import type { AssemblyBasics } from '@/lib/assembly-basics'
 
@@ -60,7 +62,7 @@ function buildRaftLayers(g: RaftFoundationGeometry, o: {
   L.push(...diggerLayers(planDigger(g.excavatorDays, o.diggerDays ?? null), 'stripping and digging the formation', 'Excavator with operator'))
   L.push(fixed({ id: 'spoil', name: 'Spoil carted away (grab lorry and tip, soil bulked up 30%)', category: 'other', unit: 'm³', unitCost: MUCKAWAY_PER_M3, qty: g.spoilAwayM3 }))
   L.push(fixed({ id: 'hardcore', name: `Hardcore (MOT Type 1), ${Math.round(g.hardcoreVolumeM3 / Math.max(g.areaM2, 0.0001) * 1000)}mm compacted`, category: 'materials', unit: 'tonne', unitCost: 28, wastePct: w, qty: g.hardcoreTonnes }))
-  L.push(fixed({ id: 'plate', name: 'Compaction plate hire — compacting the hardcore', category: 'plant', unit: 'day', unitCost: PLATE_PER_DAY, qty: g.plateDays }))
+  if (g.plateDays > 0) L.push(fixed({ id: 'plate', name: 'Compaction plate hire — compacting the hardcore', category: 'plant', unit: 'day', unitCost: PLATE_PER_DAY, qty: g.plateDays }))
   if (g.blindingTonnes > 0) L.push(fixed({ id: 'blinding', name: 'Sand blinding', category: 'materials', unit: 'tonne', unitCost: 32, wastePct: w, qty: g.blindingTonnes }))
   L.push(fixed({ id: 'dpm', name: 'DPM, 1200 gauge (laps and edge turn-ups in the waste)', category: 'materials', unit: 'm²', unitCost: 1.20, wastePct: Math.max(w, 10), qty: g.dpmAreaM2 }))
   if (o.underSlabMm > 0) L.push(fixed({ id: 'under_ins', name: `Insulation board ${o.underSlabMm}mm under the slab`, category: 'materials', unit: 'm²', unitCost: +(0.095 * o.underSlabMm).toFixed(2), wastePct: w, qty: g.underSlabInsulationM2 }))
@@ -180,10 +182,16 @@ export default function AssemblyRaftFoundationDemo({ onClose, onSave, labourTrad
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the raft until it's edited by hand
+  // The customer's description follows the raft until it's edited by hand; a cost line unticked in the breakdown is not claimed
+  const layerIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(layerIds, disabledLayerIds, id)
+  const off = {
+    excavator: gone('excavator'), spoil: gone('spoil'), hardcore: gone('hardcore'), compaction: gone('plate'), blinding: gone('blinding'), dpm: gone('dpm'),
+    underSlabInsulation: gone('under_ins'), edgeInsulation: gone('edge_ins'), formwork: gone('formwork'), mesh: gone('mesh'), chairs: gone('chairs'), concrete: gone('concrete'), pump: gone('pump'),
+  }
   const descInput = g ? {
     lengthM: g.lengthM, widthM: g.widthM, slabThicknessMm: slabMm, hardcoreMm, blindingMm, concreteMix: mix, meshLayers: g.meshLayers,
-    edgeBeam: edgeBeam && g.edgeExtraVolumeM3 > 0 ? edgeBeam : null, underSlabInsulationMm: underSlabMm, edgeInsulation, pumped,
+    edgeBeam: edgeBeam && g.edgeExtraVolumeM3 > 0 ? edgeBeam : null, underSlabInsulationMm: underSlabMm, edgeInsulation, pumped, off, labour: labourIsPriced(labourLines, labourTrades),
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyRaftFoundationDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyRaftFoundationDemo', 'detailOverride', null)

@@ -213,7 +213,7 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
   const totalCost = costSubtotal + profitAmount
 
   // The customer's description follows the rooms until it's edited by hand
-  const descInput: PlumbingDescriptionInput | null = r ? plumbingDescriptionInput(rooms, wholeHouse, r, pipesOn && livePipes ? { material: pipeMaterial, radiators: livePipes.connectedRadiatorIds.length, loadW: livePipes.totalLoadW } : undefined) : null
+  const descInput: PlumbingDescriptionInput | null = r ? plumbingDescriptionInput(rooms, wholeHouse, r, pipesOn && livePipes ? { material: pipeMaterial, radiators: livePipes.connectedRadiatorIds.length, loadW: livePipes.totalLoadW } : undefined, disabledLayerIds, rateOverrides) : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describePlumbingShort(descInput) : '')
@@ -383,7 +383,7 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
                       {f.supply === 'us' && (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
                           <span style={{ fontSize: 11, color: '#94a3b8' }}>£</span>
-                          <NumInput type="number" min={0} step={10} value={f.itemCost} onChange={e => updateSpecial(rm.id, f.id, { itemCost: Math.max(0, +e.target.value || 0) })} style={{ ...small, width: 64, textAlign: 'right' }} title="Price of the item itself, each (a provisional sum)" />
+                          <NumInput type="number" min={0} step={10} value={f.itemCost} onChange={e => updateSpecial(rm.id, f.id, { itemCost: Math.max(0, +e.target.value || 0), samplePrice: false })} style={{ ...small, width: 64, textAlign: 'right' }} title="Price of the item itself, each (a provisional sum)" />
                         </span>
                       )}
                       <button type="button" onClick={() => removeSpecial(rm.id, f.id)} title="Remove" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}>×</button>

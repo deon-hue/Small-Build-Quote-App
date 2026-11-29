@@ -14,10 +14,11 @@
  * engineer. See calculateDwarfWallGeometry in lib/assembly-calc.ts.
  */
 
-import React, { useMemo, useState, useEffect } from 'react'
+import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
 import {
   calculateDwarfWallGeometry, calculateDwarfWallCost,
   type DwarfWallInput, type DwarfWallType, type DwarfFoundationType, type DwarfWallGeometry,
@@ -32,7 +33,7 @@ import {
   MaterialsListButtons,
 } from '@/components/assembly-ui'
 import {
-  EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE,
+  EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, excludingSentence, mortarLeftOut, labourIsPriced, notSupplied, outsideFinishPriced,
   type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
@@ -221,23 +222,6 @@ export default function AssemblyDwarfWallDemo({ onClose, onSave, labourTrades = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lengthMm, heightMm, type, laid, blockWidthMm, cavityWidthMm, insulation, insulationThicknessMm, foundationType, trenchWidthMm, foundationDepthMm, concreteThicknessMm, concreteTopBelowGroundMm, hardcoreThicknessMm, dpcAboveGroundMm, wallPlate, coping])
 
-  function buildAutoDescription(): string {
-    const g = geometryResult.ok ? geometryResult.geometry : null
-    const wall = type === 'cavity-brick-block' ? `cavity dwarf wall, facing brick outside and ${blockWidthMm}mm block inside, ${cavityWidthMm}mm cavity${insulation === 'wool' ? ' fully filled with mineral wool' : insulation === 'pir' ? ` with ${insulationThicknessMm}mm rigid insulation` : ''}`
-      : type === 'cavity-block-block' ? `cavity dwarf wall, block outside and ${blockWidthMm}mm block inside, ${cavityWidthMm}mm cavity${insulation === 'wool' ? ' fully filled with mineral wool' : insulation === 'pir' ? ` with ${insulationThicknessMm}mm rigid insulation` : ''}`
-      : type === 'solid-block' ? `solid blockwork dwarf wall, ${g ? g.thicknessMm : 215}mm thick`
-      : 'solid engineering brick dwarf wall, 215mm thick'
-    const found = foundationType === 'strip'
-      ? `${trenchWidthMm}mm wide strip foundation, ${concreteThicknessMm}mm concrete`
-      : `${trenchWidthMm}mm wide trench-fill foundation`
-    const parts = [`${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high above DPC ${wall}`,
-      `${found}, ${(foundationDepthMm / 1000).toFixed(2)}m deep, blockwork up to a DPC ${dpcAboveGroundMm}mm above ground`]
-    if (wallPlate) parts.push('timber wall plate')
-    if (coping) parts.push('coping')
-    return parts.join(', ') + '.'
-  }
-  const [description, setDescription] = useCalcState('AssemblyDwarfWallDemo', 'description', buildAutoDescription)
-
   const layers = useMemo(() => {
     if (!geometryResult.ok) return []
     const base = buildDwarfLayers({
@@ -247,6 +231,71 @@ export default function AssemblyDwarfWallDemo({ onClose, onSave, labourTrades = 
     })
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, type, blockWidthMm, insulation, externalFinish, hardcoreThicknessMm, wallPlate, coping, rateOverrides])
+
+  // The quote words follow the settings until they are typed over ("↻ Regenerate" writes them again). A cost line unticked in the breakdown is not claimed; with labour priced we still build or fit it, so only its supply is left out.
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
+    const g = geometryResult.ok ? geometryResult.geometry : null
+    const ids = layers.map(l => l.id)
+    const out = (id: string) => switchedOff(ids, off, id)
+    const gone = (id: string) => !labour && out(id)                                                       // the materials: with labour priced they are still built or fitted
+    const left = (id: string, what: string, weStill: string) => (out(id) ? notSupplied(what, weStill, labour) : null)
+    // a board thicker than the cavity is priced (and so worded) at the cavity width
+    const cavityFill = gone('insulation') ? '' : insulation === 'wool' ? ' fully filled with mineral wool' : insulation === 'pir' ? ` with ${Math.min(insulationThicknessMm, cavityWidthMm)}mm rigid insulation` : ''
+    const leaves = (outside: string | null) => [outside, gone('inner_blocks') ? null : `${blockWidthMm}mm block inside`].filter(Boolean).join(' and ')
+    const cavityWall = (outside: string | null) => ['cavity dwarf wall', leaves(outside), `${cavityWidthMm}mm cavity${cavityFill}`].filter(Boolean).join(', ')
+    const wall = type === 'cavity-brick-block' ? cavityWall(gone('outer_bricks') ? null : 'facing brick outside')
+      : type === 'cavity-block-block' ? cavityWall(gone('outer_blocks') ? null : 'block outside')
+      : type === 'solid-block' ? `${gone('solid_blocks') ? '' : 'solid blockwork '}dwarf wall, ${g ? g.thicknessMm : 215}mm thick`
+      : `${gone('eng_bricks') ? '' : 'solid engineering brick '}dwarf wall, 215mm thick`
+    const found = gone('concrete') ? 'foundation' : foundationType === 'strip'
+      ? `${trenchWidthMm}mm wide strip foundation, ${concreteThicknessMm}mm concrete`
+      : `${trenchWidthMm}mm wide trench-fill foundation`
+    const level = `${dpcAboveGroundMm}mm above ground`
+    const base = gone('foundation_blocks')
+      ? (gone('dpc') ? null : `a DPC ${level}`)
+      : `blockwork up to ${gone('dpc') ? '' : 'a DPC '}${level}`
+    // an outside finish is priced only where the outside face is block (brick is the finish already)
+    const outer = (type === 'cavity-block-block' || type === 'solid-block') && externalFinish !== 'none' ? outsideFinishPriced(externalFinish, ids, off, labour) : null
+    const parts = [`${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high above DPC ${wall}`,
+      ...(outer?.claim ? [`${outer.claim} outside`] : []),
+      [`${found}${gone('concrete') ? ' ' : ', '}${(foundationDepthMm / 1000).toFixed(2)}m deep`, base].filter(Boolean).join(', ')]
+    if (wallPlate && !gone('wall_plate')) parts.push('timber wall plate')
+    if (coping && !gone('coping')) parts.push('coping')
+    const leftOut = [
+      // digging and carting away are plant, not materials: unticked they are not included, whatever the labour
+      out('excavation') ? 'the excavation' : null,
+      out('spoil') ? 'taking the spoil away' : null,
+      left('hardcore', 'the hardcore', 'lay it'),
+      left('concrete', 'the foundation concrete', 'pour it'),
+      left('foundation_blocks', 'the blockwork below the DPC', 'build it'),
+      left('cavity_fill', 'the concrete cavity fill', 'pour it'),
+      left('outer_bricks', 'the facing bricks of the outer leaf', 'lay them'),
+      left('outer_blocks', 'the outer leaf blocks', 'lay them'),
+      left('inner_blocks', 'the inner leaf blocks', 'lay them'),
+      left('solid_blocks', 'the blocks above the DPC', 'lay them'),
+      left('eng_bricks', 'the engineering bricks above the DPC', 'lay them'),
+      left('ties', 'the wall ties', 'fit them'),
+      left('insulation', 'the cavity insulation', 'fit it'),
+      mortarLeftOut(out('cement'), out('sand'), '', labour),
+      left('dpc', 'the damp-proof course', 'lay it'),
+      left('wall_plate', 'the timber wall plate', 'fix it'),
+      left('coping', 'the coping', 'fit it'),
+      ...(outer ? outer.leftOut : []),
+    ].filter(Boolean) as string[]
+    return parts.join(', ') + '.' + excludingSentence(leftOut)
+  }
+  const [description, setDescription] = useCalcState('AssemblyDwarfWallDemo', 'description', () => buildAutoDescription())
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const autoDescription = buildAutoDescription()
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
+  const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
+  useEffect(() => {
+    if (autoDescription === lastAutoDescription.current) return
+    if (description === lastAutoDescription.current) setDescription(autoDescription)
+    lastAutoDescription.current = autoDescription
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDescription])
 
   function setRate(layerId: string, unitCost: number) {
     setRateOverrides(prev => ({ ...prev, [layerId]: Math.max(0, unitCost) }))

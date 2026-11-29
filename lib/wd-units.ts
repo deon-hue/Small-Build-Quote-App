@@ -152,6 +152,8 @@ export interface WdOpening {
   /** a window or door's style in words ("two-pane, one opening, with Georgian bars") and the name of its frame colour ("anthracite grey"), from the style picked on the drawing: they only word the quote */
   styleText?: string
   colourName?: string
+  /** the style picked on the drawing has no glass in it (a solid door): the words then leave the usual double glazing out */
+  noGlass?: boolean
 }
 
 export interface OpeningWork {
@@ -304,7 +306,9 @@ export function openingWords(o: WdOpening): string {
   }
   const style = o.styleText ? ` (${o.styleText})` : ''
   const colour = o.coloured ? (o.colourName ? o.colourName.toLowerCase() : 'coloured') : 'white'
-  return `${size} ${MATERIAL_WORD[o.material]} ${k.label.toLowerCase()}${style}, ${GLAZING_LABEL[o.glazing].toLowerCase()}, ${colour}`
+  // the usual double glazing is not claimed for a garage door or a door with no glass in it (a different glazing chosen on purpose is still said: it is priced)
+  const glaze = o.glazing === 'double' && (o.kind === 'door-garage' || o.noGlass) ? '' : `, ${GLAZING_LABEL[o.glazing].toLowerCase()}`
+  return `${size} ${MATERIAL_WORD[o.material]} ${k.label.toLowerCase()}${style}${glaze}, ${colour}`
 }
 
 export function calculateWindowsDoors(input: WdInput): WdResult {
@@ -515,7 +519,7 @@ export function calculateWindowsDoors(input: WdInput): WdResult {
 /** An opening as the drawing knows it (lib/wall-openings.ts PlacedOpening, without where on the wall it is) */
 export interface PlanOpening { id: string; ref: string; location?: string; kind: OpeningKind; widthMm: number; heightMm: number; swing: WdSwing; /** the wall it is drawn on has a calculator that already prices a lintel over each opening */ wallPricesLintel?: boolean
   /** a window's frame material, colour and style as picked on the drawing (absent = nothing picked: the calculator's own start or what is typed there) */
-  material?: WdMaterial; coloured?: boolean; colourName?: string; styleText?: string }
+  material?: WdMaterial; coloured?: boolean; colourName?: string; styleText?: string; noGlass?: boolean }
 export const planOpeningSig = (p: PlanOpening) => {
   const base = [p.kind, p.widthMm, p.heightMm, p.swing, p.ref, p.location ?? ''].join('|')
   // the window style parts are only added when something was picked, so an opening placed before the picker existed keeps the signature it was saved with (and what was typed over in the calculator stays)
@@ -525,7 +529,7 @@ export const planOpeningSig = (p: PlanOpening) => {
 const fromDrawing = (p: PlanOpening): Partial<WdOpening> => ({
   ...(p.material ? { material: p.material } : {}),
   ...(p.coloured !== undefined ? { coloured: p.coloured } : {}),
-  styleText: p.styleText, colourName: p.colourName,
+  styleText: p.styleText, colourName: p.colourName, noGlass: p.noGlass,
 })
 
 /**
@@ -542,7 +546,7 @@ export function mergePlanOpenings(existing: WdOpening[], plan: PlanOpening[]): W
     if (!p) continue
     seen.add(p.id)
     const sig = planOpeningSig(p)
-    if (e.fromPlan === sig) { out.push(e.wallLintel === !!p.wallPricesLintel ? e : { ...e, wallLintel: !!p.wallPricesLintel }); continue }
+    if (e.fromPlan === sig) { out.push(e.wallLintel === !!p.wallPricesLintel && !!e.noGlass === !!p.noGlass ? e : { ...e, wallLintel: !!p.wallPricesLintel, noGlass: p.noGlass }); continue }
     const base = e.kind === p.kind ? e : { ...newOpening(e.id, p.ref, p.kind, e.location), qty: e.qty, supply: e.supply, pcEach: e.pcEach, removeOld: e.removeOld, ...(e.work ? { work: e.work } : {}) }
     out.push({ ...base, ref: p.ref, location: p.location ?? base.location, kind: p.kind, widthMm: p.widthMm, heightMm: p.heightMm, swing: p.swing, planId: p.id, fromPlan: sig, wallLintel: !!p.wallPricesLintel, ...fromDrawing(p) })
   }

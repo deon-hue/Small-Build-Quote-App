@@ -32,10 +32,12 @@ import {
 import { fmt } from '@/lib/utils'
 import { BEAM_CHOICES, BEAM_CHOICE_BY_LABEL, beamFor, RATES as STEEL_RATES } from '@/lib/structural-openings-units'
 import { parseStockLengths } from '@/lib/steel-stock'
-import { priceWallSteel, newWallSteel, cleanWallSteel, type WallSteelItem, type WallSteelLine } from '@/lib/wall-steel'
+import { priceWallSteel, newWallSteel, cleanWallSteel, wallSteelWords, type WallSteel, type WallSteelItem, type WallSteelLine } from '@/lib/wall-steel'
+import { switchedOff } from '@/lib/switched-off'
 import WallSteelFields from '@/components/WallSteelFields'
 import WallSteelModal from '@/components/WallSteelModal'
 import { mergePlanWallOpenings, planWallSig, type PlanWallOpening } from '@/lib/wall-openings'
+import { openingName, namePlanOpenings } from '@/components/usePlanWallOpenings'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import {
   propInput, miniInput, PropRow, BreakdownTable, HDim,
@@ -45,6 +47,7 @@ import {
 } from '@/components/assembly-ui'
 import {
   FINISH_TYPE_CONFIG, EXTERNAL_FINISH_CONFIG, CEMENT_M2_PER_BAG, SAND_M2_PER_TONNE, MasonryElevationSvg,
+  excludingSentence, mortarLeftOut, insideFinishPriced, outsideFinishPriced, labourIsPriced, notSupplied,
   type FinishType, type FinishTypeConfig, type ExternalFinishType, type ExternalFinishTypeConfig,
 } from '@/components/AssemblyMasonryWallDemo'
 
@@ -175,7 +178,8 @@ function buildCavityLayers(o: LayerOpts): AssemblyLayerDef[] {
   for (const l of o.steelLines ?? []) layers.push({ id: 'ws_' + slug(l.id), name: l.name, category: l.category, source: 'fixed', fixedQty: l.qty, unit: l.unit, unitCost: l.unitCost })
   if ((o.padstones ?? 0) > 0) layers.push({ id: 'padstones', name: 'Concrete padstones (under the steel beam ends)', category: 'materials', source: 'fixed', fixedQty: o.padstones!, unit: 'nr', unitCost: 22.00, roundToWhole: true })
   // The inside reveals: returns finished the same way as the wall's inside face, and beads on their arrises
-  if (o.reveals && o.reveals.areaM2 > 0) {
+  // (with "No finish (bare block)" inside, the reveals get none either: they used to be charged as plasterboard)
+  if (o.reveals && o.reveals.areaM2 > 0 && o.finishType !== 'none') {
     const rv = o.reveals
     if (o.finishType === 'wet-plaster') {
       layers.push({ id: 'reveal_plaster', name: 'Plaster to the opening reveals', category: 'materials', source: 'fixed', fixedQty: rv.areaM2, unit: 'm²', unitCost: 9.00, wastePct: w })
@@ -234,31 +238,136 @@ interface DescribeOpts {
   reveals?: boolean
   /** the steel over an opening set up with the steel calculators' options, in words, by opening id (lib/wall-steel.ts) */
   steelWords?: Record<string, string>
+  /** the breakdown's unticked lines, with the ids of the wall's priced lines and the steel lines behind them: nothing unticked is claimed. With `labour` priced the wall's own materials are still built or fitted, so only their supply is left out (the steel's work is not in the wall's labour). Left out: everything is in the price. */
+  unticked?: { ids: string[]; off: ReadonlySet<string>; steelLines: WallSteelLine[]; wallMm: number; labour?: boolean }
+}
+
+/** The steel over one opening with whatever has been unticked taken out of it, so its words claim only what is priced; and what to name as left out (`at` says which opening, e.g. '3000mm bi-fold door'). */
+function pricedSteel(openingId: string, at: string, saved: WallSteel, lines: WallSteelLine[], off: ReadonlySet<string>): { steel: WallSteel; changed: boolean; leftOut: string[] } {
+  const missing: string[] = []
+  // true when there are lines of this key for this member (or opening) and every one is unticked
+  const gone = (suffix: string, key: RegExp) => {
+    const found = lines.filter(l => l.id.endsWith('|' + suffix) && key.test(l.id.slice(0, l.id.indexOf('|'))))
+    return found.length > 0 && found.every(l => off.has('ws_' + slug(l.id)))
+  }
+  const members: WallSteel['members'] = []
+  for (const m of saved.members) {
+    const key = openingId + '~' + m.id
+    const post = m.kind === 'column' || m.kind === 'hollow' || m.kind === 'timber-post'
+    if (gone(key, /^(steel|steel-sub|timber)$/)) {
+      missing.push(m.kind === 'beam' ? 'the steel beam' : m.kind === 'lvl' ? 'the timber beam' : m.kind === 'timber-post' ? 'the timber posts' : 'the steel posts')
+      continue
+    }
+    let next = m
+    if (gone(key, /^padstone$/)) { next = { ...next, padstones: 0 }; missing.push('the padstones') }
+    if (gone(key, /^endplates$/)) { next = { ...next, ends: 'masonry', padstones: 0 }; missing.push('the end plates') }
+    if (gone(key, /^(plate|plate-sub)$/) || gone(key, /^plate-weld$/)) { next = { ...next, plate: null }; missing.push('the welded plate') }
+    const dropped = (m.processes ?? []).filter(p => gone(key, new RegExp(`^proc-${p.kind}\\d*$`)) || gone(key, new RegExp(`^proc-${p.kind}\\d*-mat$`)))
+    if (dropped.length) { next = { ...next, processes: m.processes.filter(p => !dropped.includes(p)) }; missing.push('some of the steel fabrication') }
+    if (m.finish === 'cased' && gone(key, /^case-board$/)) { next = { ...next, finish: 'none' }; missing.push('the fire casing to the steel') }
+    if (m.finish === 'intumescent' && gone(key, /^intumescent$/)) { next = { ...next, finish: 'none' }; missing.push('the intumescent coating') }
+    if (m.finish === 'galvanised' && gone(key, /^galv$/)) { next = { ...next, finish: 'none' }; missing.push('galvanising') }
+    if (post && m.pad && gone(key, /^pad-concrete$/)) { next = { ...next, pad: false }; missing.push('the concrete pads under the posts') }
+    members.push(next)
+  }
+  const connections = saved.connections.filter(c => !gone(openingId, new RegExp(`^conn-${c.kind}$`)))
+  if (connections.length < saved.connections.length) missing.push('some of the steel connections')
+  const leftOut = missing.map(x => `${x} at the ${at}`)
+  let hiab = saved.hiab
+  const hiabLine = lines.find(l => l.id === 'hiab|job')
+  if (hiab && hiabLine && off.has('ws_' + slug(hiabLine.id))) { hiab = false; leftOut.push('the Hiab lift') }
+  return { steel: { ...saved, members, connections, hiab }, changed: leftOut.length > 0, leftOut }
 }
 
 /** The one-line quote description. Shared by the screen and by priceCavityWallFromBasics so the two never word it differently. */
 export function cavityAutoDescription(o: DescribeOpts): string {
+  const u = o.unticked
+  const labour = !!u?.labour
+  const out = (m: string | RegExp) => !!u && switchedOff(u.ids, u.off, m)   // unticked: its supply is not in the price
+  const gone = (m: string | RegExp) => !labour && out(m)                    // not claimed at all: with labour priced we still build or fit it
+  const left = (m: string | RegExp, what: string, weStill: string): string | null => (out(m) ? notSupplied(what, weStill, labour) : null)
+  const outside = u && o.externalFinish !== 'none' ? outsideFinishPriced(o.externalFinish, u.ids, u.off, labour) : { claim: EXTERNAL_FINISH_CONFIG[o.externalFinish].label.toLowerCase(), leftOut: [] }
+  const inside = u ? insideFinishPriced(o.finishType, u.ids, u.off, ' inside', labour) : { claim: FINISH_TYPE_CONFIG[o.finishType].label.toLowerCase(), leftOut: [] }
+  const noOuterBlocks = gone('outer_blocks'), noInnerBlocks = gone('inner_blocks')
   const outer = o.outerLeaf === 'brick'
-    ? 'facing brick outer leaf'
-    : `block outer leaf, ${EXTERNAL_FINISH_CONFIG[o.externalFinish].label.toLowerCase()} outside`
+    ? (gone('outer_bricks') ? null : 'facing brick outer leaf')
+    : [noOuterBlocks ? null : 'block outer leaf', outside.claim && !(noOuterBlocks && o.externalFinish === 'none') ? `${outside.claim} outside` : null].filter(Boolean).join(', ')
   const fill = o.insulation === 'none' ? 'empty cavity'
-    : o.insulation === 'pir' ? `${o.boardThicknessMm}mm rigid board (partial fill)`
+    : gone('insulation') ? null
+    : o.insulation === 'pir' ? `${Math.min(o.boardThicknessMm, o.cavityWidthMm)}mm rigid board (partial fill)`   // (a board thicker than the cavity is priced at the cavity width)
     : 'mineral wool full fill'
   const parts = [
-    `${(o.lengthMm / 1000).toFixed(2)}m long × ${(o.heightMm / 1000).toFixed(2)}m high external cavity wall, DPC to wall plate`,
+    `${(o.lengthMm / 1000).toFixed(2)}m long × ${(o.heightMm / 1000).toFixed(2)}m high external cavity wall${gone('dpc') || gone('wall_plate') ? '' : ', DPC to wall plate'}`,
     outer,
-    `${o.cavityWidthMm}mm cavity, ${fill}`,
-    `${o.innerThicknessMm}mm ${INNER_BLOCK[o.innerType].label.toLowerCase()} inner leaf`,
-    `${FINISH_TYPE_CONFIG[o.finishType].label.toLowerCase()} inside`,
-  ]
+    `${o.cavityWidthMm}mm cavity${fill ? `, ${fill}` : ''}`,
+    noInnerBlocks ? null : `${o.innerThicknessMm}mm ${INNER_BLOCK[o.innerType].label.toLowerCase()} inner leaf`,
+    inside.claim && !(noInnerBlocks && o.finishType === 'none') ? `${inside.claim} inside` : null,
+  ].filter(Boolean)
   let text = parts.join(', ') + '.'
-  if (o.openings.length) {
-    const kindName = (k: string) => (k === 'bifold' ? 'bi-fold door' : k)
-    const lintelName = (op: CavityOpening) => (op.lintelType === 'steel-beam' ? (o.steelWords?.[op.id] || `${beamLabelOf(op.steelSize)} steel beam over`) : LINTEL_LABEL[op.lintelType].split(' (')[0].toLowerCase())
-    const list = o.openings.map(op => `${kindName(op.kind)} (${op.widthMm}×${op.heightMm}mm, ${lintelName(op)})`).join(', ')
-    text += ` Includes ${o.openings.length} opening${o.openings.length !== 1 ? 's' : ''}: ${list}, with cavity closers${o.reveals ? ' and plastered or boarded reveals' : ''}.`
+  const leftOut: (string | null)[] = []
+  if (u) {
+    const innerMortar = [out('inner_cement'), out('inner_sand')], outerMortar = [out('outer_cement'), out('outer_sand')]
+    leftOut.push(
+      o.outerLeaf === 'brick' ? left('outer_bricks', 'the facing bricks of the outer leaf', 'lay them') : null,
+      left('outer_blocks', 'the outer leaf blocks', 'lay them'),
+      left('inner_blocks', 'the inner leaf blocks', 'lay them'),
+      ...([...innerMortar, ...outerMortar].every(Boolean) ? [notSupplied('the mortar materials', 'mix them', labour)] : [mortarLeftOut(innerMortar[0], innerMortar[1], 'inner leaf ', labour), mortarLeftOut(outerMortar[0], outerMortar[1], 'outer leaf ', labour)]),
+      left('ties', 'the wall ties', 'fit them'),
+      left('insulation', 'the cavity insulation', 'fit it'),
+      left('dpc', 'the damp-proof course', 'lay it'),
+      left('wall_plate', 'the timber wall plate', 'fix it'),
+      ...(o.outerLeaf === 'block' ? outside.leftOut : []),
+      ...inside.leftOut,
+    )
   }
-  return text
+  if (o.openings.length) {
+    const kindName = (op: CavityOpening) => (op.kind === 'bifold' ? 'bi-fold door' : openingName(op))
+    const lintelName = (op: CavityOpening): string | null => {
+      if (op.lintelType === 'steel-beam') {
+        if (op.steelSpec) {
+          const saved = cleanWallSteel(op.steelSpec)
+          const at = `${op.widthMm}mm ${kindName(op)}`
+          const p = u ? pricedSteel(op.id, at, saved, u.steelLines, u.off) : null
+          if (p) leftOut.push(...p.leftOut)
+          // every steel member removed: no beam is priced over this opening, so none is claimed (connections still priced are)
+          if (saved.members.length === 0) { leftOut.push(`the steel beam at the ${at}`); return wallSteelWords(p?.steel ?? saved, op.widthMm, u?.wallMm ?? 0) || null }
+          if (p?.changed) return wallSteelWords(p.steel, op.widthMm, u!.wallMm) || null
+        }
+        if (u && !op.steelSpec) {
+          if (out('padstones')) leftOut.push(notSupplied('the padstones under the steel beams', 'fit them', labour))
+          const label = beamLabelOf(op.steelSize)
+          const beam = 'steel_' + slug(LEGACY_BEAM_ID[label] ?? label)
+          if (out(beam)) leftOut.push(notSupplied(`the steel beam at the ${op.widthMm}mm ${kindName(op)}`, 'fit it', labour))
+          if (gone(beam)) return null
+        }
+        return o.steelWords?.[op.id] || `${beamLabelOf(op.steelSize)} steel beam over`
+      }
+      const full = LINTEL_LABEL[op.lintelType].split(' (')[0].toLowerCase()
+      if (op.lintelType === 'steel-cavity') {
+        if (out('lintel_steel')) leftOut.push(notSupplied('the steel cavity lintels', 'fit them', labour))
+        return gone('lintel_steel') ? null : full
+      }
+      if (out('lintel_concrete')) leftOut.push(notSupplied('the concrete lintels', 'fit them', labour))
+      const noConcrete = gone('lintel_concrete')
+      if (op.lintelType === 'concrete-pair') return noConcrete ? null : full
+      if (out('lintel_angle')) leftOut.push(notSupplied('the steel angle for the outer leaf', 'fit it', labour))
+      const noAngle = gone('lintel_angle')
+      return noConcrete && noAngle ? null : noConcrete ? 'steel angle for the outer leaf' : noAngle ? 'concrete inner lintel' : full
+    }
+    const list = o.openings.map(op => { const lintel = lintelName(op); return `${kindName(op)} (${op.widthMm}×${op.heightMm}mm${lintel ? `, ${lintel}` : ''})` }).join(', ')
+    // with 'No finish (bare block)' chosen no finish to the reveals is claimed, whatever the reveal tick says
+    const revealFinish = /^reveal_(plaster|board)$/
+    const revealsChosen = !!o.reveals && o.finishType !== 'none'
+    const closers = !gone('closers'), reveals = revealsChosen && !gone(revealFinish)
+    const withWhat = [closers ? 'cavity closers' : null, reveals ? 'plastered or boarded reveals' : null].filter(Boolean).join(' and ')
+    if (out('closers')) leftOut.push(notSupplied('the cavity closers', 'fit them', labour))
+    if (o.reveals && out(revealFinish)) {
+      const wet = o.finishType === 'wet-plaster'
+      leftOut.push(revealsChosen && labour ? notSupplied(`the ${wet ? 'plaster' : 'plasterboard'} to the opening reveals`, wet ? 'apply it' : 'fix it', labour) : 'finishing the opening reveals')
+    }
+    text += ` Includes ${o.openings.length} opening${o.openings.length !== 1 ? 's' : ''}: ${list}${withWhat ? `, with ${withWhat}` : ''}.`
+  }
+  return text + excludingSentence([...new Set(leftOut.filter(Boolean) as string[])])
 }
 
 /** The labour a cavity wall starts with, on the screen and in the AI quote: one line, 1 hour per m² of wall (net of openings, at least 1), the bricklayer trade if one is set up (otherwise the first active trade; none if there are no trades). */
@@ -354,7 +463,7 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
       ? { id: newOpeningId(), kind: p.kind === 'bifold' ? 'bifold' : 'door', widthMm: p.widthMm, heightMm: p.heightMm, offsetMm: p.offsetMm, sillHeightMm: 0, lintelType: 'steel-beam', steelSize: DEFAULT_STEEL_BEAM, steelSpec: newWallSteel() }
       : { id: newOpeningId(), kind: p.kind, widthMm: p.widthMm, heightMm: p.heightMm, offsetMm: p.offsetMm, sillHeightMm: p.kind === 'window' ? 900 : 0, lintelType: 'steel-cavity' })
     // a wall from Take-off has the openings that are DRAWN on it, so the calculator's own sample window (put there by a calculator opened before this) is taken off: no windows or doors drawn means none
-    setOpenings(prev => mergePlanWallOpenings(prev.filter(o => !isUntouchedSampleOpening(o)), planOpenings, make))
+    setOpenings(prev => namePlanOpenings(mergePlanWallOpenings(prev.filter(o => !isUntouchedSampleOpening(o)), planOpenings, make), planOpenings))
   }, [planKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const [location, setLocation] = useCalcState('AssemblyCavityWallDemo', 'location', '')
   // The inside reveals of the openings (board or plaster returns and beads): on by default, how deep they are is typed
@@ -384,19 +493,6 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
   }
   // No per-line "both faces" toggle — every layer here already accounts for its own faces.
   const noSidesLayers = useMemo(() => new Set<string>(), [])
-
-  function buildAutoDescription(): string {
-    return cavityAutoDescription({ lengthMm, heightMm, outerLeaf, externalFinish, insulation, boardThicknessMm, cavityWidthMm, innerThicknessMm, innerType, finishType, openings, reveals: finishReveals, steelWords: steelWordsOf(openings, innerThicknessMm + cavityWidthMm + (outerLeaf === 'brick' ? BRICK_OUTER_LEAF_MM : BLOCK_OUTER_LEAF_MM)) })
-  }
-  const [description, setDescription] = useCalcState('AssemblyCavityWallDemo', 'description', buildAutoDescription)
-  // the quote words follow the settings (the steel over an opening included) until they are edited by hand; Regenerate puts them back
-  const autoDescription = buildAutoDescription()
-  const lastAutoDescription = React.useRef(autoDescription)
-  useEffect(() => {
-    if (autoDescription === lastAutoDescription.current) return
-    if (description === lastAutoDescription.current) setDescription(autoDescription)
-    lastAutoDescription.current = autoDescription
-  }, [autoDescription]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const input: CavityWallInput = {
     lengthMm, heightMm, outerLeaf, innerLeafThicknessMm: innerThicknessMm, cavityWidthMm,
@@ -445,6 +541,23 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
     })
     return base.map(l => rateOverrides[l.id] != null ? { ...l, unitCost: rateOverrides[l.id] } : l)
   }, [geometryResult, wastePct, outerLeaf, innerType, innerThicknessMm, insulation, externalFinish, finishType, rateOverrides, finishReveals, wallSteel])
+
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
+    const wallMm = innerThicknessMm + cavityWidthMm + (outerLeaf === 'brick' ? BRICK_OUTER_LEAF_MM : BLOCK_OUTER_LEAF_MM)
+    return cavityAutoDescription({ lengthMm, heightMm, outerLeaf, externalFinish, insulation, boardThicknessMm, cavityWidthMm, innerThicknessMm, innerType, finishType, openings, reveals: finishReveals && revealDepthMm > 0, steelWords: steelWordsOf(openings, wallMm), unticked: { ids: layers.map(l => l.id), off, steelLines: wallSteel.ok ? wallSteel.value.lines : [], wallMm, labour } })
+  }
+  const [description, setDescription] = useCalcState('AssemblyCavityWallDemo', 'description', () => buildAutoDescription())
+  // the quote words follow the settings (the steel over an opening included) until they are edited by hand; Regenerate puts them back.
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too.
+  const autoDescription = buildAutoDescription()
+  const [openedPlain] = React.useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
+  const lastAutoDescription = React.useRef(openedPlain ? description : autoDescription)
+  useEffect(() => {
+    if (autoDescription === lastAutoDescription.current) return
+    if (description === lastAutoDescription.current) setDescription(autoDescription)
+    lastAutoDescription.current = autoDescription
+  }, [autoDescription]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function setRate(layerId: string, unitCost: number) {
     setRateOverrides(prev => ({ ...prev, [layerId]: Math.max(0, unitCost) }))
@@ -509,6 +622,15 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
   }
 
   const g = geometryResult.ok ? geometryResult.geometry : null
+  // choices the price and the quote words do not agree with, said to the estimator (the price is not changed)
+  const choiceWarnings: string[] = []
+  if (g && openings.length > 0 && finishReveals) {
+    if (revealDepthMm <= 0) choiceWarnings.push('The reveal depth is 0, so no finish to the reveals is priced, and the quote does not mention one.')
+    else if (finishType === 'none') choiceWarnings.push('No finish (bare block) is chosen inside, so no finish to the reveals is priced either.')
+  }
+  for (const o of openings) {
+    if (o.lintelType === 'steel-beam' && o.steelSpec && cleanWallSteel(o.steelSpec).members.length === 0) choiceWarnings.push(`No steel member is set up over the ${(o.widthMm / 1000).toFixed(2)}m ${o.kind === 'bifold' ? 'bi-fold door' : o.kind}: no beam or lintel is priced for it. Add one under "Set up the steel", or choose another lintel.`)
+  }
 
   return (
     <div style={{ border: '2px dashed #b45309', borderRadius: 10, background: '#fffbeb', padding: 14, marginBottom: 20 }}>
@@ -589,9 +711,9 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
               retainedMm={g.retainedCavityMm} outerMm={g.outerLeafThicknessMm} outerLeaf={outerLeaf}
               insulation={insulation} overallMm={g.overallThicknessMm}
             />
-            {g.warnings.length > 0 && (
+            {g.warnings.length + choiceWarnings.length > 0 && (
               <div style={{ marginTop: 6 }}>
-                {g.warnings.map((w, i) => (
+                {[...g.warnings, ...choiceWarnings].map((w, i) => (
                   <div key={i} style={{ fontSize: 11, color: '#c0392b', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4, padding: '4px 8px', marginBottom: 3 }}>
                     ⚠ {w}
                   </div>
@@ -769,7 +891,7 @@ export default function AssemblyCavityWallDemo({ insulationDefault = 'pir', onCl
             )}
             {g && openings.length > 0 && (
               <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 4, lineHeight: 1.4 }}>
-                Cavity closers are counted down both reveals of every opening ({g.closerLm.toFixed(1)}m).{finishReveals ? ` The reveals are ${g.revealLm.toFixed(1)}m round the openings, ${g.revealAreaM2.toFixed(2)} m² of returns.` : ''}
+                Cavity closers are counted down both reveals of every opening ({g.closerLm.toFixed(1)}m).{finishReveals && finishType !== 'none' ? ` The reveals are ${g.revealLm.toFixed(1)}m round the openings, ${g.revealAreaM2.toFixed(2)} m² of returns.` : ''}
                 {g.steelBeams.length > 0 ? ` ${g.steelBeams.length} steel beam${g.steelBeams.length > 1 ? 's' : ''}: the section is for the designer to specify.` : ''}
               </div>
             )}

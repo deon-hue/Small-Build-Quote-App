@@ -20,6 +20,7 @@ import {
   calculateExternalDemo, OUT_KINDS, OUT_KIND_LIST, HARD_KINDS, HARD_KIND_LIST, MACHINE_M3_PER_DAY, type ExtItem, type ExtType, type OutKind, type HardKind, type ExtResult,
 } from '@/lib/external-demo-units'
 import { describeExternalDemo, describeExternalDemoShort, type ExtDescriptionInput } from '@/lib/external-demo-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestExternalDemoLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -141,9 +142,13 @@ export default function AssemblyExternalDemoDemo({ onClose, onSave, labourTrades
     if (x.type === 'wall') return `${x.lengthM}m of ${x.name.trim() || 'garden wall'}`
     return `${x.lengthM}m of fencing`
   }
+  // a cost line unticked in the breakdown is not promised in the words (lib/switched-off.ts)
+  const lineIds = layers.map(l => l.id)
+  const gone = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
   const descInput: ExtDescriptionInput | null = r ? {
-    items: items.map(x => ({ words: wordsOf(x), base: x.type === 'outbuilding' && x.breakBase && x.areaM2 > 0, asbestos: x.type === 'outbuilding' && !!OUT_KINDS[x.outKind].asbestosRoof })),
-    machine: machine && r.machineM3 > 0, skips: r.skipsGeneral + r.skipsInert, grabLoads: r.grabLoads,
+    items: items.map(x => ({ words: wordsOf(x), base: x.type === 'outbuilding' && x.breakBase && x.areaM2 > 0 && x.baseMm > 0, asbestos: x.type === 'outbuilding' && !!OUT_KINDS[x.outKind].asbestosRoof, asbestosOff: gone(`asbestos|${x.id}`) })),
+    machine: machine && r.machineM3 > 0, skips: (gone('skips-general') ? 0 : r.skipsGeneral) + (gone('skips-inert') ? 0 : r.skipsInert), grabLoads: gone('grab-inert') ? 0 : r.grabLoads,
+    off: { digger: gone('excavator'), breaker: gone('breaker'), generalSkips: gone('skips-general'), rubble: gone('skips-inert') || gone('grab-inert') },
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

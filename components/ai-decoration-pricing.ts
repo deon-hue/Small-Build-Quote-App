@@ -29,7 +29,8 @@ export function priceDecorationCalcFromScope(o: { canonicalId: string; spec: unk
     const suggestions: LabourSuggestion[] = r.labour.map(t => ({ key: t.key, trade: 'painter' as const, task: t.task, hours: t.hours, basis: t.basis }))
     const lines = costFromBasics({ layers, suggestions, labourTrades: o.labourTrades })
     const d = {
-      rooms: r.rooms,
+      // protection is claimed only for the rooms that have it
+      rooms: r.rooms.map(s => ({ ...s, protect: ai.rooms.some(x => x.id === s.roomId && x.protect) })),
       walls: ai.rooms.some(x => x.walls.paint), ceilings: ai.rooms.some(x => x.ceiling.paint), woodwork: ai.rooms.some(x => x.woodwork.paint),
       doors: ai.rooms.some(x => x.doorWork.paint), frames: ai.rooms.some(x => x.frames.paint), stripping: r.totalStripM2 > 0,
     }

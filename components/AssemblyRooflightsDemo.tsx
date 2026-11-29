@@ -22,7 +22,8 @@ import {
   priceRooflightItem, resolveRooflightMaterials, KIND_DEFAULTS, ROOFLIGHT_KIND_LABEL, VELUX_PRESET,
   type RooflightItem, type RooflightKind, type VeluxPreset, type RoofWindowOpening, type GlazingTier, type DomeSkin,
 } from '@/lib/rooflight-units'
-import { describeRooflights, describeRooflightsShort } from '@/lib/rooflight-description'
+import { describeRooflights, describeRooflightsShort, type RooflightOff } from '@/lib/rooflight-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestRooflightLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -129,11 +130,28 @@ export default function AssemblyRooflightsDemo({ onClose, onSave, labourTrades =
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the items until it's edited by hand
+  // What is unticked in the breakdown, rooflight by rooflight (identical parts of one kind share a cost line)
+  const lineIds = allMaterialLines.map(l => l.layerId)
+  const offs: RooflightOff[] = items.map(item => {
+    const parts = priceRooflightItem(item).parts
+    const isOff = (test: (label: string) => boolean) => {
+      const ids = new Set(parts.filter(p => test(p.label)).map(p => `${item.kind}:${p.label}:${p.rate}`))
+      return switchedOff(lineIds, disabledLayerIds, id => ids.has(id))
+    }
+    const isFlashing = (l: string) => l === 'Flashing kit'
+    const isElectric = (l: string) => l.startsWith('Electric opening kit')
+    const hardware = isOff(l => l.startsWith('Hardware kit')), bar = isOff(l => l.startsWith('Aluminium eaves')), glass = isOff(l => l.startsWith('Glazed panels'))
+    const unit = item.kind === 'lantern' ? hardware && bar && glass : isOff(l => !isFlashing(l) && !isElectric(l))
+    return { unit, flashing: isOff(isFlashing), electric: isOff(isElectric), hardware, bar, glass }
+  })
+
+  // The customer's description follows the items until it's edited by hand. A line unticked in the breakdown is not promised in it.
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>('AssemblyRooflightsDemo', 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>('AssemblyRooflightsDemo', 'detailOverride', null)
-  const description = descriptionOverride ?? describeRooflightsShort(items)
-  const detail = detailOverride ?? describeRooflights(items)
+  // fitting is only promised when its labour is in the price; with it, an unticked unit or kit is only not supplied
+  const labourPriced = labourCostedLines.length > 0
+  const description = descriptionOverride ?? describeRooflightsShort(items, offs, labourPriced)
+  const detail = detailOverride ?? describeRooflights(items, offs, labourPriced)
 
   const numInput = (v: number, set: (n: number) => void, min = 0) => (
     <NumInput type="number" min={min} value={v} onChange={e => set(Math.max(min, +e.target.value || 0))} style={propInput} />

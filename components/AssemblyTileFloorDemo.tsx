@@ -99,7 +99,7 @@ export default function AssemblyTileFloorDemo({ onClose, onSave, labourTrades = 
   const r = result.ok ? result.r : null
 
   const descInput: TilingDescriptionInput | null = r ? {
-    rooms: r.rooms.map(x => ({ name: x.name, parts: x.parts })),
+    rooms: r.rooms.map(x => ({ id: x.roomId, name: x.name, parts: x.parts, protect: r.lines.some(l => l.id === `protect|${x.roomId}`) })),
     occupied: jobSituationId === 'occupied' || rooms.some(x => x.situationId === 'occupied'),
     clientTiles: rooms.length > 0 && rooms.every(x => x.clientSupplies),
   } : null
@@ -109,6 +109,8 @@ export default function AssemblyTileFloorDemo({ onClose, onSave, labourTrades = 
       id={ID} defaultName="Floor tiling" subject="floor tiling" lines={r?.lines ?? []} labourTasks={r?.labour ?? []}
       error={result.ok ? null : result.error} warnings={r?.warnings ?? []}
       descShort={descInput ? describeTileFloorShort(descInput) : ''} descFull={descInput ? describeTileFloor(descInput) : ''}
+      // a line unticked in the breakdown is not in the price: the words leave it out (with labour priced, an unticked material is only its supply)
+      describe={descInput ? (off, { labourPriced }) => { const d = { ...descInput, cut: { ids: (r?.lines ?? []).map(l => l.id), off, supply: new Set(labourPriced ? (r?.lines ?? []).filter(l => l.category === 'materials' && off.has(l.id)).map(l => l.id) : []) } }; return { short: describeTileFloorShort(d), full: describeTileFloor(d) } } : undefined}
       hasResult={!!r} onClose={onClose} onSave={onSave} labourTrades={labourTrades}
     >
       {({ roomCost }) => ({

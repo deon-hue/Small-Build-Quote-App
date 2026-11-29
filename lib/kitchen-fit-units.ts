@@ -269,10 +269,11 @@ export function calculateKitchens(input: KitchenInput): KitchenResult {
     // ── the fitter's time, and the labourer who helps ───────────────────────────
     const fitTotal = hrs.reduce((s, x) => s + x.h, 0) * uplift
     const hours = hoursOf(fitTotal)
-    if (hours > 0 && (nUnits > 0 || k.worktopLm > 0)) {
+    // (appliances, the sink or trims on their own are fitting time too: they were charged nothing without units or a worktop)
+    if (hours > 0) {
       labour.push({ key: `fit|${k.id}`, roomId: k.id, trade: 'carpenter', task: `${label} — kitchen fitting`, hours,
         basis: hrs.map(x => `${x.what} ${n1(x.h)}h`).join(' + ') + (uplift !== 1 ? ` (+${sit.upliftPct}% ${sit.label.split(' (')[0].toLowerCase()})` : '') })
-      labour.push({ key: `helper|${k.id}`, roomId: k.id, trade: 'labourer', task: `${label} — carry units and lift the worktops`, hours: hoursOf(fitTotal * LABOURER_SHARE), basis: `${Math.round(LABOURER_SHARE * 100)}% of the fitting hours` })
+      labour.push({ key: `helper|${k.id}`, roomId: k.id, trade: 'labourer', task: `${label} — ${nUnits > 0 || k.worktopLm > 0 ? 'carry units and lift the worktops' : 'carry in and help fit'}`, hours: hoursOf(fitTotal * LABOURER_SHARE), basis: `${Math.round(LABOURER_SHARE * 100)}% of the fitting hours` })
       sumHours += hours
     }
     sumUnits += nUnits

@@ -16,6 +16,15 @@ function isUntouchedSample(o: AssemblyOpening): boolean {
   return false
 }
 
+/** The quote's word for an opening: its kind, except a garage door drawn on the plan (the wall calculators keep it as a 'custom' opening, marked with what it is). */
+export const openingName = (o: { kind: string }): string => (o.kind === 'custom' && (o as { planName?: string }).planName) || o.kind
+
+/** Marks the openings that came from a drawn garage door. It arrives as a 'custom' opening under a door's reference (D1, D2 ...); a structural opening (SO1 ...) is custom too and is left as it is. */
+export function namePlanOpenings<T extends { planId?: string }>(openings: T[], plan: PlanWallOpening[]): T[] {
+  const garages = new Set(plan.filter(p => p.kind === 'custom' && /^D\d+(\s|$)/i.test(p.ref.trim())).map(p => p.id))
+  return openings.map(o => (o.planId && garages.has(o.planId) ? { ...o, planName: 'garage door' } : o))
+}
+
 export function usePlanWallOpenings(planOpenings: PlanWallOpening[] | undefined, setOpenings: (fn: (prev: AssemblyOpening[]) => AssemblyOpening[]) => void) {
   // a bi-fold is a door as far as these calculators know (they have no bi-fold of their own); a garage door stays a custom opening
   const plan = planOpenings?.map(p => (p.kind === 'bifold' ? { ...p, kind: 'door' as const } : p))
@@ -23,6 +32,6 @@ export function usePlanWallOpenings(planOpenings: PlanWallOpening[] | undefined,
   useEffect(() => {
     if (!plan) return
     const make = (p: PlanWallOpening): AssemblyOpening => ({ id: newOpeningId(), kind: p.kind, widthMm: p.widthMm, heightMm: p.heightMm, offsetMm: p.offsetMm, sillHeightMm: p.kind === 'window' ? 900 : 0 })
-    setOpenings(prev => mergePlanWallOpenings(prev.filter(o => !isUntouchedSample(o)), plan, make))
+    setOpenings(prev => namePlanOpenings(mergePlanWallOpenings(prev.filter(o => !isUntouchedSample(o)), plan, make), plan))
   }, [planKey]) // eslint-disable-line react-hooks/exhaustive-deps
 }

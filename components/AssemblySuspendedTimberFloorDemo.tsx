@@ -22,6 +22,7 @@ import {
 import { sidesFromAreaPerimeter } from '@/lib/block-beam-floor'
 import { checkFlatRoofJoist, maxFlatRoofJoistSpanMm } from '@/lib/flat-roof-joist-spans'
 import { describeSuspendedTimberFloor, describeSuspendedTimberFloorShort } from '@/lib/suspended-timber-floor-description'
+import { switchedOff } from '@/lib/switched-off'
 import { suggestSuspendedTimberFloorLabour, toLabourLines, type LabourSuggestion } from '@/lib/flat-roof-labour'
 import { fmt } from '@/lib/utils'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -169,10 +170,16 @@ export default function AssemblySuspendedTimberFloorDemo({ onClose, onSave, labo
   const profitLine: CostedLine | null = profitPct > 0 ? { layerId: 'profit', name: `Profit (${profitPct}%)`, category: 'other', source: 'fixed', wastePct: 0, rawQty: 1, purchaseQty: 1, unit: 'item', unitCost: profitAmount, cost: profitAmount } : null
   const totalCost = costSubtotal + profitAmount
 
-  // The customer's description follows the floor until it's edited by hand
+  // The customer's description follows the floor until it's edited by hand. A line unticked in the breakdown is not promised in it.
+  const lineIds = materialLines.map(l => l.layerId)
+  const isOff = (id: string) => switchedOff(lineIds, disabledLayerIds, id)
+  const off = {
+    coverMembrane: isOff('cover-membrane'), cover: isOff('cover'), plates: isOff('plates'), dpc: isOff('dpc'), hangers: isOff('hangers'), joists: isOff('joists'), strutting: isOff('strutting'),
+    insulation: isOff('insulation'), netting: isOff('netting'), vcl: isOff('vcl'), deck: isOff('deck'), deckFixings: isOff('deck-fixings'),
+  }
   const descInput = g ? {
     kind, areaM2: g.areaM2, spanM: g.spanM, centresMm, joistDepthMm, grade: grade.toUpperCase(), carry, extraJoists: g.extraJoists, sleeperRows: g.sleeperRows, strutting: g.struttingLm > 0,
-    insulationMm: g.insulationMm, vcl: g.vclAreaM2 > 0, deck, groundCover: g.groundCover,
+    insulationMm: g.insulationMm, vcl: g.vclAreaM2 > 0, deck, groundCover: g.groundCover, off, labourPriced: labourCostedLines.length > 0,
   } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)

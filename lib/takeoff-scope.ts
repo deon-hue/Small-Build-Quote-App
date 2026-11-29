@@ -29,6 +29,7 @@ export interface ScopeItem {
   boilerSummary?: boolean
   drainSummary?: boolean
   wdSummary?: boolean
+  wdScopeSummary?: string
   assemblyResult?: { name?: string; location?: string; description?: string }
   /** drawn as a calculator that was never priced: the calculator's name, not the Build-up Type the item started with */
   unpricedCalc?: { canonicalId: string; name: string }
@@ -42,7 +43,7 @@ export interface ScopeInput {
   makeupName?: (id: string) => string | undefined
 }
 
-const isSummaryOnly = (it: ScopeItem) => !!(it.plumbSummary || it.electricsSummary || it.boilerSummary || it.drainSummary || it.wdSummary)
+const isSummaryOnly = (it: ScopeItem) => !!(it.plumbSummary || it.electricsSummary || it.boilerSummary || it.drainSummary || it.wdSummary || it.wdScopeSummary)
 
 /** 12 → "12", 12.4 → "12.4", 3.456 → "3.46", 120.04 → "120": enough figures to read, no more */
 export function fmtQty(n: number): string {

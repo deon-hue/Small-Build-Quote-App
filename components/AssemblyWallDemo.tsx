@@ -14,12 +14,14 @@
  * and an "Add to Quote" action for the Walls phase.
  */
 
-import { usePlanWallOpenings } from '@/components/usePlanWallOpenings'
+import { usePlanWallOpenings, openingName } from '@/components/usePlanWallOpenings'
 import type { PlanWallOpening } from '@/lib/wall-openings'
 import React, { useMemo, useState, useRef, useEffect } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
+import { switchedOff } from '@/lib/switched-off'
+import { excludingSentence, labourIsPriced, notSupplied } from '@/components/AssemblyMasonryWallDemo'
 import {
   calculateWallCost, studPositionsMm,
   type WallInput, type AssemblyOpening, type AssemblyLayerDef, type CostedLine,
@@ -193,27 +195,6 @@ export default function AssemblyWallDemo({ system = 'timber', onClose, onSave, l
   const [insulationType, setInsulationType] = useCalcState<StudInsulationType>('AssemblyWallDemo', 'insulationType', 'acoustic-wool')
   const [insulationMm, setInsulationMm] = useCalcState('AssemblyWallDemo', 'insulationMm', 50)
 
-  // A quote-facing description — sizing and openings, in plain language. Auto-generated,
-  // but kept as its own editable state (not recomputed on every keystroke) so typing notes
-  // into it doesn't get clobbered; "↻ Regenerate" refreshes it from the current numbers.
-  function buildAutoDescription(): string {
-    const parts = [
-      `${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high ${cfg.descriptor}`,
-      `studs at ${centresMm}mm centres`,
-    ]
-    if (doubleTopPlate) parts.push(cfg.topPlateLabel.toLowerCase())
-    if ((layerSides.sheathing ?? 1) === 2) parts.push('sheathed both faces')
-    parts.push((layerSides.lining ?? 2) === 2 ? 'plasterboard both faces' : 'plasterboard one face')
-    parts.push(`${insulationMm}mm ${STUD_INSULATION_TYPES[insulationType].label.toLowerCase()} between the studs`)   // (a new calculator starts with the insulation on)
-    let text = parts.join(', ') + '.'
-    if (openings.length) {
-      const list = openings.map(o => `${o.kind} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
-      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
-    }
-    return text
-  }
-  const [description, setDescription] = useCalcState('AssemblyWallDemo', 'description', buildAutoDescription)
-
   // Layers toggled off — e.g. a stud wall without insulation. Kept out of the total and
   // excluded from what Save & Price writes to the quote, but still shown (greyed out, with
   // its rate) so it's easy to switch back on rather than having to re-add it from scratch.
@@ -238,6 +219,51 @@ export default function AssemblyWallDemo({ system = 'timber', onClose, onSave, l
       return next
     })
   }, [cfg, wastePct, rateOverrides, layerSides, insulationType, insulationMm, studDepth])
+
+  // A quote-facing description — sizing and openings, in plain language. It follows the settings until it is typed over; "↻ Regenerate" writes it again from the current numbers.
+  // A cost line unticked in the breakdown is not claimed; with labour priced we still build or fit it, so only its supply is left out.
+  const labourPriced = labourIsPriced(labourLines, labourTrades)
+  function buildAutoDescription(off: ReadonlySet<string> = disabledLayerIds, labour = labourPriced): string {
+    const ids = layers.map(l => l.id)
+    const out = (id: string) => switchedOff(ids, off, id)
+    const gone = (id: string) => !labour && out(id)
+    const parts = [`${(lengthMm / 1000).toFixed(2)}m long × ${(heightMm / 1000).toFixed(2)}m high ${cfg.descriptor}`]
+    if (!gone('studs')) parts.push(`studs at ${centresMm}mm centres`)
+    if (doubleTopPlate && !gone('plates')) parts.push(cfg.topPlateLabel.toLowerCase())
+    // sheathing and breather membrane are lines of a timber partition only: said while they are priced
+    if (ids.includes('sheathing') && !gone('sheathing')) parts.push((layerSides.sheathing ?? 1) === 2 ? 'sheathed both faces' : 'OSB3 sheathing one face')
+    if (ids.includes('membrane') && !gone('membrane')) parts.push('breather membrane')
+    if (!gone('lining')) parts.push((layerSides.lining ?? 2) === 2 ? 'plasterboard both faces' : 'plasterboard one face')
+    // the insulation's tick is the same switch as its 'None' choice, so unticked there is none at all (never 'we fit it')
+    if (!out('insulation')) parts.push(`${insulationMm}mm ${STUD_INSULATION_TYPES[insulationType].label.toLowerCase()} between the studs`)   // (a new calculator starts with the insulation on)
+    let text = parts.join(', ') + '.'
+    if (openings.length) {
+      const list = openings.map(o => `${openingName(o)} (${o.widthMm}×${o.heightMm}mm)`).join(', ')
+      text += ` Includes ${openings.length} opening${openings.length !== 1 ? 's' : ''}: ${list}.`
+    }
+    const metal = system === 'metal'
+    const leftOut = [
+      out('studs') ? notSupplied(metal ? 'the metal studs' : 'the studs', 'fit them', labour) : null,
+      out('plates') ? notSupplied(metal ? 'the head and sole track' : 'the head and sole plates', 'fit them', labour) : null,
+      openings.length && out('headers') ? notSupplied(metal ? 'the boxed head track over the openings' : 'the header timber over the openings', 'fit it', labour) : null,
+      out('sheathing') ? notSupplied('the sheathing', 'fix it', labour) : null,
+      out('membrane') ? notSupplied('the breather membrane', 'fix it', labour) : null,
+      out('lining') ? (labour ? notSupplied('the plasterboard', 'fix it', labour) : 'plasterboard') : null,
+    ].filter(Boolean) as string[]
+    return text + excludingSentence(leftOut)
+  }
+  const [description, setDescription] = useCalcState('AssemblyWallDemo', 'description', () => buildAutoDescription())
+  // One saved with a line unticked, before the words knew about that (or about the labour), is the generated text of that time: it follows too. Anything else saved that differs was typed over (or is out of date) and is left alone.
+  const autoDescription = buildAutoDescription()
+  const [openedPlain] = useState(() => description === buildAutoDescription(new Set()) || description === buildAutoDescription(disabledLayerIds, false))
+  const lastAutoDescription = useRef(openedPlain ? description : autoDescription)
+  useEffect(() => {
+    if (autoDescription === lastAutoDescription.current) return
+    if (description === lastAutoDescription.current) setDescription(autoDescription)
+    lastAutoDescription.current = autoDescription
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDescription])
+
   function setRate(layerId: string, unitCost: number) {
     setRateOverrides(prev => ({ ...prev, [layerId]: Math.max(0, unitCost) }))
   }
