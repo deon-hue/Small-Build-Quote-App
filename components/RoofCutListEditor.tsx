@@ -7,7 +7,7 @@
 import React, { useMemo } from 'react'
 import { type RoofCutForm, formMissing, toEngineInput } from '@/lib/roof-cut-form'
 import { gableCuttingList, type GableCutList, type GableCutInput } from '@/lib/roof-cutting-list'
-import { framingPlanSvg, orderLine, metres } from '@/lib/roof-cutting-list-html'
+import { framingPlanSvg, orderLine, metres, rafterSvg, roofTypeSvg, rafterPictureTitle, ROOF_TYPES } from '@/lib/roof-cutting-list-html'
 
 export interface CutResult { input: GableCutInput; list: GableCutList }
 
@@ -58,17 +58,50 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
   const byHeight = form.setBy === 'height'
   const res = out.result
 
+  const typeCards = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+      {ROOF_TYPES.map(t => {
+        const on = form.picked && form.roofType === t.id
+        return (
+          <button key={t.id} type="button" disabled={!t.built || readOnly} aria-pressed={on}
+            onClick={() => { if (!readOnly) onChange({ ...form, picked: true, roofType: t.id, sides: t.sides }) }}
+            style={{ textAlign: 'center', padding: '10px 8px', borderRadius: 8, cursor: t.built ? 'pointer' : 'default', border: on ? '2px solid var(--accent-dark)' : '1px solid var(--border)', background: on ? '#eef6e2' : '#fff', color: '#111827', opacity: t.built ? 1 : 0.55 }}>
+            <span dangerouslySetInnerHTML={{ __html: roofTypeSvg(t.id) }} />
+            <span style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 4 }}>{t.name}</span>
+            <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)' }}>{t.built ? t.note : 'Not built yet'}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+  if (!form.picked) return (
+    <div style={box}>
+      <p style={h}>What kind of roof is it?</p>
+      <p style={{ ...hint, margin: '0 0 10px' }}>Pick the roof first. You are then shown a picture of it and exactly what to measure.</p>
+      {typeCards}
+    </div>
+  )
+  const typeName = ROOF_TYPES.find(t => t.id === form.roofType)?.name ?? 'Roof'
+  const first = res?.list.members.find(m => m.toBirdsmouthMm !== undefined)
+  const picTitle = res ? rafterPictureTitle(res.list) : null
+
   return (
     <div>
       <fieldset disabled={readOnly} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
         <div style={box}>
-          <p style={h}>The roof</p>
-          <Choice value={form.sides} onChange={v => set('sides', v)} options={[{ v: 2, label: 'Two sides to a ridge (gable)' }, { v: 1, label: 'One side (lean-to)' }]} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+            <span dangerouslySetInnerHTML={{ __html: roofTypeSvg(form.roofType) }} />
+            <div>
+              <p style={{ ...h, margin: 0, fontSize: 15 }}>{typeName}</p>
+              <button type="button" onClick={() => set('picked', false)} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--accent-dark)', fontSize: 13, cursor: 'pointer', textDecoration: 'underline' }}>Change the kind of roof</button>
+            </div>
+          </div>
+          <p style={h}>How is the roof set?</p>
           <Choice value={form.setBy} onChange={v => set('setBy', v)} options={[{ v: 'height', label: 'The ridge is in: I measured its height' }, { v: 'pitch', label: 'I know the pitch' }]} />
           <div style={grid}>
             <Num label="Length along the ridge" value={form.lengthMm} onChange={n => set('lengthMm', n)} />
             {byHeight ? (
-              <Num label="Top of ridge above top of wall plate" value={form.ridgeHeightMm} onChange={n => set('ridgeHeightMm', n)} />
+              <Num label="B: top of ridge above top of wall plate" value={form.ridgeHeightMm} onChange={n => set('ridgeHeightMm', n)} />
             ) : (
               <Num label="Pitch" unit="degrees" value={form.pitchDeg} onChange={n => set('pitchDeg', n)} />
             )}
@@ -76,21 +109,22 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
         </div>
 
         <div style={box}>
-          <p style={h}>Measured from the wall plates</p>
+          <p style={h}>What to measure, from the wall plates</p>
+          <div style={{ overflowX: 'auto', marginBottom: 8 }} dangerouslySetInnerHTML={{ __html: rafterSvg({ mode: 'measure', pitchDeg: byHeight ? (res?.list.pitch1Deg ?? 35) : (form.pitchDeg || 35), overhang: form.overhangMm > 0, byHeight }) }} />
           {byHeight ? (
             <>
               <div style={grid}>
-                <Num label="Side 1: outside of plate to centre of ridge, end A" value={form.run1A} onChange={n => set('run1A', n)} />
-                <Num label="Side 1: the same at end B" value={form.run1B} onChange={n => set('run1B', n)} blank="same as end A" />
-                {two && <Num label="Side 2: outside of plate to centre of ridge, end A" value={form.run2A} onChange={n => set('run2A', n)} blank="same as side 1" />}
-                {two && <Num label="Side 2: the same at end B" value={form.run2B} onChange={n => set('run2B', n)} blank="same as end A" />}
+                <Num label="A: side 1, outside of plate to centre of ridge, end A" value={form.run1A} onChange={n => set('run1A', n)} />
+                <Num label="A: side 1, the same at end B" value={form.run1B} onChange={n => set('run1B', n)} blank="same as end A" />
+                {two && <Num label="A: side 2, outside of plate to centre of ridge, end A" value={form.run2A} onChange={n => set('run2A', n)} blank="same as side 1" />}
+                {two && <Num label="A: side 2, the same at end B" value={form.run2B} onChange={n => set('run2B', n)} blank="same as end A" />}
               </div>
               <p style={hint}>Measure level, at both ends. If the two ends differ the plate is not parallel with the ridge, and each rafter is given its own length.{two ? ' Leave side 2 empty when the ridge is midway between the plates.' : ''}</p>
             </>
           ) : (
             <>
               <div style={grid}>
-                <Num label={two ? 'Span, outside of plate to outside of plate, end A' : 'Outside of plate to centre of ridge, end A'} value={form.spanA} onChange={n => set('spanA', n)} />
+                <Num label={two ? 'Span, outside of plate to outside of plate (twice A), end A' : 'A: outside of plate to centre of ridge, end A'} value={form.spanA} onChange={n => set('spanA', n)} />
                 <Num label="The same at end B" value={form.spanB} onChange={n => set('spanB', n)} blank="same as end A" />
               </div>
               <p style={hint}>{two ? 'The ridge is taken as midway between the plates. ' : ''}The height of the ridge is worked out for you below.</p>
@@ -104,7 +138,7 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
             <Num label="Rafter thickness" value={form.rafterW} onChange={n => set('rafterW', n)} />
             <Num label="Rafter depth" value={form.rafterD} onChange={n => set('rafterD', n)} />
             <Num label="Rafter centres" value={form.centresMm} onChange={n => set('centresMm', n)} />
-            <Num label="Overhang past the plate (level)" value={form.overhangMm} onChange={n => set('overhangMm', n)} blank="none" />
+            <Num label="C: overhang past the plate (level)" value={form.overhangMm} onChange={n => set('overhangMm', n)} blank="none" />
             <Num label="Ridge board thickness" value={form.ridgeThicknessMm} onChange={n => set('ridgeThicknessMm', n)} />
             <Num label="Wall plate width" value={form.plateWidthMm} onChange={n => set('plateWidthMm', n)} />
             <Num label="Birdsmouth seat" value={form.seatMm} onChange={n => set('seatMm', n)} blank="worked out" />
@@ -141,6 +175,14 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
             <div style={{ ...box, background: '#fffbeb', borderColor: '#f59e0b', fontSize: 13 }}>
               <b>Check:</b>
               <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>{res.list.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+            </div>
+          )}
+
+          {first && (
+            <div style={box}>
+              <p style={h}>{picTitle?.title ?? 'The rafter'}</p>
+              <div style={{ overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: rafterSvg({ mode: 'result', pitchDeg: first.pitchDeg ?? res.list.pitch1Deg, overhang: form.overhangMm > 0, lengthMm: first.lengthMm, toBirdsmouthMm: first.toBirdsmouthMm, seatMm: first.seatMm, notchMm: first.notchMm, ridgeHeightMm: res.list.ridgeHeightMm, mark: picTitle?.marks ?? first.mark }) }} />
+              <p style={hint}>Not to scale. Length is along the top edge between the two plumb cuts. The birdsmouth's plumb cut sits against the outside of the wall plate.</p>
             </div>
           )}
 
