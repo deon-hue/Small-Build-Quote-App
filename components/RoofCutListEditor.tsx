@@ -8,7 +8,7 @@ import React, { useMemo } from 'react'
 import { type RoofCutForm, formMissing, isHipType, toEngineInput, toHipInput } from '@/lib/roof-cut-form'
 import { gableCuttingList, type GableCutList } from '@/lib/roof-cutting-list'
 import { hipCuttingList } from '@/lib/roof-cutting-hip'
-import { framingPlanSvg, hipMeasureSvg, hipOtherEnd, hipPlanSvg, memberSvg, orderLine, metres, rafterSvg, roofTypeSvg, rafterPictureTitle, ROOF_TYPES, type SheetInput } from '@/lib/roof-cutting-list-html'
+import { framingPlanSvg, hipMeasureLayout, hipOtherEnd, hipPlanSvg, memberSvg, PIC_BOX_W, rafterMeasureLayout, type PicBoxAt, orderLine, metres, rafterSvg, roofTypeSvg, rafterPictureTitle, ROOF_TYPES, type SheetInput } from '@/lib/roof-cutting-list-html'
 
 /** a worked-out roof of either kind: what the sheet's heading needs, the list, and its framing plan as a picture */
 export interface CutResult { input: SheetInput; list: GableCutList; plan: string }
@@ -40,6 +40,27 @@ function Num({ label, value, onChange, unit = 'mm', blank }: { label: string; va
     <div>
       <label style={lab}>{label}{unit ? ` (${unit})` : ''}</label>
       <input style={inp} type="number" inputMode="decimal" min={0} value={value > 0 ? value : ''} placeholder={blank ?? ''} onChange={e => { const n = parseFloat(e.target.value); onChange(Number.isFinite(n) && n > 0 ? n : 0) }} />
+    </div>
+  )
+}
+
+/** a picture with boxes to type in laid over it, each where its size is measured. The picture is a fixed size, so it scrolls sideways on a narrow screen. */
+interface PicBox { key: string; at: PicBoxAt; letter: string; colour: string; value: number; onChange: (n: number) => void; unit?: string; blank?: string; title: string }
+function PicWithBoxes({ svg, w, h, boxes }: { svg: string; w: number; h: number; boxes: PicBox[] }) {
+  return (
+    <div style={{ overflowX: 'auto', marginBottom: 8 }}>
+      <div style={{ position: 'relative', width: w, height: h }}>
+        <div dangerouslySetInnerHTML={{ __html: svg }} />
+        {boxes.map(b => (
+          <label key={b.key} title={b.title} style={{ position: 'absolute', left: Math.round(b.at.x), top: Math.round(b.at.y) - 18, width: PIC_BOX_W, height: 36, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 3, padding: '0 5px', background: '#fff', border: `2px solid ${b.colour}`, borderRadius: 7, margin: 0 }}>
+            <b style={{ color: b.colour, fontSize: 14, flex: '0 0 auto' }}>{b.letter}</b>
+            <input type="number" inputMode="decimal" min={0} aria-label={b.title} value={b.value > 0 ? b.value : ''} placeholder={b.blank ?? ''}
+              onChange={e => { const n = parseFloat(e.target.value); b.onChange(Number.isFinite(n) && n > 0 ? n : 0) }}
+              style={{ flex: 1, minWidth: 0, width: 0, border: 'none', outline: 'none', background: 'transparent', color: '#111827', fontSize: 16, padding: 0, textAlign: 'right' }} />
+            <span style={{ fontSize: 11, color: '#6b7280', flex: '0 0 auto' }}>{b.unit ?? 'mm'}</span>
+          </label>
+        ))}
+      </div>
     </div>
   )
 }
@@ -91,6 +112,11 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
   const first = res?.list.members.find(m => m.name.startsWith('Common rafter'))
   const hipped = isHipType(form.roofType)
   const picTitle = res ? rafterPictureTitle(res.list) : null
+  // A is typed on the picture. By height it is the distance itself; by pitch the form keeps the SPAN, so a two-sided roof stores twice A
+  const aValue = byHeight ? form.run1A : two ? form.spanA / 2 : form.spanA
+  const setA = (n: number) => set(byHeight ? 'run1A' : 'spanA', byHeight || !two ? n : n * 2)
+  const rafPic = rafterMeasureLayout({ pitchDeg: byHeight ? (res?.list.pitch1Deg ?? 35) : (form.pitchDeg || 35), byHeight })
+  const hipPic = hipMeasureLayout(hipOtherEnd(form.roofType))
 
   return (
     <div>
@@ -106,43 +132,40 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
           <p style={h}>How is the roof set?</p>
           <Choice value={form.setBy} onChange={v => set('setBy', v)} options={[{ v: 'height', label: 'The ridge is in: I measured its height' }, { v: 'pitch', label: 'I know the pitch' }]} />
           <div style={grid}>
-            <Num label={!hipped ? 'Length along the ridge' : form.roofType === 'hip' ? 'Length, outside of end plate to outside of end plate' : form.roofType === 'hip-wall' ? 'Length, outside of the hipped end plate to the wall' : 'Length, outside of the hipped end plate to the gable rafter'} value={form.lengthMm} onChange={n => set('lengthMm', n)} />
-            {byHeight ? (
-              <Num label="B: top of ridge above top of wall plate" value={form.ridgeHeightMm} onChange={n => set('ridgeHeightMm', n)} />
-            ) : (
-              <Num label="Pitch" unit="degrees" value={form.pitchDeg} onChange={n => set('pitchDeg', n)} />
-            )}
+            {!hipped && <Num label="Length along the ridge" value={form.lengthMm} onChange={n => set('lengthMm', n)} />}
           </div>
         </div>
 
         <div style={box}>
           <p style={h}>What to measure, from the wall plates</p>
-          {hipped && <div style={{ overflowX: 'auto', marginBottom: 8 }} dangerouslySetInnerHTML={{ __html: hipMeasureSvg(hipOtherEnd(form.roofType)) }} />}
-          <div style={{ overflowX: 'auto', marginBottom: 8 }} dangerouslySetInnerHTML={{ __html: rafterSvg({ mode: 'measure', pitchDeg: byHeight ? (res?.list.pitch1Deg ?? 35) : (form.pitchDeg || 35), overhang: form.overhangMm > 0, byHeight }) }} />
-          {byHeight ? (
+          <p style={{ ...hint, margin: '0 0 8px' }}>Type each size into its box on the picture, in millimetres.</p>
+          {hipped && <PicWithBoxes svg={hipPic.svg} w={hipPic.w} h={hipPic.h} boxes={[
+            { key: 'len', at: hipPic.at.length, letter: 'L', colour: '#111827', value: form.lengthMm, onChange: n => set('lengthMm', n), title: 'Length of the roof' },
+            { key: 'A', at: hipPic.at.A, letter: 'A', colour: '#b91c1c', value: aValue, onChange: setA, title: 'A: level, outside of the side plate to the centre of the ridge' },
+            { key: 'EA', at: hipPic.at.EA, letter: 'E', colour: '#7c3aed', value: form.endRunA, onChange: n => set('endRunA', n), blank: 'as sides', title: 'E: level, outside of the end plate to the end of the ridge, end A' },
+            ...(hipPic.at.EB ? [{ key: 'EB', at: hipPic.at.EB, letter: 'E', colour: '#7c3aed', value: form.endRunB, onChange: (n: number) => set('endRunB', n), blank: 'as sides', title: 'E at end B' }] : []),
+          ]} />}
+          <PicWithBoxes svg={rafPic.svg} w={rafPic.w} h={rafPic.h} boxes={[
+            { key: 'A', at: rafPic.at.A, letter: 'A', colour: '#b91c1c', value: aValue, onChange: setA, title: 'A: level, outside of the plate to the centre of the ridge' + (hipped ? '' : ', side 1 at end A') },
+            ...(byHeight
+              ? [{ key: 'B', at: rafPic.at.B, letter: 'B', colour: '#1d4ed8', value: form.ridgeHeightMm, onChange: (n: number) => set('ridgeHeightMm', n), title: 'B: top of the ridge above the top of the wall plate' }]
+              : [{ key: 'P', at: rafPic.at.pitch, letter: 'Pitch', colour: '#6d28d9', value: form.pitchDeg, onChange: (n: number) => set('pitchDeg', n), unit: '°', title: 'The pitch, in degrees' }]),
+            { key: 'C', at: rafPic.at.C, letter: 'C', colour: '#15803d', value: form.overhangMm, onChange: n => set('overhangMm', n), blank: 'none', title: 'C: overhang past the plate, level' },
+          ]} />
+          {!byHeight && two && <p style={hint}>A is half the span: {form.spanA > 0 ? `the span, outside of plate to outside of plate, is ${Math.round(form.spanA)}mm` : 'measure the span, outside of plate to outside of plate, and type half of it'}. The ridge is taken as midway between the plates.</p>}
+          {!hipped && (
             <>
+              <p style={{ ...h, marginTop: 10 }}>Only if they differ</p>
               <div style={grid}>
-                <Num label={hipped ? 'A: outside of side plate to centre of ridge' : 'A: side 1, outside of plate to centre of ridge, end A'} value={form.run1A} onChange={n => set('run1A', n)} />
-                {!hipped && <Num label="A: side 1, the same at end B" value={form.run1B} onChange={n => set('run1B', n)} blank="same as end A" />}
-                {two && !hipped && <Num label="A: side 2, outside of plate to centre of ridge, end A" value={form.run2A} onChange={n => set('run2A', n)} blank="same as side 1" />}
-                {two && !hipped && <Num label="A: side 2, the same at end B" value={form.run2B} onChange={n => set('run2B', n)} blank="same as end A" />}
-                {hipped && <Num label="E: outside of end plate to end of ridge, end A" value={form.endRunA} onChange={n => set('endRunA', n)} blank="same pitch as the sides" />}
-                {form.roofType === 'hip' && <Num label="E: the same at end B" value={form.endRunB} onChange={n => set('endRunB', n)} blank="same pitch as the sides" />}
+                <Num label={byHeight ? 'A at end B (side 1)' : two ? 'Span at end B, plate to plate' : 'A at end B'} value={byHeight ? form.run1B : form.spanB} onChange={n => set(byHeight ? 'run1B' : 'spanB', n)} blank="same as end A" />
+                {byHeight && two && <Num label="A on side 2, at end A" value={form.run2A} onChange={n => set('run2A', n)} blank="same as side 1" />}
+                {byHeight && two && <Num label="A on side 2, at end B" value={form.run2B} onChange={n => set('run2B', n)} blank="same as end A" />}
               </div>
-              {hipped && <p style={hint}>A hipped roof is worked out with the ridge midway between the side plates and the plates parallel. Leave E empty for the usual hip, the same pitch all round. If the ridge is already in, measure E: the hipped end is then given its own pitch.</p>}
-              <p style={{ ...hint, display: hipped ? 'none' : undefined }}>Measure level, at both ends. If the two ends differ the plate is not parallel with the ridge, and each rafter is given its own length.{two ? ' Leave side 2 empty when the ridge is midway between the plates.' : ''}</p>
-            </>
-          ) : (
-            <>
-              <div style={grid}>
-                <Num label={two ? 'Span, outside of plate to outside of plate (twice A), end A' : 'A: outside of plate to centre of ridge, end A'} value={form.spanA} onChange={n => set('spanA', n)} />
-                {!hipped && <Num label="The same at end B" value={form.spanB} onChange={n => set('spanB', n)} blank="same as end A" />}
-                {hipped && <Num label="E: outside of end plate to end of ridge, end A" value={form.endRunA} onChange={n => set('endRunA', n)} blank="same pitch as the sides" />}
-                {form.roofType === 'hip' && <Num label="E: the same at end B" value={form.endRunB} onChange={n => set('endRunB', n)} blank="same pitch as the sides" />}
-              </div>
-              <p style={hint}>{two ? 'The ridge is taken as midway between the plates. ' : ''}The height of the ridge is worked out for you below.</p>
+              <p style={hint}>Measure level, at both ends. If the two ends differ the plate is not parallel with the ridge, and each rafter is given its own length.{byHeight && two ? ' Leave side 2 empty when the ridge is midway between the plates.' : ''}</p>
             </>
           )}
+          {hipped && <p style={hint}>A hipped roof is worked out with the ridge midway between the side plates and the plates parallel. Leave E empty for the usual hip, the same pitch all round. If the ridge is already in, measure E: the hipped end is then given its own pitch.</p>}
+          {!byHeight && <p style={hint}>The height of the ridge (B) is worked out for you below.</p>}
         </div>
 
         <div style={box}>
@@ -153,7 +176,6 @@ export default function RoofCutListEditor({ form, onChange, readOnly }: { form: 
             {hipped && <Num label="Hip rafter thickness" value={form.hipW} onChange={n => set('hipW', n)} />}
             {hipped && <Num label="Hip rafter depth" value={form.hipD} onChange={n => set('hipD', n)} />}
             <Num label="Rafter centres" value={form.centresMm} onChange={n => set('centresMm', n)} />
-            <Num label="C: overhang past the plate (level)" value={form.overhangMm} onChange={n => set('overhangMm', n)} blank="none" />
             <Num label="Ridge board thickness" value={form.ridgeThicknessMm} onChange={n => set('ridgeThicknessMm', n)} />
             <Num label="Wall plate width" value={form.plateWidthMm} onChange={n => set('plateWidthMm', n)} />
             <Num label="Birdsmouth seat" value={form.seatMm} onChange={n => set('seatMm', n)} blank="worked out" />
