@@ -32,6 +32,31 @@ export const POINT_SHORT: Record<string, string> = {
   smoke: 'SD', heat: 'HD', 'co-alarm': 'CO', 'tv-point': 'TV', 'data-point': 'DT',
   'oven-single': 'O1', 'oven-double': 'O2', 'hob-electric': 'EH', 'range-cooker': 'RC', 'hob-gas': 'GH', appliance: 'AC', 'grid-switch': 'GS', 'appliance-other': 'OA',
   'boiler-wiring': 'BW', immersion: 'IH', 'shower-elec': 'ES', 'ufh-controls': 'HC', doorbell: 'DB', 'sensor-switch': 'PS',
+  'consumer-unit': 'CU', 'second-cu': 'C2',
+}
+
+/** The consumer units can be clicked onto the plan too. They are not room points: each counts into the calculator's item of the same id under "Consumer unit, circuits and fees". */
+export const BOARD_POINTS: { id: string; name: string }[] = [
+  { id: 'consumer-unit', name: 'Consumer unit' },
+  { id: 'second-cu', name: 'Second or garage consumer unit' },
+]
+export const BOARD_BY_ID: Record<string, { id: string; name: string }> = Object.fromEntries(BOARD_POINTS.map(b => [b.id, b]))
+export const isBoardPoint = (typeId: string) => BOARD_POINTS.some(b => b.id === typeId)
+
+/** How many of each consumer unit are on the plan (an empty object when there are none). */
+export function planBoardsFromPoints(points: ElectricPoint[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const b of BOARD_POINTS) {
+    const n = points.filter(p => p.typeId === b.id).length
+    if (n > 0) out[b.id] = n
+  }
+  return out
+}
+
+/** What a saved price is checked against: the rooms, and the consumer units only when there are some (so a price saved before them still matches). */
+export function electricsPlanKey(points: ElectricPoint[]): string {
+  const rooms = planRoomsFromPoints(points), boards = planBoardsFromPoints(points)
+  return Object.keys(boards).length > 0 ? JSON.stringify([rooms, boards]) : JSON.stringify(rooms)
 }
 
 export const UNNAMED_ROOM = 'No room'
@@ -42,6 +67,7 @@ const roomKey = (name: string) => (name.trim() || UNNAMED_ROOM)
 export function planRoomsFromPoints(points: ElectricPoint[]): PlanRoomLike[] {
   const rooms: PlanRoomLike[] = []
   for (const p of points) {
+    if (isBoardPoint(p.typeId)) continue
     const name = roomKey(p.roomName)
     let r = rooms.find(x => x.name.toLowerCase() === name.toLowerCase())
     if (!r) { r = { name, counts: {}, fittings: [] }; rooms.push(r) }

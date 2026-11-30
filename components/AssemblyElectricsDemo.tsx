@@ -16,7 +16,7 @@ import NumInput from '@/components/NumInput'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import {
   calculateElectrics, POINT_TYPES, POINT_BY_ID, GROUP_LABEL, ROOM_TYPES, ROOM_TYPE_BY_ID, DEFAULT_SITUATIONS, FITTING_TYPES, FITTING_BY_ID,
-  WHOLE_HOUSE_ITEMS, mergePlanRooms, type ElectricsRoom, type ElectricsFitting, type Situation, type PointGroup, type ElectricsResult, type PlanRoom, type ElectricsSavedState,
+  WHOLE_HOUSE_ITEMS, mergePlanRooms, mergePlanHouse, type ElectricsRoom, type ElectricsFitting, type Situation, type PointGroup, type ElectricsResult, type PlanRoom, type ElectricsSavedState,
 } from '@/lib/electrics-units'
 import { describeElectrics, describeElectricsShort, type ElectricsDescriptionInput } from '@/lib/electrics-description'
 import { electricsDescriptionInput } from '@/lib/electrics-wording'
@@ -43,6 +43,8 @@ interface Props {
   labourTrades?: BOLabourTrade[]
   /** Points placed on the Take-off plan, as room counts: they feed the rooms' counts, which follow the plan until typed over. */
   planRooms?: PlanRoom[]
+  /** The consumer units clicked on the Take-off plan: their counts under "Consumer unit, circuits and fees" follow the plan until typed over. */
+  planBoards?: Record<string, number>
   /** The rooms found on the Take-off plan (the Rooms tool): they can be added with their names and the usual points for their kind. A point placed in a room counts in the room of that name. */
   roomsOnPlan?: PlanRoomInfo[]
   /** What was saved with the Take-off item last time (rooms, fittings, situations, rates...), so reopening gives it back. */
@@ -85,7 +87,7 @@ export function priceElectricsFromScope(o: { spec: unknown; labourTrades: BOLabo
   return { name: 'Electrical installation', qty: 1, location: '', description: describeElectricsShort(d), detail: describeElectrics(d), lines, state, usualRooms: ai.usualRooms, summary }
 }
 
-export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = [], planRooms, roomsOnPlan, initialState }: Props) {
+export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = [], planRooms, planBoards, roomsOnPlan, initialState }: Props) {
   const is = initialState
   const [name, setName]         = useState(is?.name ?? 'Electrical installation')
   const [location, setLocation] = useState(is?.location ?? '')
@@ -112,6 +114,26 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
     setRooms(prev => mergePlanRooms(prev, planRooms, (n, typeId) => newRoom(typeId, 0, n)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planKey])
+  // Consumer units on the plan feed their counts the same way (see mergePlanHouse)
+  const [planHouse, setPlanHouse] = useState<string[]>(is?.planHouse ?? [])
+  const [houseTyped, setHouseTyped] = useState<string[]>(is?.houseTyped ?? [])
+  const boardKey = JSON.stringify(planBoards ?? null)
+  useEffect(() => {
+    if (!planBoards) return
+    const m = mergePlanHouse(wholeHouse, planBoards, planHouse, houseTyped)
+    setWholeHouse(m.wholeHouse)
+    setPlanHouse(m.followed)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardKey])
+  function setHouseCount(id: string, n: number) {
+    setWholeHouse(p => ({ ...p, [id]: Math.max(0, n) }))
+    if (planHouse.includes(id)) setHouseTyped(p => (p.includes(id) ? p : [...p, id]))
+  }
+  function followHousePlan(id: string) {
+    setHouseTyped(p => p.filter(x => x !== id))
+    setWholeHouse(p => ({ ...p, [id]: planBoards?.[id] ?? 0 }))
+  }
+
   const planCount = (room: ElectricsRoom, pointId: string): number | null => {
     if (room.planName === undefined || !planRooms) return null
     const pr = planRooms.find(p => p.name.trim().toLowerCase() === room.planName!.trim().toLowerCase())
@@ -234,7 +256,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
         {r && <MaterialsListButtons qty={qty} lines={scheduleLines} title={`${name} — schedule of points`} location={location} description={description} compact />}
         {onSave && r && (
           <button onClick={() => onSave({ name, qty, location, description, detail, lines: [...enabledMaterialLines, ...labourCostedLines, ...(profitLine ? [profitLine] : [])],
-            state: { rooms, wholeHouse, jobSituationId, situations, pointRates, fittingRates, wholeHouseRates, profitPct, rateOverrides, disabledLayerIds: Array.from(disabledLayerIds), labourLines, miscMaterialLines, name, location, qty, descriptionOverride, detailOverride } })}
+            state: { rooms, wholeHouse, planHouse, houseTyped, jobSituationId, situations, pointRates, fittingRates, wholeHouseRates, profitPct, rateOverrides, disabledLayerIds: Array.from(disabledLayerIds), labourLines, miscMaterialLines, name, location, qty, descriptionOverride, detailOverride } })}
             title="Replace this sub-phase's cost items with this calculation's costed lines"
             style={{ background: '#16a34a', border: 'none', borderRadius: 6, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: '6px 12px' }}>💾 Save &amp; Price</button>
         )}
@@ -401,7 +423,10 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
             {WHOLE_HOUSE_ITEMS.map(w => (
               <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                 <span style={{ fontSize: 11.5, color: '#334155', flex: 1 }}>{w.name}{w.unit === 'day' ? ' (days)' : ''}</span>
-                <NumInput type="number" min={0} value={wholeHouse[w.id] ?? 0} onChange={e => setWholeHouse(p => ({ ...p, [w.id]: Math.max(0, +e.target.value || 0) }))} style={{ ...small, width: 46, textAlign: 'right' }} />
+                {planBoards && planHouse.includes(w.id) && (houseTyped.includes(w.id)
+                  ? <button type="button" onClick={() => followHousePlan(w.id)} title={`You typed over the plan's ${planBoards[w.id] ?? 0}. Press to follow the plan again`} style={{ background: 'none', border: 'none', color: '#0369a1', cursor: 'pointer', fontSize: 10, padding: 0 }}>↻ plan {planBoards[w.id] ?? 0}</button>
+                  : <span title="This count follows the consumer units placed on the plan" style={{ fontSize: 9.5, color: '#16a34a', fontWeight: 700 }}>PLAN</span>)}
+                <NumInput type="number" min={0} value={wholeHouse[w.id] ?? 0} onChange={e => setHouseCount(w.id, +e.target.value || 0)} style={{ ...small, width: 46, textAlign: 'right' }} />
                 <span style={{ fontSize: 10.5, color: '#94a3b8' }}>£</span>
                 <NumInput type="number" min={0} value={wholeHouseRates[w.id] ?? w.rate} onChange={e => setWholeHouseRates(p => ({ ...p, [w.id]: Math.max(0, +e.target.value || 0) }))} style={{ ...small, width: 58, textAlign: 'right' }} title="Price each" />
               </div>

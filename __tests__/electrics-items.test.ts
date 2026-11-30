@@ -2,12 +2,12 @@
 // Run with: npx tsx __tests__/electrics-items.test.ts
 import {
   calculateElectrics, POINT_TYPES, POINT_BY_ID, ROOM_TYPES, ROOM_TYPE_BY_ID, WHOLE_HOUSE_ITEMS, WHOLE_HOUSE_BY_ID, DEFAULT_SITUATIONS, GROUP_LABEL, electricsSubtotal,
-  type ElectricsRoom,
+  mergePlanHouse, type ElectricsRoom,
 } from '../lib/electrics-units'
 import { electricsDescriptionInput } from '../lib/electrics-wording'
 import { describeElectrics, describeElectricsShort } from '../lib/electrics-description'
 import { electricsFromScope, electricsPromptGuide } from '../lib/electrics-ai'
-import { POINT_SHORT } from '../lib/electric-points'
+import { POINT_SHORT, BOARD_POINTS, planRoomsFromPoints, planBoardsFromPoints, electricsPlanKey, type ElectricPoint } from '../lib/electric-points'
 import { electricSymbol } from '../lib/electric-symbols'
 import { calculatePlumbing, FITTING_BY_ID, DEFAULT_SITUATIONS as PLUMB_SITUATIONS, type PlumbingRoom } from '../lib/plumbing-units'
 import { plumbingDescriptionInput } from '../lib/plumbing-wording'
@@ -89,6 +89,22 @@ const nw = describePlumbing(plumbingDescriptionInput([none], { 'pressure-test': 
 check('no gas, nothing about gas pipe', nw.includes('Gas Safe') || nw.includes('gas supply pipe'), false)
 const offw = describePlumbing(plumbingDescriptionInput([mixed], { 'pressure-test': 1 }, pcalc(mixed), undefined, new Set(['fit|k|gas-hob'])))
 check('unticked gas connection is not claimed', [offw.includes('Gas Safe'), offw.includes('fitting 1 gas hob / cooker connection in Kitchen')], [false, true])
+
+// ── consumer units clicked on the plan ──
+const pt = (id: string, typeId: string, roomName = 'Hall'): ElectricPoint => ({ id, typeId, roomName, x: 0, y: 0 })
+check('each consumer unit is a real fee item, with letters and a symbol', BOARD_POINTS.map(b => [!!WHOLE_HOUSE_BY_ID[b.id], !!POINT_BY_ID[b.id], !!POINT_SHORT[b.id], !!electricSymbol(b.id)]), [[true, false, true, true], [true, false, true, true]])
+check('their letters clash with no point', BOARD_POINTS.filter(b => POINT_TYPES.some(p => POINT_SHORT[p.id] === POINT_SHORT[b.id])).length, 0)
+const placed = [pt('a', 'consumer-unit', 'Cupboard'), pt('b', 'dbl-socket'), pt('c', 'second-cu', 'Garage')]
+check('they are not room points, and make no empty room', planRoomsFromPoints(placed).map(x => [x.name, x.counts]), [['Hall', { 'dbl-socket': 1 }]])
+check('they are counted', planBoardsFromPoints(placed), { 'consumer-unit': 1, 'second-cu': 1 })
+check('a price saved without any still matches', electricsPlanKey([placed[1]]), JSON.stringify(planRoomsFromPoints([placed[1]])))
+check('adding one puts the price out of date', electricsPlanKey(placed) !== electricsPlanKey([placed[1]]), true)
+const m1 = mergePlanHouse({ certificate: 1 }, { 'consumer-unit': 1 }, [], [])
+check('the count follows the plan', [m1.wholeHouse, m1.followed], [{ certificate: 1, 'consumer-unit': 1 }, ['consumer-unit']])
+check('taken off the plan it goes back to nothing', mergePlanHouse(m1.wholeHouse, {}, m1.followed, []).wholeHouse['consumer-unit'], 0)
+check('a typed count is kept', mergePlanHouse({ 'consumer-unit': 2 }, { 'consumer-unit': 1 }, ['consumer-unit'], ['consumer-unit']).wholeHouse['consumer-unit'], 2)
+check('one typed by hand and never on the plan is left alone', mergePlanHouse({ 'consumer-unit': 1, 'second-cu': 1 }, {}, [], []).wholeHouse, { 'consumer-unit': 1, 'second-cu': 1 })
+check('the unit is priced', calc([], m1.wholeHouse).lines.map(l => [l.id, l.unitCost]), [['wh|certificate', 250], ['wh|consumer-unit', 550]])
 
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

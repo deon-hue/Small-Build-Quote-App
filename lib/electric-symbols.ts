@@ -49,6 +49,8 @@ const SYMBOLS: Record<string, PlumbSymbol> = {
   immersion: { w: 18, h: 26, shapes: [rect(-9, -13, 18, 26, 'body', 8), path('M-3 -8V5A3 3 0 0 0 3 5V-8', 'accentLine'), circle(0, -9, 1.6, 'accent')] },
   'shower-elec': { w: 18, h: 24, shapes: [rect(-9, -12, 18, 24, 'body', 3), circle(0, -5, 3.5, 'accent'), path('M-5 2L-6 8M0 2V8M5 2L6 8', 'accentLine')] },
   'ufh-controls': { w: 24, h: 18, shapes: [rect(-12, -9, 24, 18, 'body', 2), path('M-8 5V-2A2.5 2.5 0 0 1 -3 -2V2A2.5 2.5 0 0 0 2 2V-5', 'accentLine'), circle(7, 0, 2.4, 'accent')] },
+  'consumer-unit': { w: 44, h: 22, shapes: [rect(-22, -11, 44, 22, 'body', 2), path('M-18 -6H18', 'accentLine'), rect(-17, -1, 5, 8, 'accent', 1), rect(-9, -1, 5, 8, 'accent', 1), rect(-1, -1, 5, 8, 'accent', 1), rect(7, -1, 5, 8, 'accent', 1), rect(14, -1, 3, 8, 'inner', 1)] },
+  'second-cu': { w: 30, h: 22, shapes: [rect(-15, -11, 30, 22, 'body', 2), path('M-11 -6H11', 'accentLine'), rect(-10, -1, 5, 8, 'accent', 1), rect(-2, -1, 5, 8, 'accent', 1), rect(6, -1, 4, 8, 'inner', 1)] },
   doorbell: { w: 18, h: 18, shapes: [circle(0, 0, 9, 'body'), path('M-5 3H5C3 1 4 -5 0 -5C-4 -5 -3 1 -5 3Z', 'accentLine'), circle(0, 5.5, 1.6, 'accent')] },
 }
 

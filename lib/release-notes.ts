@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-30T22:00:00+00:00',
+    title: 'Take-off: click the consumer unit onto the plan',
+    detail: 'In the Electrics phase, "Consumer unit" and "Second or garage consumer unit" are now at the top of the list of points. Click one onto the plan and the calculator counts it under "Consumer unit, circuits and fees". The count follows the plan until you type over it.',
+  },
+  {
     at: '2026-11-30T21:00:00+00:00',
     title: 'Electrics: oven, hob, appliance and heating connections, and more board and fee items',
     detail: 'The electrical calculator and the Take-off points now have oven, hob, appliance, boiler, immersion, electric shower, doorbell and sensor switch connections. "Whole house" is now "Consumer unit, circuits and fees", open from the start, with a report on the existing wiring, surge protection, a second consumer unit, meter tails, an induction hob circuit, a Building Control fee and making safe by the day. A new kitchen starts with an oven, hob and appliance connections. Plumbing has a gas hob / cooker connection. Electric underfloor heating is now only offered in Tiling & Finishes. All new prices are samples: check them with your electrician.',
