@@ -49,7 +49,7 @@ interface Props {
   initialState?: SavedElectrics
 }
 
-const GROUP_COLOUR: Record<PointGroup, string> = { sockets: '#2563eb', switches: '#7c3aed', lighting: '#f59e0b', appliances: '#16a34a', safety: '#dc2626', data: '#0891b2' }
+const GROUP_COLOUR: Record<PointGroup, string> = { sockets: '#2563eb', switches: '#7c3aed', lighting: '#f59e0b', kitchen: '#db2777', heating: '#92400e', appliances: '#16a34a', safety: '#dc2626', data: '#0891b2' }
 const GROUPS = Object.keys(GROUP_LABEL) as PointGroup[]
 
 let roomSeq = 0
@@ -284,7 +284,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
           {rooms.map(rm => {
             const sum = r?.roomSummaries.find(s => s.roomId === rm.id)
             const roomCost = (r?.lines ?? []).filter(l => l.roomId === rm.id).reduce((s, l) => s + l.qty * (rateOverrides[l.id] ?? l.unitCost), 0)
-            const unused = POINT_TYPES.filter(p => rm.points[p.id] === undefined)
+            const unused = POINT_TYPES.filter(p => rm.points[p.id] === undefined && !p.retired)
             return (
               <div key={rm.id} style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 8, padding: 10, marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -320,7 +320,9 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
                       {POINT_TYPES.filter(p => rm.points[p.id] !== undefined).map(p => (
                         <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                           <span style={{ width: 8, height: 8, borderRadius: '50%', background: GROUP_COLOUR[p.group], flexShrink: 0 }} />
-                          <span style={{ fontSize: 11.5, color: '#334155', flex: 1, minWidth: 0 }}>{p.name}{p.unit === 'm²' ? ' (m²)' : ''}</span>
+                          <span style={{ fontSize: 11.5, color: '#334155', flex: 1, minWidth: 0 }} title={p.hint}>{p.name}{p.unit === 'm²' ? ' (m²)' : ''}
+                            {p.hint && <span style={{ display: 'block', fontSize: 9.5, color: '#94a3b8' }}>{p.hint}</span>}
+                          </span>
                           {(() => {
                             const pc = planCount(rm, p.id)
                             const typedOver = (rm.typed ?? []).includes(p.id)
@@ -395,10 +397,10 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
             </select>
           </PropRow>
 
-          <CollapsibleSection title="Whole house" borderColor="#bae6fd">
+          <CollapsibleSection title="Consumer unit, circuits and fees" borderColor="#bae6fd" defaultOpen>
             {WHOLE_HOUSE_ITEMS.map(w => (
               <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                <span style={{ fontSize: 11.5, color: '#334155', flex: 1 }}>{w.name}</span>
+                <span style={{ fontSize: 11.5, color: '#334155', flex: 1 }}>{w.name}{w.unit === 'day' ? ' (days)' : ''}</span>
                 <NumInput type="number" min={0} value={wholeHouse[w.id] ?? 0} onChange={e => setWholeHouse(p => ({ ...p, [w.id]: Math.max(0, +e.target.value || 0) }))} style={{ ...small, width: 46, textAlign: 'right' }} />
                 <span style={{ fontSize: 10.5, color: '#94a3b8' }}>£</span>
                 <NumInput type="number" min={0} value={wholeHouseRates[w.id] ?? w.rate} onChange={e => setWholeHouseRates(p => ({ ...p, [w.id]: Math.max(0, +e.target.value || 0) }))} style={{ ...small, width: 58, textAlign: 'right' }} title="Price each" />
@@ -420,7 +422,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
             {GROUPS.map(g => (
               <div key={g} style={{ marginBottom: 6 }}>
                 <div style={{ fontSize: 10, color: GROUP_COLOUR[g], textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 700, marginBottom: 2 }}>{GROUP_LABEL[g]}</div>
-                {POINT_TYPES.filter(p => p.group === g).map(p => (
+                {POINT_TYPES.filter(p => p.group === g && (!p.retired || rooms.some(x => x.points[p.id] !== undefined))).map(p => (
                   <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
                     <span style={{ fontSize: 11.5, color: '#334155', flex: 1 }}>{p.name}{p.unit === 'm²' ? ' (per m²)' : ''}</span>
                     <span style={{ fontSize: 10.5, color: '#94a3b8' }}>£</span>
@@ -466,7 +468,9 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
 function PointsDrawing({ summaries }: { summaries: ElectricsResult['roomSummaries'] }) {
   const rows = summaries.length
   const max = Math.max(1, ...summaries.map(s => s.points))
-  const rowH = 24, labelW = 130, barW = 250, vbW = labelW + barW + 60, vbH = rows * rowH + 34
+  // the key lists only the kinds that are in a room, four to a line
+  const used = GROUPS.filter(g => summaries.some(s => s.mode !== 'days' && s.byGroup[g] > 0))
+  const rowH = 24, labelW = 130, barW = 250, vbW = labelW + barW + 60, vbH = rows * rowH + 20 + Math.max(1, Math.ceil(used.length / 4)) * 14
   return (
     <svg viewBox={`0 0 ${vbW} ${vbH}`} style={{ width: '100%', maxHeight: 420, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 6, marginTop: 4 }}>
       {summaries.map((s, i) => {
@@ -489,10 +493,10 @@ function PointsDrawing({ summaries }: { summaries: ElectricsResult['roomSummarie
           </g>
         )
       })}
-      {GROUPS.map((g, i) => (
-        <g key={g} transform={`translate(${8 + i * 78}, ${vbH - 16})`}>
+      {used.map((g, i) => (
+        <g key={g} transform={`translate(${8 + (i % 4) * 106}, ${rows * rowH + 16 + Math.floor(i / 4) * 14})`}>
           <rect width={9} height={9} fill={GROUP_COLOUR[g]} rx={2} />
-          <text x={13} y={8} fontSize={9} fill="#64748b">{GROUP_LABEL[g].replace(' & fans', '')}</text>
+          <text x={13} y={8} fontSize={9} fill="#64748b">{GROUP_LABEL[g]}</text>
         </g>
       ))}
     </svg>

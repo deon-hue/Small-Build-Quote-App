@@ -46,6 +46,10 @@ export interface PlumbingDescriptionInput {
   noFittings?: boolean
   /** none of the fittings priced needs a waste pipe (radiators, an outside tap...) */
   noWaste?: boolean
+  /** a gas hob or cooker connection is fitted */
+  gas?: boolean
+  /** the gas connection is the only kind of fitting in the price */
+  gasOnly?: boolean
   /** heating pipework drawn on the plan and priced, when there is some */
   pipework?: {
     /** 'copper' or 'plastic' */
@@ -98,6 +102,8 @@ export function describePlumbing(i: PlumbingDescriptionInput): string {
     ? 'Plumbing work as listed below.'
     : i.noFittings
       ? 'Plumbing work to each room below, as listed.'
+      : i.gasOnly
+      ? 'Gas work to each room below, as listed.'
       : `Supply and install the plumbing to each room below: ${i.noWaste ? 'pipework' : 'hot, cold and waste pipework'} to each fitting, with the fittings ${i.tested ? 'connected, tested and left working' : 'connected and left working'}.`)
   for (const r of i.rooms) {
     const supplyOnly = (r.supplyOnly?.length ?? 0) > 0 ? ` Supply only, not fitted: ${r.supplyOnly!.join(', ')}.` : ''
@@ -138,9 +144,10 @@ export function describePlumbing(i: PlumbingDescriptionInput): string {
     lines.push(`Heating pipework: ${verb} ${p.material} heating pipe, flow and return${p.kW > 0 ? ', sized for the heat each section carries' : ''}: ${list}${bends}, ${who}${done ? `, ${done}` : ''}.`)
   }
   if (i.wholeHouse.length > 0) lines.push(`Whole house: ${i.wholeHouse.join(', ')}.`)
+  if (i.gas) lines.push('Each gas hob or cooker is connected and checked by a Gas Safe registered engineer.')
   if (i.tested) lines.push('On completion the pipework is pressure tested and commissioned.')
   const anyClient = i.rooms.some(r => r.clientSupplies ?? (!r.weSupply && r.items.length > 0))
   const off = (i.notIncluded ?? []).map(x => `${x}, `).join('')
-  lines.push(`Not included: ${off}${anyClient ? 'sanitaryware, taps and radiators where the client supplies them, ' : ''}the boiler, hot water cylinder or heat pump and their gas, flue and electrical connections, tiling, making good plaster and decoration after pipe runs, or any drainage outside the building.`)
+  lines.push(`Not included: ${off}${i.gas ? 'a new gas supply pipe from the meter, the hob or cooker itself, ' : ''}${anyClient ? 'sanitaryware, taps and radiators where the client supplies them, ' : ''}the boiler, hot water cylinder or heat pump and their gas, flue and electrical connections, tiling, making good plaster and decoration after pipe runs, or any drainage outside the building.`)
   return lines.join('\n')
 }

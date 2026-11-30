@@ -68,6 +68,10 @@ const SYMBOLS: Record<string, () => PlumbSymbol> = {
   softener: () => ({ w: 60, h: 32, shapes: [
     circle(-14, 0, 16, 'body'), circle(-14, 0, 9, 'inner'), rect(6, -12, 24, 24, 'body', 3), circle(-14, 0, 2, 'waterDot'),
   ] }),
+  'gas-hob': () => ({ w: 60, h: 52, shapes: [
+    rect(-30, -26, 60, 52, 'body', 4), circle(-16, -13, 8, 'inner'), circle(16, -13, 8, 'inner'), circle(-16, 13, 8, 'inner'), circle(16, 13, 8, 'inner'),
+    path('M0 -10C7 -3 9 4 0 11C-9 4 -5 -3 0 -10Z', 'heatDot'),
+  ] }),
   'towel-rail': () => ({ w: 50, h: 8, shapes: [
     rect(-25, -4, 50, 8, 'heat', 2), circle(-20, 0, 1.6, 'heatDot'), circle(-10, 0, 1.6, 'heatDot'), circle(0, 0, 1.6, 'heatDot'), circle(10, 0, 1.6, 'heatDot'), circle(20, 0, 1.6, 'heatDot'),
   ] }),

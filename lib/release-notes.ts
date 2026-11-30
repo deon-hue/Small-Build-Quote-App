@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-30T21:00:00+00:00',
+    title: 'Electrics: oven, hob, appliance and heating connections, and more board and fee items',
+    detail: 'The electrical calculator and the Take-off points now have oven, hob, appliance, boiler, immersion, electric shower, doorbell and sensor switch connections. "Whole house" is now "Consumer unit, circuits and fees", open from the start, with a report on the existing wiring, surge protection, a second consumer unit, meter tails, an induction hob circuit, a Building Control fee and making safe by the day. A new kitchen starts with an oven, hob and appliance connections. Plumbing has a gas hob / cooker connection. Electric underfloor heating is now only offered in Tiling & Finishes. All new prices are samples: check them with your electrician.',
+  },
+  {
     at: '2026-11-30T19:00:00+00:00',
     title: 'Take-off: draw a kitchen on the plan',
     detail: 'In Joinery & Fixtures a new 🍳 tool draws the base run and the wall run along the walls, and clicks the tall units, sink, hob and appliances into place. The units, corner units, worktop length, joints, cut-outs, plinth, cornice and appliances are counted from the drawing and fed into the Kitchen Installation calculator, where you can type over any of them.',

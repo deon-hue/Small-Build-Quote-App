@@ -51,7 +51,12 @@ export function electricsDescriptionInput(rooms: ElectricsRoom[], wholeHouse: Re
     }
     return { name, days, items, fittings, ...(supplyOnly.length > 0 ? { supplyOnly } : {}), ...(unticked ? { unticked } : {}) }
   })
-  const houseWords = (w: { id: string; name: string }) => (wholeHouse[w.id] === 1 ? lcFirst(w.name) : `${wholeHouse[w.id]} × ${lcFirst(w.name)}`)
+  const houseWords = (w: { id: string; name: string; unit: string; said?: string }) => {
+    const n = wholeHouse[w.id]
+    const said = w.said ?? lcFirst(w.name)
+    if (w.unit === 'day') return `${n} ${n === 1 ? 'day' : 'days'} ${said.charAt(0).toLowerCase()}${said.slice(1)}`
+    return n === 1 ? said : `${n} × ${said}`
+  }
   const house = WHOLE_HOUSE_ITEMS.filter(w => w.id !== 'certificate' && (wholeHouse[w.id] ?? 0) > 0)
   for (const w of house) if (isOff(`wh|${w.id}`)) notIncluded.push(houseWords(w))
   const certificateOff = isOff('wh|certificate')

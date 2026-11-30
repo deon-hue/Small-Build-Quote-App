@@ -30,6 +30,8 @@ export const POINT_SHORT: Record<string, string> = {
   downlight: 'DL', pendant: 'P', 'wall-light': 'WL', 'under-cab': 'UC', 'led-batten': 'LB', 'outside-light': 'OL',
   'cooker-switch': 'CK', extractor: 'EX', 'towel-rail': 'TR', shaver: 'SH', ufh: 'UF', 'ev-charger': 'EV',
   smoke: 'SD', heat: 'HD', 'co-alarm': 'CO', 'tv-point': 'TV', 'data-point': 'DT',
+  'oven-single': 'O1', 'oven-double': 'O2', 'hob-electric': 'EH', 'range-cooker': 'RC', 'hob-gas': 'GH', appliance: 'AC', 'grid-switch': 'GS', 'appliance-other': 'OA',
+  'boiler-wiring': 'BW', immersion: 'IH', 'shower-elec': 'ES', 'ufh-controls': 'HC', doorbell: 'DB', 'sensor-switch': 'PS',
 }
 
 export const UNNAMED_ROOM = 'No room'

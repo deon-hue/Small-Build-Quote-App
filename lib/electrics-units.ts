@@ -5,7 +5,7 @@
 // cable sizes and the certificate are the electrician's. Self-contained (no cross-file runtime imports), so it can be hand-tested with plain Node;
 // the screen costs the lines it returns through the shared costLayer with each layer's fixedQty set from the quantity.
 
-export type PointGroup = 'sockets' | 'switches' | 'lighting' | 'appliances' | 'safety' | 'data'
+export type PointGroup = 'sockets' | 'switches' | 'lighting' | 'kitchen' | 'heating' | 'appliances' | 'safety' | 'data'
 
 export interface PointType {
   id: string
@@ -15,10 +15,14 @@ export interface PointType {
   /** the all-in price per point or per m², £ — sample rates, editable in the calculator */
   rate: number
   group: PointGroup
+  /** what it covers, shown to the estimator only (never in the quote's words) */
+  hint?: string
+  /** no longer offered for a new room: it is kept so a quote that already has it is unchanged */
+  retired?: boolean
 }
 
 export const GROUP_LABEL: Record<PointGroup, string> = {
-  sockets: 'Sockets', switches: 'Switches', lighting: 'Lighting', appliances: 'Appliances & fans', safety: 'Alarms', data: 'TV & data',
+  sockets: 'Sockets', switches: 'Switches', lighting: 'Lighting', kitchen: 'Kitchen appliances', heating: 'Heating & hot water', appliances: 'Fans & other', safety: 'Alarms', data: 'TV & data',
 }
 
 export const POINT_TYPES: PointType[] = [
@@ -32,18 +36,32 @@ export const POINT_TYPES: PointType[] = [
   { id: '2way-switch', name: '2-way switch', plural: '2-way switches', unit: 'nr', rate: 55, group: 'switches' },
   { id: 'dimmer', name: 'Dimmer switch', plural: 'dimmer switches', unit: 'nr', rate: 60, group: 'switches' },
   { id: 'pull-cord', name: 'Switch / pull cord', plural: 'switches / pull cords', unit: 'nr', rate: 50, group: 'switches' },
+  { id: 'sensor-switch', name: 'Sensor switch (PIR)', plural: 'sensor switches (PIR)', unit: 'nr', rate: 65, group: 'switches' },
   { id: 'downlight', name: 'Downlighter', plural: 'downlighters', unit: 'nr', rate: 70, group: 'lighting' },
   { id: 'pendant', name: 'Pendant light', plural: 'pendant lights', unit: 'nr', rate: 55, group: 'lighting' },
   { id: 'wall-light', name: 'Wall light', plural: 'wall lights', unit: 'nr', rate: 55, group: 'lighting' },
   { id: 'under-cab', name: 'Under-cabinet light strip', plural: 'under-cabinet light strips', unit: 'nr', rate: 55, group: 'lighting' },
   { id: 'led-batten', name: 'LED batten / ceiling fitting', plural: 'LED battens / ceiling fittings', unit: 'nr', rate: 65, group: 'lighting' },
   { id: 'outside-light', name: 'Outside / security light', plural: 'outside / security lights', unit: 'nr', rate: 75, group: 'lighting' },
-  { id: 'cooker-switch', name: 'Cooker switch (45A)', plural: 'cooker switches (45A)', unit: 'nr', rate: 85, group: 'appliances' },
+  { id: 'cooker-switch', name: 'Cooker switch (45A)', plural: 'cooker switches (45A)', unit: 'nr', rate: 85, group: 'kitchen' },
+  { id: 'oven-single', name: 'Single oven connection', plural: 'single oven connections', unit: 'nr', rate: 75, group: 'kitchen' },
+  { id: 'oven-double', name: 'Double oven connection', plural: 'double oven connections', unit: 'nr', rate: 90, group: 'kitchen' },
+  { id: 'hob-electric', name: 'Electric / induction hob connection', plural: 'electric / induction hob connections', unit: 'nr', rate: 90, group: 'kitchen' },
+  { id: 'range-cooker', name: 'Range cooker connection', plural: 'range cooker connections', unit: 'nr', rate: 110, group: 'kitchen' },
+  { id: 'hob-gas', name: 'Gas hob ignition supply', plural: 'gas hob ignition supplies', unit: 'nr', rate: 65, group: 'kitchen', hint: 'the electric spark only, not the gas' },
+  { id: 'appliance', name: 'Appliance connection (switch above, socket below)', plural: 'appliance connections (switch above, socket below)', unit: 'nr', rate: 90, group: 'kitchen', hint: 'dishwasher, washing machine, dryer, fridge' },
+  { id: 'grid-switch', name: 'Grid switch panel', plural: 'grid switch panels', unit: 'nr', rate: 120, group: 'kitchen', hint: 'one panel of switches for the appliances' },
+  { id: 'appliance-other', name: 'Other appliance connection', plural: 'other appliance connections', unit: 'nr', rate: 65, group: 'kitchen', hint: 'microwave, boiling water tap, wine cooler, waste disposal' },
+  { id: 'boiler-wiring', name: 'Boiler and heating controls connection', plural: 'boiler and heating controls connections', unit: 'nr', rate: 180, group: 'heating' },
+  { id: 'immersion', name: 'Immersion heater connection', plural: 'immersion heater connections', unit: 'nr', rate: 110, group: 'heating' },
+  { id: 'shower-elec', name: 'Electric shower connection', plural: 'electric shower connections', unit: 'nr', rate: 120, group: 'heating' },
+  { id: 'ufh-controls', name: 'Water underfloor heating controls connection', plural: 'water underfloor heating controls connections', unit: 'nr', rate: 120, group: 'heating' },
   { id: 'extractor', name: 'Extractor fan / hood connection', plural: 'extractor fans / hood connections', unit: 'nr', rate: 90, group: 'appliances' },
   { id: 'towel-rail', name: 'Heated towel rail connection', plural: 'heated towel rail connections', unit: 'nr', rate: 85, group: 'appliances' },
   { id: 'shaver', name: 'Shaver socket', plural: 'shaver sockets', unit: 'nr', rate: 75, group: 'appliances' },
-  { id: 'ufh', name: 'Electric underfloor heating mat', plural: 'm² of electric underfloor heating', unit: 'm²', rate: 55, group: 'appliances' },
+  { id: 'ufh', name: 'Electric underfloor heating mat', plural: 'm² of electric underfloor heating', unit: 'm²', rate: 55, group: 'appliances', retired: true },
   { id: 'ev-charger', name: 'EV charge point (7kW)', plural: 'EV charge points (7kW)', unit: 'nr', rate: 650, group: 'appliances' },
+  { id: 'doorbell', name: 'Doorbell', plural: 'doorbells', unit: 'nr', rate: 60, group: 'appliances' },
   { id: 'smoke', name: 'Smoke detector', plural: 'smoke detectors', unit: 'nr', rate: 45, group: 'safety' },
   { id: 'heat', name: 'Heat detector', plural: 'heat detectors', unit: 'nr', rate: 45, group: 'safety' },
   { id: 'co-alarm', name: 'Carbon monoxide alarm', plural: 'carbon monoxide alarms', unit: 'nr', rate: 45, group: 'safety' },
@@ -57,9 +75,9 @@ export const POINT_BY_ID: Record<string, PointType> = Object.fromEntries(POINT_T
 export interface RoomType { id: string; label: string; points: Record<string, number> }
 
 export const ROOM_TYPES: RoomType[] = [
-  { id: 'kitchen', label: 'Kitchen', points: { 'dbl-socket': 8, 'fused-spur': 4, 'cooker-switch': 1, downlight: 8, '1g-switch': 1, '2g-switch': 1, extractor: 1, 'data-point': 1, heat: 1 } },
-  { id: 'kitchen-diner', label: 'Kitchen / diner / family room', points: { 'dbl-socket': 12, 'fused-spur': 4, 'cooker-switch': 1, downlight: 12, '2g-switch': 2, extractor: 1, 'tv-point': 1, 'data-point': 2, heat: 1 } },
-  { id: 'utility', label: 'Utility room', points: { 'dbl-socket': 3, 'fused-spur': 3, downlight: 2, extractor: 1, '1g-switch': 1 } },
+  { id: 'kitchen', label: 'Kitchen', points: { 'dbl-socket': 8, 'fused-spur': 1, 'cooker-switch': 1, 'oven-single': 1, 'hob-electric': 1, appliance: 3, downlight: 8, '1g-switch': 1, '2g-switch': 1, extractor: 1, 'data-point': 1, heat: 1 } },
+  { id: 'kitchen-diner', label: 'Kitchen / diner / family room', points: { 'dbl-socket': 12, 'fused-spur': 1, 'cooker-switch': 1, 'oven-single': 1, 'hob-electric': 1, appliance: 3, downlight: 12, '2g-switch': 2, extractor: 1, 'tv-point': 1, 'data-point': 2, heat: 1 } },
+  { id: 'utility', label: 'Utility room', points: { 'dbl-socket': 3, 'fused-spur': 1, appliance: 2, downlight: 2, extractor: 1, '1g-switch': 1 } },
   { id: 'living', label: 'Living room', points: { 'dbl-socket': 6, 'usb-socket': 1, 'tv-point': 2, 'data-point': 2, downlight: 6, '2g-switch': 1, '2way-switch': 2 } },
   { id: 'dining', label: 'Dining room', points: { 'dbl-socket': 4, pendant: 1, '1g-switch': 1, 'data-point': 1 } },
   { id: 'study', label: 'Study / home office', points: { 'dbl-socket': 6, 'data-point': 2, downlight: 4, '1g-switch': 1 } },
@@ -102,17 +120,28 @@ export const FITTING_TYPES: FittingType[] = [
 
 export const FITTING_BY_ID: Record<string, FittingType> = Object.fromEntries(FITTING_TYPES.map(f => [f.id, f]))
 
-/** Whole-house items, charged once (or as many as there are). Only the testing and certificate is in the starting price. */
-export interface WholeHouseItem { id: string; name: string; unit: string; rate: number; defaultQty: number }
+/** The consumer unit, circuits and fees: charged once (or as many as there are). Only the testing and certificate is in the starting price. */
+export interface WholeHouseItem {
+  id: string; name: string; unit: string; rate: number; defaultQty: number
+  /** the words on the quote, when the name is not what the customer should read */
+  said?: string
+}
 
 export const WHOLE_HOUSE_ITEMS: WholeHouseItem[] = [
   { id: 'certificate', name: 'Testing, electrical certificate and Part P notification', unit: 'item', rate: 250, defaultQty: 1 },
+  { id: 'eicr', name: 'Report on the existing wiring (EICR)', unit: 'item', rate: 200, defaultQty: 0 },
   { id: 'consumer-unit', name: 'Consumer unit (new or upgraded, with RCBOs)', unit: 'nr', rate: 550, defaultQty: 0 },
+  { id: 'spd', name: 'Surge protection device', unit: 'nr', rate: 120, defaultQty: 0 },
+  { id: 'second-cu', name: 'Second or garage consumer unit', unit: 'nr', rate: 350, defaultQty: 0 },
+  { id: 'meter-tails', name: 'New meter tails and main isolator', unit: 'item', rate: 150, defaultQty: 0 },
   { id: 'earthing', name: 'Earthing and bonding upgrade', unit: 'item', rate: 120, defaultQty: 0 },
   { id: 'circuit', name: 'New circuit (radial or ring, from the consumer unit)', unit: 'nr', rate: 120, defaultQty: 0 },
   { id: 'shower-circuit', name: 'Shower circuit', unit: 'nr', rate: 180, defaultQty: 0 },
   { id: 'cooker-circuit', name: 'Cooker circuit', unit: 'nr', rate: 150, defaultQty: 0 },
+  { id: 'hob-circuit', name: 'Induction hob circuit', unit: 'nr', rate: 150, defaultQty: 0 },
   { id: 'outbuilding', name: 'Supply to an outbuilding or garden room', unit: 'item', rate: 450, defaultQty: 0 },
+  { id: 'bc-fee', name: 'Building Control fee (electrician not registered)', said: 'the Building Control application fee', unit: 'item', rate: 300, defaultQty: 0 },
+  { id: 'make-safe', name: 'Making safe or temporary power', unit: 'day', rate: 260, defaultQty: 0 },
 ]
 
 export const WHOLE_HOUSE_BY_ID: Record<string, WholeHouseItem> = Object.fromEntries(WHOLE_HOUSE_ITEMS.map(w => [w.id, w]))
@@ -204,7 +233,7 @@ export function calculateElectrics(input: ElectricsInput): ElectricsResult {
     const rs = input.situations.find(s => s.id === (room.situationId ?? input.jobSituationId))
     if (!rs) throw new Error(`Choose a situation for ${room.name || 'the room'}.`)
     const uplift = 1 + rs.upliftPct / 100
-    const byGroup: Record<PointGroup, number> = { sockets: 0, switches: 0, lighting: 0, appliances: 0, safety: 0, data: 0 }
+    const byGroup: Record<PointGroup, number> = { sockets: 0, switches: 0, lighting: 0, kitchen: 0, heating: 0, appliances: 0, safety: 0, data: 0 }
     let roomPoints = 0, roomFittings = 0
     const rn = room.name.trim() || 'Room'
 
@@ -257,8 +286,19 @@ export function calculateElectrics(input: ElectricsInput): ElectricsResult {
   }
 
   if ((input.wholeHouse['certificate'] ?? 0) === 0 && lines.length > 0) {
-    warnings.push('No testing and electrical certificate is included. Fixed electrical work needs one (Part P) — add it under Whole house.')
+    warnings.push('No testing and electrical certificate is included. Fixed electrical work needs one (Part P) — add it under Consumer unit, circuits and fees.')
   }
+
+  // reminders for the estimator (these never go on the quote)
+  const house = (...ids: string[]) => ids.reduce((s, id) => s + (input.wholeHouse[id] ?? 0), 0)
+  const inRooms = (...ids: string[]) => input.rooms.filter(r => r.mode === 'points').reduce((s, r) => s + ids.reduce((t, id) => t + (r.points[id] ?? 0), 0), 0)
+  if (inRooms('oven-single', 'oven-double', 'hob-electric', 'range-cooker') > 0 && house('cooker-circuit', 'hob-circuit', 'circuit') === 0) {
+    warnings.push('Ovens, electric hobs and range cookers usually need their own circuit: add a cooker or induction hob circuit under Consumer unit, circuits and fees.')
+  }
+  if (inRooms('shower-elec') > 0 && house('shower-circuit', 'circuit') === 0) warnings.push('An electric shower needs its own circuit: add the shower circuit under Consumer unit, circuits and fees.')
+  if (house('consumer-unit', 'second-cu') > 0 && house('spd') === 0) warnings.push('A new consumer unit usually needs surge protection: add it, or check your consumer unit price includes it.')
+  if (inRooms('hob-gas') > 0) warnings.push('Only the gas hob\'s ignition supply is priced here. The gas connection is for a Gas Safe engineer: add "Gas hob / cooker connection" in Plumbing Installation.')
+  if (inRooms('ufh') > 0) warnings.push('Electric underfloor heating is priced in Tiling & Finishes (Electric Underfloor Heating): if it is priced there too, take it out here.')
 
   return { lines, roomCount: input.rooms.length, totalPoints, fittingCount, roomSummaries, warnings }
 }

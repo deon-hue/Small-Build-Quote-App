@@ -38,6 +38,7 @@ export const FITTING_TYPES: FittingType[] = [
   { id: 'dishwasher', name: 'Dishwasher connection', plural: 'dishwasher connections', rate: 55, pcSum: 0, group: 'kitchen' },
   { id: 'fridge-supply', name: 'Water supply for a fridge / freezer', plural: 'fridge / freezer water supplies', rate: 60, pcSum: 0, group: 'kitchen' },
   { id: 'softener', name: 'Water softener (installation)', plural: 'water softeners', rate: 180, pcSum: 0, group: 'kitchen' },
+  { id: 'gas-hob', name: 'Gas hob / cooker connection', plural: 'gas hob / cooker connections', rate: 90, pcSum: 0, group: 'kitchen' },
   { id: 'radiator', name: 'Radiator (pipework, valves and TRV)', plural: 'radiators', rate: 85, pcSum: 95, group: 'heating' },
   { id: 'towel-rail', name: 'Heated towel rail (plumbed)', plural: 'heated towel rails', rate: 90, pcSum: 120, group: 'heating' },
   { id: 'outside-tap', name: 'Outside tap', plural: 'outside taps', rate: 75, pcSum: 25, group: 'outside' },
@@ -317,6 +318,10 @@ export function calculatePlumbing(input: PlumbingInput): PlumbingResult {
 
   if ((input.wholeHouse['pressure-test'] ?? 0) === 0 && lines.length > 0) {
     warnings.push('No pressure test and commissioning is included. New pipework should be tested before it is covered — add it under Whole house.')
+  }
+
+  if (input.rooms.some(r => r.mode === 'fittings' && (r.fittings['gas-hob'] ?? 0) > 0)) {
+    warnings.push('A gas hob or cooker connection is the final connection only, by a Gas Safe registered engineer: a new gas pipe from the meter is priced in Pipework Runs.')
   }
 
   return { lines, roomCount: input.rooms.length, totalFittings, specialCount, roomSummaries, warnings }

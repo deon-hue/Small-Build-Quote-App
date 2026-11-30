@@ -41,11 +41,15 @@ export function electricsFromScope(spec: unknown): AiElectrics | null {
     const kind = ROOM_TYPE_BY_ID[kindRaw] ? kindRaw : guessRoomType(name)
 
     const points: Record<string, number> = {}
+    // a kind no longer priced here (electric underfloor heating is a Tiling calculator) is left out
+    let retiredOnly = false
     if (isObj(raw.points)) {
       for (const [id, v] of Object.entries(raw.points)) {
         const p = POINT_BY_ID[id]
         const n = whole(v, 1, 80)
-        if (p && n !== null) points[id] = n
+        if (!p || n === null) continue
+        if (p.retired) { retiredOnly = true; continue }
+        points[id] = n
       }
     }
     const fittings: ElectricsFitting[] = []
@@ -65,6 +69,7 @@ export function electricsFromScope(spec: unknown): AiElectrics | null {
     let usual = false
     let finalPoints = points
     if (Object.keys(points).length === 0 && fittings.length === 0) {
+      if (retiredOnly) continue   // all that was stated is priced elsewhere: never swap in a usual set
       const t = ROOM_TYPE_BY_ID[kind]
       if (!t || Object.keys(t.points).length === 0) continue   // a room of no known kind with nothing stated: nothing to price
       finalPoints = { ...t.points }
@@ -103,7 +108,7 @@ export function electricsFromScope(spec: unknown): AiElectrics | null {
 
 /** The part of the AI's instructions that explains the "electrics" object, with the exact ids it may use. */
 export function electricsPromptGuide(): string {
-  const points = POINT_TYPES.filter(p => p.unit === 'nr').map(p => `${p.id} = ${p.name}`).join('; ')
+  const points = POINT_TYPES.filter(p => p.unit === 'nr' && !p.retired).map(p => `${p.id} = ${p.name}${p.hint ? ` [${p.hint}]` : ''}`).join('; ')
   const fittings = FITTING_TYPES.map(f => `${f.id} = ${f.name}`).join('; ')
   const whole = WHOLE_HOUSE_ITEMS.filter(w => w.id !== 'certificate').map(w => `${w.id} = ${w.name}`).join('; ')
   const kinds = ROOM_TYPES.filter(r => r.id !== 'other').map(r => r.id).join(', ')
@@ -112,7 +117,8 @@ export function electricsPromptGuide(): string {
   - One entry in "rooms" for each room the scope names or clearly means to wire. Use the room's own name. "kind" is one of: ${kinds}.
   - "points": only the counts the scope states, using exactly these point ids: ${points}. If the scope names a room but not its points, LEAVE "points" OUT and the calculator uses the usual set for that kind of room.
   - A special light fitting such as a chandelier or breakfast bar pendants goes in "fittings", using one of these ids: ${fittings}. "supply" is "client" unless the scope says we supply it.
-  - "wholeHouse" only for items the scope mentions (new consumer unit, extra circuits), using these ids: ${whole}. The testing and certificate is added automatically.
+  - A gas hob is "hob-gas" (never "hob-electric"). Electric underfloor heating is priced by its own tiling calculator, never here.
+  - "wholeHouse" only for items the scope mentions (new consumer unit, extra circuits, a report on the existing wiring), using these ids: ${whole}. The testing and certificate is added automatically.
   - "situation" only if the scope says: ${sits}. Leave it out for new work.
   - Never invent a room or a count. If the scope has no electrical work, leave "electrics" out.`
 }
