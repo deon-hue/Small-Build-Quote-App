@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-30T16:30:00+00:00',
+    title: 'Quotes: Photos & files at the top, and when you send',
+    detail: 'A Photos & files strip near the top of a quote shows how many files it has and how many your client can see, with a button to add or tick them. The Send Quote window now has the same files, so you can add them and choose what the client sees just before you send.',
+  },
+  {
     at: '2026-11-30T16:00:00+00:00',
     title: 'Client portal: Photos & documents, and you choose what they see',
     detail: 'Every file on a job or a quote now has a Client can see tick. Ticked files appear on a new Photos & documents tab in the client portal, and in your preview. New photos start unticked; plans and documents start ticked. Files already there keep what your client could see before. You can also paste a picture onto a job\'s Files. Needs supabase/portal-file-visibility.sql run once.',
