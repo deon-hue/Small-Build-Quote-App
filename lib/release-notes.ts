@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-30T14:30:00+00:00',
+    title: 'Quotes: paste a picture straight into Attachments',
+    detail: 'On New Quote and Quick Quote, copy a picture (from WhatsApp Web, an email or a screenshot) and press Ctrl+V, or use the new Paste a picture button. It is added to the quote\'s attachments, tagged Photo and named with the date and time. Pasting words into boxes works as before. Long file names in Attachments now show in full.',
+  },
+  {
     at: '2026-11-29T19:30:00+00:00',
     title: 'Jobs, Saved Quotes and Invoices fit a split screen',
     detail: 'In a split screen or a narrower window the buttons no longer cover or crush the details on a job, quote or invoice. They now sit underneath when there is no room beside the details, and stay to the right when there is. On a phone, the heading of a quote with several versions no longer overlaps itself.',
