@@ -131,7 +131,7 @@ export interface AssemblyRenderOpts {
   /** What was kept from the last Save & Price: the calculator opens with these values instead of its defaults. */
   calcState?: CalcStateSnapshot
   /** Electrics only: the points placed on the Take-off plan (as room counts), and what the calculator was last saved as. */
-  electrics?: { planRooms?: PlanRoom[]; initialState?: ElectricsSavedState }
+  electrics?: { planRooms?: PlanRoom[]; planBoards?: Record<string, number>; initialState?: ElectricsSavedState }
   /** the plumbing fittings placed on the Take-off plan, room by room (the Plumbing Installation calculator follows them) */
   /** the name of the room the drawn shape sits in on the Take-off plan, if it is in a named room */
   externalName?: string
@@ -225,7 +225,7 @@ const RAW_BUILT_ASSEMBLIES: Record<string, BuiltAssemblyEntry> = {
   'plaster-render-hackoff': { icon: 'render-hackoff', render: opts => <AssemblyRenderHackoffDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalLengthMm={opts?.externalLengthMm} /> },
   'plaster-rooms': { icon: 'plaster-rooms', render: opts => <AssemblyPlasterRoomsDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} planRooms={opts?.planRooms} /> },
   'deco-internal-walls': { icon: 'decoration', render: opts => <AssemblyDecorationDemo planRooms={opts?.planRooms} onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
-  'elec-install': { icon: 'electrics', render: opts => <AssemblyElectricsDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} roomsOnPlan={opts?.planRooms} planRooms={opts?.electrics?.planRooms} initialState={opts?.electrics?.initialState} /> },
+  'elec-install': { icon: 'electrics', render: opts => <AssemblyElectricsDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} roomsOnPlan={opts?.planRooms} planRooms={opts?.electrics?.planRooms} planBoards={opts?.electrics?.planBoards} initialState={opts?.electrics?.initialState} /> },
   'ew-cav-full': { icon: 'cavity-wall', render: opts => <AssemblyCavityWallDemo insulationDefault="wool" planOpenings={opts?.wallOpenings} onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalLengthMm={opts?.externalLengthMm} initialHeightMm={opts?.initialHeightMm} noSampleOpenings={opts?.noSampleOpenings} /> },
 }
 

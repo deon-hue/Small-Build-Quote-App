@@ -30,15 +30,15 @@ import { drawingsBox, readView, rasterise, type PrintRegion } from '@/lib/takeof
 import { buildTakeoffPdf } from '@/lib/takeoff-print-pdf'
 import { printLayout, printFileName, printDate, rasterLongSide, stripPrices } from '@/lib/takeoff-print'
 import { buildTakeoffScope } from '@/lib/takeoff-scope'
-import ElectricalPointsPanel, { POINT_GROUP_COLOUR } from './components/ElectricalPointsPanel'
+import ElectricalPointsPanel, { pointColour, pointName } from './components/ElectricalPointsPanel'
 import OpeningsPanel, { type OpeningsCard } from './components/OpeningsPanel'
 import StructOpeningsPanel from './components/StructOpeningsPanel'
 import RoomsPanel from './components/RoomsPanel'
 import { detectRooms, roomFromPolygon, splitDrawnRoom, sortRooms, roomIndexAt, pointInPolygon, isAxisRect, rectFromCorners, moveOutline, resizeRectOutline, labelAfterEdit, type DrawnRoomShape, describeRooms, labelIndexForRooms, ROOM_KIND_BY_ID, type DetectedRoom, type PlanRoomInfo, type RoomLabel, type RoomWithOpenings } from '@/lib/rooms-from-walls'
 import { followWalls, reanchorLabels, newUnnamedRooms, type FollowWall } from '@/lib/room-follow'
 import RoomNameCard from './components/RoomNameCard'
-import { POINT_BY_ID, type ElectricsSavedState } from '@/lib/electrics-units'
-import { planRoomsFromPoints, roomAtPoint, rectToPolygon, POINT_SHORT, type ElectricPoint } from '@/lib/electric-points'
+import { type ElectricsSavedState } from '@/lib/electrics-units'
+import { planRoomsFromPoints, planBoardsFromPoints, electricsPlanKey, roomAtPoint, rectToPolygon, POINT_SHORT, type ElectricPoint } from '@/lib/electric-points'
 import PlumbingPointsPanel, { PLUMB_GROUP_COLOUR, HEAT_SOURCE_COLOUR } from './components/PlumbingPointsPanel'
 import DrainPointsPanel from './components/DrainPointsPanel'
 import { drainSymbol, DRAIN_GROUP_COLOUR } from '@/lib/drain-symbols'
@@ -4177,13 +4177,15 @@ export default function TakeoffPage() {
 
   function renderElectricsPanel() {
     const planRooms = planRoomsFromPoints(electricPoints)
+    const planBoards = planBoardsFromPoints(electricPoints)
+    const planKeyNow = electricsPlanKey(electricPoints)
     const it = electricsItem
     const built = BUILT_ASSEMBLY_CANON_IDS['elec-install']
     const roomNames = Array.from(new Set([
       ...electricRoomShapes().map(r => r.name).filter(Boolean),
       ...electricPoints.map(q => q.roomName).filter(Boolean),
     ]))
-    const stale = !!it?.assemblyResult && it.electricsPricedKey !== undefined && it.electricsPricedKey !== JSON.stringify(planRooms)
+    const stale = !!it?.assemblyResult && it.electricsPricedKey !== undefined && it.electricsPricedKey !== planKeyNow
     return (
       <ElectricalPointsPanel
         points={electricPoints}
@@ -4202,13 +4204,13 @@ export default function TakeoffPage() {
         onCloseCalculator={() => setAssemblyWindowItemId(null)}
         calculator={built?.render({
           labourTrades,
-          electrics: { planRooms, initialState: it?.electricsState as ElectricsSavedState | undefined },
+          electrics: { planRooms, planBoards, initialState: it?.electricsState as ElectricsSavedState | undefined },
           planRooms: roomData ? roomInfos : undefined,
           onSave: result => {
             const { state, size: _size, ...res } = result
             const sub = boSubPhases.find(sp => sp.canonical_id === 'elec-install')
             changeElectricItem(x => ({
-              ...x, assemblyResult: res, electricsState: state, electricsPricedKey: JSON.stringify(planRooms), name: result.name,
+              ...x, assemblyResult: res, electricsState: state, electricsPricedKey: planKeyNow, name: result.name,
               ...(sub && { taskSubphaseId: sub.id, subPhase: sub.name }),
             }))
             setAssemblyWindowItemId(null)
@@ -10476,7 +10478,6 @@ export default function TakeoffPage() {
 
               {/* Electrical points — a coloured dot with its letters; a star marks a special fitting. Drag one in Select mode to move it. */}
               {!hiddenPhases.has('Electrics') && electricPoints.filter(pt => onActiveSheet(pt, project) && onActiveLevel(pt, project)).map(pt => {
-                const g = POINT_BY_ID[pt.typeId]?.group
                 const r = 10 / zoom
                 const chosen = pt.id === selectedElectricPointId
                 // a drafting symbol for the point (a socket, a switch, a downlight...), turned so its back is to the nearest wall; a kind with none keeps its dot
@@ -10485,8 +10486,8 @@ export default function TakeoffPage() {
                   const mpp = project.calibration.mpp
                   const unit = Math.max(0.01 / mpp, 16 / (zoom * Math.max(sym.w, sym.h)))   // 10mm a unit, never under about 16 screen pixels across
                   const turn = facingAngle(pt, symbolWallSides, 0.8 / mpp)
-                  const accent = g ? POINT_GROUP_COLOUR[g] : '#888'
-                  const name = (POINT_BY_ID[pt.typeId]?.name ?? pt.typeId) + (pt.roomName ? ' · ' + pt.roomName : '') + (pt.fitting ? ' · ' + pt.fitting.name : '')
+                  const accent = pointColour(pt.typeId)
+                  const name = pointName(pt.typeId) + (pt.roomName ? ' · ' + pt.roomName : '') + (pt.fitting ? ' · ' + pt.fitting.name : '')
                   return (
                     <g key={pt.id} transform={`translate(${pt.x}, ${pt.y})`}
                       onMouseDown={ev => startElectricPointDrag(ev, pt)}
@@ -10507,7 +10508,7 @@ export default function TakeoffPage() {
                     onMouseDown={ev => startElectricPointDrag(ev, pt)}
                     onClick={ev => { if (tool === 'select') ev.stopPropagation() }}
                     style={{ cursor: tool === 'select' ? 'move' : 'inherit' }}>
-                    <circle r={r} fill={g ? POINT_GROUP_COLOUR[g] : '#888'} stroke={chosen ? '#fff' : '#111'} strokeWidth={(chosen ? 2.5 : 1) / zoom} opacity={0.95} />
+                    <circle r={r} fill={pointColour(pt.typeId)} stroke={chosen ? '#fff' : '#111'} strokeWidth={(chosen ? 2.5 : 1) / zoom} opacity={0.95} />
                     <text textAnchor="middle" dominantBaseline="central" fontSize={8.5 / zoom} fontWeight={800} fill="#fff" style={{ pointerEvents: 'none' }}>{POINT_SHORT[pt.typeId] ?? '?'}</text>
                     {pt.fitting && <text x={r * 0.9} y={-r * 0.9} fontSize={11 / zoom} fill="#facc15" stroke="#111" strokeWidth={0.6 / zoom} style={{ pointerEvents: 'none' }}>★</text>}
                   </g>

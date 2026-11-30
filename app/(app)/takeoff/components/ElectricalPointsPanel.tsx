@@ -10,11 +10,15 @@
 import React from 'react'
 import AssemblyItemPanel from './AssemblyWindow'
 import { POINT_TYPES, POINT_BY_ID, GROUP_LABEL, FITTING_TYPES, type PointGroup } from '@/lib/electrics-units'
-import { POINT_SHORT, UNNAMED_ROOM, type ElectricPoint } from '@/lib/electric-points'
+import { POINT_SHORT, UNNAMED_ROOM, BOARD_POINTS, BOARD_BY_ID, isBoardPoint, type ElectricPoint } from '@/lib/electric-points'
 import type { CostedLine } from '@/lib/assembly-calc'
 
 export const POINT_GROUP_COLOUR: Record<PointGroup, string> = { sockets: '#3b82f6', switches: '#8b5cf6', lighting: '#f59e0b', kitchen: '#ec4899', heating: '#b45309', appliances: '#22c55e', safety: '#ef4444', data: '#06b6d4' }
 const GROUPS = Object.keys(GROUP_LABEL) as PointGroup[]
+const BOARD_COLOUR = '#f97316'
+/** The colour and the name of anything clicked on the plan: a room point or a consumer unit. */
+export const pointColour = (typeId: string) => { const g = POINT_BY_ID[typeId]?.group; return g ? POINT_GROUP_COLOUR[g] : isBoardPoint(typeId) ? BOARD_COLOUR : '#888' }
+export const pointName = (typeId: string) => POINT_BY_ID[typeId]?.name ?? BOARD_BY_ID[typeId]?.name ?? typeId
 
 interface Props {
   points: ElectricPoint[]
@@ -67,6 +71,21 @@ export default function ElectricalPointsPanel(p: Props) {
 
       <div style={box}>
         <div style={label}>Kind of point</div>
+        <div style={{ marginBottom: 6 }}>
+          <div style={{ fontSize: 10, color: BOARD_COLOUR, fontWeight: 700, marginBottom: 3 }}>Consumer unit</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {BOARD_POINTS.map(b => {
+              const on = p.typeId === b.id
+              return (
+                <button key={b.id} type="button" onClick={() => { p.onTypeId(b.id); p.onPlacing(true) }} title={`${b.name}: counted under Consumer unit, circuits and fees in the calculator`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '3px 7px', borderRadius: 5, cursor: 'pointer', fontFamily: 'inherit',
+                    border: `1px solid ${on ? BOARD_COLOUR : 'var(--to-border)'}`, background: on ? BOARD_COLOUR : 'transparent', color: on ? '#fff' : 'var(--to-text)' }}>
+                  <span style={{ fontSize: 9, fontWeight: 800, opacity: 0.85 }}>{POINT_SHORT[b.id]}</span>{b.name}
+                </button>
+              )
+            })}
+          </div>
+        </div>
         {GROUPS.map(g => {
           const types = clickable.filter(t => t.group === g)
           if (types.length === 0) return null
@@ -111,7 +130,7 @@ export default function ElectricalPointsPanel(p: Props) {
                 <span>{name}</span><span style={{ fontFamily: 'monospace' }}>{pts.length}</span>
               </div>
               <div style={{ fontSize: 10.5, color: 'var(--to-muted)', lineHeight: 1.5 }}>
-                {Array.from(counts).map(([tid, n]) => `${n} × ${POINT_BY_ID[tid]?.name ?? tid}`).join(', ')}
+                {Array.from(counts).map(([tid, n]) => `${n} × ${pointName(tid)}`).join(', ')}
               </div>
             </div>
           )
@@ -122,16 +141,20 @@ export default function ElectricalPointsPanel(p: Props) {
         <div style={{ ...box, borderColor: '#16a34a' }}>
           <div style={label}>Selected point</div>
           <div style={{ display: 'grid', gap: 6 }}>
-            <select value={selected.typeId} onChange={e => p.onUpdatePoint(selected.id, { typeId: e.target.value })} style={input}>
+            {/* a consumer unit takes no special fitting, so one is dropped if the point is changed into it */}
+            <select value={selected.typeId} onChange={e => p.onUpdatePoint(selected.id, { typeId: e.target.value, ...(isBoardPoint(e.target.value) ? { fitting: undefined } : {}) })} style={input}>
+              {BOARD_POINTS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
               {clickable.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
             <input list="electric-rooms" value={selected.roomName} onChange={e => p.onUpdatePoint(selected.id, { roomName: e.target.value })} placeholder="Room" style={input} />
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--to-text)', cursor: 'pointer' }}>
-              <input type="checkbox" checked={!!selected.fitting}
-                onChange={e => p.onUpdatePoint(selected.id, { fitting: e.target.checked ? { typeId: 'pendant-cluster', name: '' } : undefined })} />
-              ✨ A special fitting goes on this point (chandelier, feature pendants…)
-            </label>
-            {selected.fitting && (
+            {!isBoardPoint(selected.typeId) && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--to-text)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={!!selected.fitting}
+                  onChange={e => p.onUpdatePoint(selected.id, { fitting: e.target.checked ? { typeId: 'pendant-cluster', name: '' } : undefined })} />
+                ✨ A special fitting goes on this point (chandelier, feature pendants…)
+              </label>
+            )}
+            {selected.fitting && !isBoardPoint(selected.typeId) && (
               <>
                 <select value={selected.fitting.typeId} onChange={e => p.onUpdatePoint(selected.id, { fitting: { ...selected.fitting!, typeId: e.target.value } })} style={input}>
                   {FITTING_TYPES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}

@@ -185,6 +185,17 @@ export interface ElectricsRoom {
   planRoomId?: string
 }
 
+/**
+ * Consumer units clicked on the Take-off plan feed the counts under "Consumer unit, circuits and fees", the same way room points feed rooms: a count
+ * follows the plan until typed over, one taken off the plan goes back to zero, and an item never on the plan is left as it is.
+ */
+export function mergePlanHouse(wholeHouse: Record<string, number>, plan: Record<string, number>, followed: string[], typed: string[]): { wholeHouse: Record<string, number>; followed: string[] } {
+  const next = { ...wholeHouse }
+  const keys = Array.from(new Set([...followed, ...Object.keys(plan)]))
+  for (const id of keys) if (!typed.includes(id)) next[id] = plan[id] ?? 0
+  return { wholeHouse: next, followed: keys }
+}
+
 export interface ElectricsInput {
   rooms: ElectricsRoom[]
   wholeHouse: Record<string, number>
@@ -336,6 +347,9 @@ export interface ElectricsSavedState {
   name: string
   location: string
   qty: number
+  /** the whole-house items that have followed the plan, and those typed over (which stop following it) */
+  planHouse?: string[]
+  houseTyped?: string[]
 }
 
 /** The kind of room a name looks like ("Bedroom 2" -> bedroom), for a room that comes from the plan. */
