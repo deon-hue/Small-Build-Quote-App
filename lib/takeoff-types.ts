@@ -7,6 +7,7 @@ import type { CostedLine } from './assembly-calc'
 import type { ElectricPoint } from './electric-points'
 import type { PlumbPoint, PlumbPipe } from './plumb-points'
 import type { DrainPoint } from './drain-points'
+import type { KitchenRef, KitchenRun, KitchenPoint } from './kitchen-runs'
 import type { BuildingAge } from './radiators'
 import type { PlacedOpening } from './wall-openings'
 import type { RoomLabel, DrawnRoomShape, RoomEdge } from './rooms-from-walls'
@@ -15,7 +16,7 @@ import type { CalcStateSnapshot } from './calc-snapshot'
 
 // ── Drawing tools ─────────────────────────────────────────────────────────────
 
-export type DrawingTool = 'select' | 'line' | 'rect' | 'polygon' | 'floor' | 'click' | 'electric' | 'plumb' | 'drain' | 'opening' | 'room' | 'join' | 'measure' | 'guide'
+export type DrawingTool = 'select' | 'line' | 'rect' | 'polygon' | 'floor' | 'click' | 'electric' | 'plumb' | 'drain' | 'kitchen' | 'opening' | 'room' | 'join' | 'measure' | 'guide'
 
 // ── Measurement categories (match quote parentPhase names) ────────────────────
 
@@ -295,6 +296,14 @@ export interface TakeoffItem {
   drainPoints?: DrainPoint[]
   /** the plan's items (their kinds, references, depths and covers) when the calculator was last saved, to say when the plan has changed since */
   drainPricedKey?: string
+  // Joinery & Fixtures: the one "Kitchen installation" item holds every kitchen drawn on the plan (its base and wall runs and the appliances clicked into place, so they save with the project) and what the
+  // Kitchen Installation calculator was last saved as.
+  kitchenSummary?: boolean
+  kitchenList?: KitchenRef[]
+  kitchenRuns?: KitchenRun[]
+  kitchenPoints?: KitchenPoint[]
+  /** the counts the drawing came to when the calculator was last saved, to say when the plan has changed since */
+  kitchenPricedKey?: string
   /** which part of a wall or foundation the line you drew is: its outside face (the usual for an outside wall), its middle (a partition or a foundation) or its inside face. It moves where the wall or foundation is painted and measured from; lengths still come from the drawn line. */
   lineAlign?: 'outside' | 'centre' | 'inside'
   /** a drawing only: shown on the plan (and used for rooms and snapping) but not estimated: no calculator, not in the quote, not priced */

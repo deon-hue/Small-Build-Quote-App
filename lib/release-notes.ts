@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-30T19:00:00+00:00',
+    title: 'Take-off: draw a kitchen on the plan',
+    detail: 'In Joinery & Fixtures a new 🍳 tool draws the base run and the wall run along the walls, and clicks the tall units, sink, hob and appliances into place. The units, corner units, worktop length, joints, cut-outs, plinth, cornice and appliances are counted from the drawing and fed into the Kitchen Installation calculator, where you can type over any of them.',
+  },
+  {
     at: '2026-11-30T16:30:00+00:00',
     title: 'Quotes: Photos & files at the top, and when you send',
     detail: 'A Photos & files strip near the top of a quote shows how many files it has and how many your client can see, with a button to add or tick them. The Send Quote window now has the same files, so you can add them and choose what the client sees just before you send.',

@@ -8,13 +8,14 @@
  * Wall Tiling, and taking out the old kitchen is Demolition (Strip-Out by Room). The engine is lib/kitchen-fit-units.ts; the body shared with the tiling calculators is components/TilingCalcFrame.tsx.
  */
 
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { useCalcState } from '@/components/calc-state'
 import type { CostedLine } from '@/lib/assembly-calc'
 import {
   calculateKitchens, newKitchen, totalUnits, UNIT_KINDS, APPLIANCES, KITCHEN_KINDS, RANGE_LABEL, SUPPLY_LABEL, WORKTOP_LABEL, DEFAULT_KITCHEN_SITUATIONS,
   type KitchenFit, type KitchenResult, type UnitRange, type UnitSupply, type WorktopMaterial,
 } from '@/lib/kitchen-fit-units'
+import { mergePlanKitchens, type PlanKitchen } from '@/lib/kitchen-runs'
 import { describeKitchen, describeKitchenShort, type KitchenDescriptionInput } from '@/lib/kitchen-fit-description'
 import { suggestKitchenFitLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
@@ -25,6 +26,8 @@ interface Props {
   onClose?: () => void
   onSave?: (result: { name: string; qty: number; location: string; description: string; detail?: string; lines: CostedLine[] }) => void
   labourTrades?: BOLabourTrade[]
+  /** the kitchens drawn on a Take-off plan: each becomes a kitchen here and follows the drawing until a value is typed over */
+  kitchenPlan?: PlanKitchen[]
 }
 
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -32,12 +35,19 @@ const RANGES = Object.keys(RANGE_LABEL) as UnitRange[]
 const SUPPLIES = Object.keys(SUPPLY_LABEL) as UnitSupply[]
 const WORKTOPS = Object.keys(WORKTOP_LABEL) as WorktopMaterial[]
 
-export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades = [] }: Props) {
+export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades = [], kitchenPlan }: Props) {
   const ID = 'AssemblyKitchenFitDemo'
   // The job starts with no kitchens: you add the ones the job has (a size brings its usual run of units and worktop)
   const [kitchens, setKitchens] = useCalcState<KitchenFit[]>(ID, 'kitchens', [])
   const [addKind, setAddKind] = useCalcState(ID, 'addKind', 'medium')
   const [jobSituationId, setJobSituationId] = useCalcState(ID, 'jobSituationId', 'empty')
+
+  // Kitchens drawn on the plan come in as kitchens here and stay in step with the drawing
+  const planKey = JSON.stringify(kitchenPlan ?? null)
+  useEffect(() => {
+    if (!kitchenPlan) return
+    setKitchens(p => { const next = mergePlanKitchens(p, kitchenPlan); return JSON.stringify(next) === JSON.stringify(p) ? p : next })
+  }, [planKey, kitchens]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function addKitchen() {
     setKitchens(p => {
@@ -88,6 +98,12 @@ export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades =
             </div>
             <div style={{ fontSize: 10.5, color: '#94a3b8', marginBottom: 10, lineHeight: 1.5 }}>A size brings its usual run of units and worktop as a start: change any count afterwards. The units and the worktop start as supplied by the client, so only the fitting is priced until you change that.</div>
 
+            {kitchenPlan && (
+              <div style={{ fontSize: 11, color: '#075985', background: '#e0f2fe', border: '1px solid #bae6fd', borderRadius: 6, padding: '7px 10px', marginBottom: 10, lineHeight: 1.5 }}>
+                📍 {kitchenPlan.length === 0 ? 'Nothing is drawn for a kitchen on the plan yet.' : `${kitchenPlan.length} kitchen${kitchenPlan.length === 1 ? ' is' : 's are'} drawn on the plan.`} The unit counts, worktop, plinth, cornice, cut-outs and appliances are estimates worked out from the drawing (600mm units): check them against the kitchen design and type over any that differ. A value you type stays; the others follow the drawing.
+              </div>
+            )}
+
             {kitchens.length === 0 && (
               <div style={{ fontSize: 12, color: '#64748b', background: '#fff', border: '1px dashed #bae6fd', borderRadius: 6, padding: '14px 12px', marginBottom: 10 }}>
                 No kitchens yet. Pick a size above and press <strong>+ Add kitchen</strong>, then set the units, the worktop and who supplies them.
@@ -108,7 +124,9 @@ export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades =
                     <span style={{ fontSize: 11, color: '#64748b' }}>{n} unit{n === 1 ? '' : 's'}{k.worktopLm > 0 ? `, ${k.worktopLm}m of worktop` : ''}{sum && sum.hours > 0 ? `, about ${sum.hours}h` : ''}</span>
                     <span style={{ flex: 1 }} />
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(k.id) > 0 ? `£${roomCost(k.id).toFixed(2)}` : ''}</span>
-                    <button type="button" onClick={() => setKitchens(p => p.filter(x => x.id !== k.id))} title="Remove this kitchen" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                    {k.planId && kitchenPlan
+                      ? <span title="Drawn on the Take-off plan: delete its drawing there to remove it" style={{ fontSize: 11, color: '#0369a1' }}>📍 on the plan</span>
+                      : <button type="button" onClick={() => setKitchens(p => p.filter(x => x.id !== k.id))} title="Remove this kitchen" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>}
                   </div>
 
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>Units</div>

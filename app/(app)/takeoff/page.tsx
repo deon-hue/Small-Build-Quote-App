@@ -44,6 +44,8 @@ import DrainPointsPanel from './components/DrainPointsPanel'
 import { drainSymbol, DRAIN_GROUP_COLOUR } from '@/lib/drain-symbols'
 import { DRAIN_ITEMS } from '@/lib/drain-items-units'
 import { newDrainPoint, placedDrainOf, drainPricedKey, nearestDrainPoint, runEndsAt, type DrainPoint } from '@/lib/drain-points'
+import { planKitchens, kitchenPricedKey, runShape, snapItemToRun, itemAngle, pathLengthPx, nearestOnPath, KITCHEN_ITEM_BY_ID, RUN_LABEL, ON_RUN_M, IN_TALL_M, type KitchenRun, type KitchenPoint, type KitchenRef, type KitchenItemKind, type KitchenRunType } from '@/lib/kitchen-runs'
+import KitchenPanel from './components/KitchenPanel'
 import { FITTING_BY_ID } from '@/lib/plumbing-units'
 import { plumbSymbol, facingAngle, type SymShape, type SymRole } from '@/lib/plumb-symbols'
 import { electricSymbol } from '@/lib/electric-symbols'
@@ -63,6 +65,8 @@ const BOILER_ITEM_ID = 'plumb-boiler'
 const WD_ITEM_ID = 'wd-summary'
 // The one Take-off item that holds every drainage chamber, manhole, rodding eye, gully and connection placed on the plan (and the Chambers, Gullies & Connections calculator's saved price).
 const DRAIN_ITEM_ID = 'drain-summary'
+// The one Take-off item that holds every kitchen drawn on the plan (its runs and appliances) and the Kitchen Installation calculator's saved price.
+const KITCHEN_ITEM_ID = 'kitchen-summary'
 /** the Windows and the Doors calculators each keep their saved price on an item of their own (the placed openings stay on the one above) */
 const WD_WINDOWS_ID = 'wd-windows-summary'
 const WD_DOORS_ID = 'wd-doors-summary'
@@ -204,6 +208,7 @@ const TOOL_DISPLAY: Record<DrawingTool, string> = {
   electric: 'Place Electrical Point',
   plumb: 'Place Plumbing Fitting',
   drain: 'Place Chamber / Manhole / Gully',
+  kitchen: 'Kitchen',
   opening: 'Place Window / Door',
   room: 'Rooms',
   join: 'Join Corner',
@@ -836,6 +841,11 @@ export default function TakeoffPage() {
   const [drainKind, setDrainKind] = useState<import('@/lib/drain-items-units').DrainItemKind>('ic')
   const [drainWhere, setDrainWhere] = useState('')
   const [selectedDrainPointId, setSelectedDrainPointId] = useState<string | null>(null)
+  // Kitchens on the plan: the Line tool in 'draw a base or wall run' mode, the appliance the next click places, which kitchen they go into, and the run or appliance that is selected
+  const [kitchenDraw, setKitchenDraw] = useState<KitchenRunType | false>(false)
+  const [kitchenKind, setKitchenKind] = useState<KitchenItemKind>('sink')
+  const [kitchenCurrentId, setKitchenCurrentId] = useState<string | null>(null)
+  const [selectedKitchenId, setSelectedKitchenId] = useState<string | null>(null)
   // heating pipe runs: the Line tool in 'draw a pipe run' mode, and the run that is selected
   const [pipeDraw, setPipeDraw] = useState(false)
   const [selectedPlumbPipeId, setSelectedPlumbPipeId] = useState<string | null>(null)
@@ -2092,6 +2102,11 @@ export default function TakeoffPage() {
       placeDrainPoint(svgCoords(e))
       return
     }
+    if (tool === 'kitchen') {
+      if (activePhase !== 'Joinery & Fixtures') { showToast('🍳 Choose the Joinery & Fixtures phase to place kitchen appliances'); return }
+      placeKitchenItem(svgCoords(e))
+      return
+    }
     if (tool === 'opening') {
       if (activePhase === 'Structural Frame') placeStructuralOpening(svgCoords(e)); else placeOpening(svgCoords(e))
       return
@@ -2320,6 +2335,7 @@ export default function TakeoffPage() {
     if (roomDraw === 'room' && (type === 'rect' || type === 'polygon')) { addDrawnRoom(type, pts); return }
     if (roomDraw === 'edge' && type === 'line') { addRoomEdge(pts); return }
     if (pipeDraw && type === 'line') { addPlumbPipe(pts); return }
+    if (kitchenDraw && type === 'line') { addKitchenRun(pts); return }
     const phase: TakeoffPhase = isFloor ? 'Floors & Screeds' : activePhase
     const color = PHASE_COLORS[phase]
     const shortId = Date.now().toString(36).slice(-4)
@@ -2365,6 +2381,7 @@ export default function TakeoffPage() {
     if (it.electricsSummary) return BUILT_ASSEMBLY_CANON_IDS['elec-install']
     if (it.plumbSummary) return BUILT_ASSEMBLY_CANON_IDS['plumb-install']
     if (it.drainSummary) return BUILT_ASSEMBLY_CANON_IDS['drain-chambers-gullies']
+    if (it.kitchenSummary) return BUILT_ASSEMBLY_CANON_IDS['join-kitchen-fit']
     if (it.boilerSummary) return BUILT_ASSEMBLY_CANON_IDS['plumb-heating-plant']
     if (it.structSummary) return BUILT_ASSEMBLY_CANON_IDS['sf-openings-calc']
     if (it.wdSummary) return BUILT_ASSEMBLY_CANON_IDS['wd-schedule']
@@ -2499,7 +2516,7 @@ export default function TakeoffPage() {
     if (tool !== 'select') return
     e.stopPropagation()
     setSelectedElectricPointId(pt.id)
-    setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
     setSelectedId(null)   // one thing is picked at a time: the Delete key must not remove a wall that was picked before
     setSelectedOpeningId(null)
     setPanelMode('properties')
@@ -2563,7 +2580,7 @@ export default function TakeoffPage() {
     if (tool !== 'select') return
     e.stopPropagation()
     setSelectedPlumbPointId(pt.id)
-    setSelectedPlumbPipeId(null)
+    setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
     setSelectedElectricPointId(null)
     setSelectedId(null)
     setSelectedOpeningId(null)
@@ -2634,7 +2651,7 @@ export default function TakeoffPage() {
     if (tool !== 'select') return
     e.stopPropagation()
     setSelectedDrainPointId(pt.id)
-    setSelectedPlumbPointId(null); setSelectedPlumbPipeId(null); setSelectedElectricPointId(null)
+    setSelectedPlumbPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedElectricPointId(null)
     setSelectedId(null)
     setSelectedOpeningId(null)
     setPanelMode('properties')
@@ -2644,6 +2661,136 @@ export default function TakeoffPage() {
     const move = (ev: MouseEvent) => {
       const x = (ev.clientX - rect.left - pan.x) / z, y = (ev.clientY - rect.top - pan.y) / z
       moveDrainPoint(pt.id, x, y)
+    }
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  // ── Kitchens drawn on the plan (Joinery & Fixtures) ──────────────────────────────────────────────────────
+  // Base and wall runs drawn as lines along the walls, and the tall units, sink, hob and appliances clicked into place, all on one "Kitchen installation" item (created the first time one is needed). The counts
+  // worked out from them (lib/kitchen-runs.ts) feed the Kitchen Installation calculator, which follows the plan until a value is typed over.
+  const kitchenItem = project.items.find(it => it.kitchenSummary)
+  const kitchenList: KitchenRef[] = kitchenItem?.kitchenList ?? []
+  const kitchenRuns: KitchenRun[] = kitchenItem?.kitchenRuns ?? []
+  const kitchenPoints: KitchenPoint[] = kitchenItem?.kitchenPoints ?? []
+  const kitchenRunsShowing = kitchenRuns.filter(q => onActiveSheet(q, project) && onActiveLevel(q, project))
+  const kitchenPointsShowing = kitchenPoints.filter(q => onActiveSheet(q, project) && onActiveLevel(q, project))
+  // every sheet has its own scale (the showing sheet's is the project's)
+  const mppOfSheet = (sheetId?: string) => (sheetId && sheetId !== (sheetOf({ sheetId: activeSheetId }, project) ?? '') ? project.sheets?.find(s => s.id === sheetId)?.calibration.mpp : undefined) ?? project.calibration.mpp
+  const kitchenPlan = planKitchens(kitchenList, kitchenRuns, kitchenPoints, mppOfSheet)
+  const kitchenKeyNow = kitchenPricedKey(kitchenPlan)
+
+  function newKitchenSummaryItem(): TakeoffItem {
+    const sub = boSubPhases.find(sp => sp.canonical_id === 'join-kitchen-fit')
+    return { id: KITCHEN_ITEM_ID, name: 'Kitchen installation', phase: 'Joinery & Fixtures', qty: 1, unit: 'item', kitchenSummary: true, kitchenList: [], kitchenRuns: [], kitchenPoints: [], ...(sub && { taskSubphaseId: sub.id, subPhase: sub.name }) }
+  }
+
+  function changeKitchenItem(fn: (it: TakeoffItem) => TakeoffItem) {
+    setProject(p => {
+      const items = p.items.some(it => it.kitchenSummary) ? p.items : [...p.items, newKitchenSummaryItem()]
+      return { ...p, items: items.map(it => it.kitchenSummary ? fn(it) : it) }
+    })
+  }
+
+  /** the kitchen a new run or appliance goes into: the one given (the run it sits on), else the one picked in the panel, else a new one named for the room the click is in */
+  function intoKitchen(at: TakeoffPoint, given: string | undefined, add: (kitchenId: string, it: TakeoffItem) => TakeoffItem) {
+    const have = given ?? (kitchenList.find(k => k.id === kitchenCurrentId) ?? kitchenList[kitchenList.length - 1])?.id
+    const id = have ?? uid()
+    const ri = roomData && roomData.sheetId === viewKey(project) ? roomIndexAt(roomData.rooms, at) : -1
+    const room = ri >= 0 && roomInfos[ri] && !/^Room \d+$/.test(roomInfos[ri].name) ? roomInfos[ri].name : 'Kitchen'
+    changeKitchenItem(it => {
+      const list = it.kitchenList ?? []
+      return add(id, list.some(k => k.id === id) ? it : { ...it, kitchenList: [...list, { id, name: room }] })
+    })
+    setKitchenCurrentId(id)
+  }
+
+  const onThisView = () => ({ ...(activeSheetId ? { sheetId: activeSheetId } : {}), ...(activeLevelId ? { levelId: activeLevelId } : {}) })
+
+  function selectKitchenThing(id: string) {
+    const kitchenId = kitchenRuns.find(r => r.id === id)?.kitchenId ?? kitchenPoints.find(q => q.id === id)?.kitchenId
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setSelectedId(null); setSelectedOpeningId(null); setPanelMode('properties'); setEditingItem(kitchenItem ?? null)
+    if (kitchenId) setKitchenCurrentId(kitchenId)
+    setSelectedKitchenId(id)
+  }
+
+  function addKitchenRun(pts: TakeoffPoint[]) {
+    setDrawPoints([]); setIsDrawing(false); setTyped('')
+    const type = kitchenDraw
+    if (!type) return
+    // a double-click that finishes a run leaves the last point twice
+    const points = pts.filter((q, i) => i === 0 || Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y) > 2 / zoom).map(q => ({ x: q.x, y: q.y }))
+    const mpp = project.calibration.mpp
+    const len = pathLengthPx(points) * mpp
+    if (!(len > 0.2)) { showToast('That run is too short'); return }
+    const id = uid()
+    intoKitchen(points[0], undefined, (kitchenId, it) => ({ ...it, kitchenRuns: [...(it.kitchenRuns ?? []), { id, kitchenId, type, points, ...onThisView() }] }))
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setPanelMode('properties'); setEditingItem(kitchenItem ?? newKitchenSummaryItem()); setSelectedKitchenId(id)
+    showToast(`${RUN_LABEL[type]} added (${len.toFixed(2)} m). Draw the next run, or press Esc to stop.`)
+  }
+
+  function placeKitchenItem(raw: TakeoffPoint) {
+    const mpp = project.calibration.mpp
+    if (!(mpp > 0)) { showToast('Set the scale of the plan first'); return }
+    const at = (snapOn ? snapItemToRun(raw, kitchenKind, kitchenRunsShowing, mpp, symbolWallSides) : null) ?? raw
+    // an appliance put on a run belongs to that run's kitchen
+    let on: string | undefined, bd = ON_RUN_M / mpp
+    for (const r of kitchenRunsShowing) { const near = nearestOnPath(at, r.points); if (near && near.d <= bd) { bd = near.d; on = r.kitchenId } }
+    const id = uid()
+    intoKitchen(at, on, (kitchenId, it) => ({ ...it, kitchenPoints: [...(it.kitchenPoints ?? []), { id, kitchenId, kind: kitchenKind, x: at.x, y: at.y, ...onThisView() }] }))
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setEditingItem(kitchenItem ?? newKitchenSummaryItem()); setSelectedKitchenId(id)
+  }
+
+  function deleteKitchenThing(id: string) {
+    changeKitchenItem(it => ({ ...it, kitchenRuns: (it.kitchenRuns ?? []).filter(r => r.id !== id), kitchenPoints: (it.kitchenPoints ?? []).filter(q => q.id !== id) }))
+    setSelectedKitchenId(null)
+  }
+
+  /** moves a run (every point of it, or one corner) or an appliance */
+  function moveKitchenThing(id: string, dx: number, dy: number) {
+    changeKitchenItem(it => ({
+      ...it,
+      kitchenRuns: (it.kitchenRuns ?? []).map(r => (r.id === id ? { ...r, points: r.points.map(q => ({ x: q.x + dx, y: q.y + dy })) } : r)),
+      kitchenPoints: (it.kitchenPoints ?? []).map(q => (q.id === id ? { ...q, x: q.x + dx, y: q.y + dy } : q)),
+    }))
+  }
+
+  function startKitchenDrag(e: React.MouseEvent, id: string) {
+    if (tool !== 'select') return
+    e.stopPropagation()
+    selectKitchenThing(id)
+    const rect = svgRef.current!.getBoundingClientRect()
+    const pan = panOffset, z = zoom
+    const at = (ev: { clientX: number; clientY: number }) => ({ x: (ev.clientX - rect.left - pan.x) / z, y: (ev.clientY - rect.top - pan.y) / z })
+    const start = at(e), run = kitchenRunsShowing.find(r => r.id === id), point = kitchenPointsShowing.find(q => q.id === id)
+    const mpp = project.calibration.mpp, others = kitchenRunsShowing, sides = symbolWallSides
+    const move = (ev: MouseEvent) => {
+      const now = at(ev), dx = now.x - start.x, dy = now.y - start.y
+      if (Math.hypot(dx, dy) * z < 3) return   // a click is not a move
+      if (run) changeKitchenItem(it => ({ ...it, kitchenRuns: (it.kitchenRuns ?? []).map(r => (r.id === id ? { ...r, points: run.points.map(q => ({ x: q.x + dx, y: q.y + dy })) } : r)) }))
+      else if (point) {
+        const to = { x: point.x + dx, y: point.y + dy }
+        const s = (snapOn ? snapItemToRun(to, point.kind, others, mpp, sides) : null) ?? to
+        changeKitchenItem(it => ({ ...it, kitchenPoints: (it.kitchenPoints ?? []).map(q => (q.id === id ? { ...q, x: s.x, y: s.y } : q)) }))
+      }
+    }
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  function startKitchenVertexDrag(e: React.MouseEvent, runId: string, vi: number) {
+    if (tool !== 'select') return
+    e.stopPropagation()
+    const rect = svgRef.current!.getBoundingClientRect()
+    const pan = panOffset, z = zoom
+    const move = (ev: MouseEvent) => {
+      const q = roomSnapPoint({ x: (ev.clientX - rect.left - pan.x) / z, y: (ev.clientY - rect.top - pan.y) / z })
+      changeKitchenItem(it => ({ ...it, kitchenRuns: (it.kitchenRuns ?? []).map(r => (r.id === runId ? { ...r, points: r.points.map((pt, i) => (i === vi ? { x: q.x, y: q.y } : pt)) } : r)) }))
     }
     const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
     window.addEventListener('mousemove', move)
@@ -2678,12 +2825,12 @@ export default function TakeoffPage() {
     if (!(len * mpp > 0.05)) { showToast('That pipe run is too short'); return }
     const id = uid()
     changePlumbItem(it => ({ ...it, plumbPipes: [...(it.plumbPipes ?? []), { id, points: pts.map(p => ({ x: p.x, y: p.y })), ...(activeSheetId ? { sheetId: activeSheetId } : {}), ...(activeLevelId ? { levelId: activeLevelId } : {}) }] }))
-    setSelectedPlumbPipeId(id); setSelectedPlumbPointId(null); setSelectedDrainPointId(null)
+    setSelectedPlumbPipeId(id); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedKitchenId(null)
     showToast(`Pipe run added (${(len * mpp).toFixed(2)} m). Draw the next run, or press Esc to stop.`)
   }
 
   function selectPlumbPipe(id: string) {
-    setSelectedPlumbPipeId(id); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedElectricPointId(null)
+    setSelectedPlumbPipeId(id); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedElectricPointId(null); setSelectedKitchenId(null)
     setSelectedId(null); setSelectedOpeningId(null); setPanelMode('properties'); setEditingItem(plumbItem ?? null)
   }
 
@@ -2739,6 +2886,7 @@ export default function TakeoffPage() {
   // The Windows and Doors items (the older combined one, the Windows one and the Doors one) are made the first time an opening is placed and hold what is on the plan: once every opening is deleted and nothing was priced,
   // there is nothing to list in the schedule or send to the quote (a priced one stays, so its price is not lost without the estimator seeing it).
   const wdItemEmpty = (it: TakeoffItem): boolean => {
+    if (it.kitchenSummary) return !it.assemblyResult && !it.kitchenRuns?.length && !it.kitchenPoints?.length
     if ((!it.wdSummary && !it.wdScopeSummary && !it.structSummary) || it.assemblyResult) return false
     if (it.structSummary) return livePlacedStruct.length === 0
     // the combined item with no price of its own only stores what is on the plan: the Windows and the Doors items are what is listed and sent
@@ -3045,6 +3193,7 @@ export default function TakeoffPage() {
   const plumbPipesShowing = plumbPipes.filter(q => onActiveSheet(q, project) && onActiveLevel(q, project))
   const plumbPipeLengthM = (q: PlumbPipe) => { let l = 0; for (let i = 1; i < q.points.length; i++) l += Math.hypot(q.points[i].x - q.points[i - 1].x, q.points[i].y - q.points[i - 1].y); return l * project.calibration.mpp }
   useEffect(() => { if (tool !== 'line' || activePhase !== 'Plumbing & Heating') setPipeDraw(false) }, [tool, activePhase])
+  useEffect(() => { if (tool !== 'line' || activePhase !== 'Joinery & Fixtures') setKitchenDraw(false) }, [tool, activePhase])
 
   // the room name follows the plan (a room named or renamed later), and a radiator remembers the width it was sized to; applied once, after which there is nothing left to change
   const plumbFix: { id: string; patch: Partial<PlumbPoint> }[] = []
@@ -4045,7 +4194,7 @@ export default function TakeoffPage() {
         roomSuggestions={roomNames}
         selectedPointId={selectedElectricPointId} onSelectPoint={setSelectedElectricPointId}
         onUpdatePoint={(id, patch) => changeElectricPoints(pts => pts.map(q => q.id === id ? { ...q, ...patch } : q))}
-        onDeletePoint={id => { changeElectricPoints(pts => pts.filter(q => q.id !== id)); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null) }}
+        onDeletePoint={id => { changeElectricPoints(pts => pts.filter(q => q.id !== id)); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null) }}
         saved={it?.assemblyResult}
         stale={stale}
         calculatorOpen={assemblyWindowItemId === ELECTRICS_ITEM_ID}
@@ -4091,7 +4240,7 @@ export default function TakeoffPage() {
         roomSuggestions={roomNames}
         selectedPointId={selectedPlumbPointId} onSelectPoint={setSelectedPlumbPointId}
         onUpdatePoint={(id, patch) => changePlumbPoints(pts => pts.map(q => q.id === id ? { ...q, ...patch } : q))}
-        onDeletePoint={id => { changePlumbPoints(pts => pts.filter(q => q.id !== id)); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null) }}
+        onDeletePoint={id => { changePlumbPoints(pts => pts.filter(q => q.id !== id)); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null) }}
         roomOf={q => q.roomName}
         sizes={plumbSizes}
         heatOf={q => {
@@ -4177,6 +4326,54 @@ export default function TakeoffPage() {
             const sub = boSubPhases.find(sp => sp.canonical_id === 'drain-chambers-gullies')
             changeDrainItem(x => ({
               ...x, assemblyResult: res, assemblyCalcState: calcState, drainPricedKey: drainKeyNow, name: result.name,
+              ...(sub && { taskSubphaseId: sub.id, subPhase: sub.name }),
+            }))
+            setAssemblyWindowItemId(null)
+          },
+        })}
+      />
+    )
+  }
+
+  function renderKitchenPanel() {
+    const it = kitchenItem
+    const built = BUILT_ASSEMBLY_CANON_IDS['join-kitchen-fit']
+    const stale = !!it?.assemblyResult && it.kitchenPricedKey !== undefined && it.kitchenPricedKey !== kitchenKeyNow
+    const stop = () => { setDrawPoints([]); setIsDrawing(false); setTyped('') }
+    return (
+      <KitchenPanel
+        key={project.id}
+        kitchens={kitchenList}
+        currentId={kitchenCurrentId}
+        onCurrent={setKitchenCurrentId}
+        onAddKitchen={() => { const id = uid(); changeKitchenItem(x => ({ ...x, kitchenList: [...(x.kitchenList ?? []), { id, name: `Kitchen ${(x.kitchenList ?? []).length + 1}` }] })); setKitchenCurrentId(id) }}
+        onRename={(id, name) => changeKitchenItem(x => ({ ...x, kitchenList: (x.kitchenList ?? []).map(k => (k.id === id ? { ...k, name } : k)) }))}
+        runs={kitchenRuns}
+        points={kitchenPoints}
+        lengthOf={r => pathLengthPx(r.points) * mppOfSheet(r.sheetId)}
+        plan={kitchenPlan}
+        drawing={tool === 'line' ? kitchenDraw : false}
+        onDraw={type => { stop(); if (type) { setActivePhase('Joinery & Fixtures'); setPipeDraw(false); setRoomDraw(false); setKitchenDraw(type); setTool('line') } else { setKitchenDraw(false); setTool('select') } }}
+        placing={tool === 'kitchen'}
+        onPlacing={on => { stop(); setKitchenDraw(false); if (on) setActivePhase('Joinery & Fixtures'); setTool(on ? 'kitchen' : 'select') }}
+        kind={kitchenKind} onKind={setKitchenKind}
+        selectedId={selectedKitchenId} onSelect={id => { if (id) selectKitchenThing(id); else setSelectedKitchenId(null) }}
+        onFlip={id => changeKitchenItem(x => ({ ...x, kitchenRuns: (x.kitchenRuns ?? []).map(r => (r.id === id ? { ...r, flip: !r.flip } : r)) }))}
+        onDelete={deleteKitchenThing}
+        saved={it?.assemblyResult}
+        stale={stale}
+        calculatorOpen={assemblyWindowItemId === KITCHEN_ITEM_ID}
+        onOpenCalculator={() => { changeKitchenItem(x => x); setAssemblyWindowItemId(KITCHEN_ITEM_ID) }}
+        onCloseCalculator={() => setAssemblyWindowItemId(null)}
+        calculator={built?.render({
+          labourTrades,
+          calcState: it?.assemblyCalcState,
+          kitchenPlan,
+          onSave: result => {
+            const { calcState, state: _state, size: _size, ...res } = result
+            const sub = boSubPhases.find(sp => sp.canonical_id === 'join-kitchen-fit')
+            changeKitchenItem(x => ({
+              ...x, assemblyResult: res, assemblyCalcState: calcState, kitchenPricedKey: kitchenKeyNow, name: result.name,
               ...(sub && { taskSubphaseId: sub.id, subPhase: sub.name }),
             }))
             setAssemblyWindowItemId(null)
@@ -4316,7 +4513,7 @@ export default function TakeoffPage() {
     if (created.length > 0) {
       setProject(p => switchActiveSheet(addSheets(p, created), created[0].id))
       // the new sheet starts clean: nothing selected from the sheet we were on
-      setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setDrawPoints([]); setIsDrawing(false); setAssemblyWindowItemId(null)
+      setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setDrawPoints([]); setIsDrawing(false); setAssemblyWindowItemId(null)
     }
     if (!savedOnDevice) showToast('This browser cannot keep plans between visits (a private window?). They will be lost when you close the page.')
     else if (created.length > 1) showToast(created.length + ' sheets added. Set the scale of each before you draw on it.')
@@ -4394,7 +4591,7 @@ export default function TakeoffPage() {
     const target = project.sheets?.find(s => s.id === id)
     setProject(p => switchActiveSheet(p, id))
     if (!keepSelection) { setSelectedId(null); setEditingElement(null); setEditingItem(null) }
-    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
     setDrawPoints([])
     setIsDrawing(false)
     setMeasureDone(null)
@@ -4440,7 +4637,7 @@ export default function TakeoffPage() {
   /** Clears what belonged to the view being left (the selection, a half-drawn shape, an open calculator) when another level shows. */
   function clearViewState(keepSelection = false) {
     if (!keepSelection) { setSelectedId(null); setEditingElement(null); setEditingItem(null) }
-    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
     setSelectedOpeningId(null)
     setSelectedEdgeId(null)
     setSelectedRoomPt(null)
@@ -4563,7 +4760,7 @@ export default function TakeoffPage() {
     setEditingItem(null)
     setDrawPoints([])
     setIsDrawing(false)
-    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
     showToast('Sheet removed. Recovery copy saved.')
   }
 
@@ -4703,7 +4900,7 @@ export default function TakeoffPage() {
     setResetInProgress(true)
     createRecoverySnapshot('clear')
     // Keep items that are NOT linked to any element (manually-added, pricing-only rows)
-    const unlinkedItems = project.items.filter(it => !it.elementId && !it.boilerSummary).map(it => it.electricsSummary ? { ...it, electricPoints: [] } : it.plumbSummary ? { ...it, plumbPoints: [], plumbPipes: [] } : it.drainSummary ? { ...it, drainPoints: [] } : it.wdSummary ? { ...it, placedOpenings: [] } : it)
+    const unlinkedItems = project.items.filter(it => !it.elementId && !it.boilerSummary).map(it => it.electricsSummary ? { ...it, electricPoints: [] } : it.plumbSummary ? { ...it, plumbPoints: [], plumbPipes: [] } : it.drainSummary ? { ...it, drainPoints: [] } : it.kitchenSummary ? { ...it, kitchenRuns: [], kitchenPoints: [] } : it.wdSummary ? { ...it, placedOpenings: [] } : it)
     setProject(p => ({
       ...p,
       elements: [],
@@ -4838,7 +5035,7 @@ export default function TakeoffPage() {
     setEditingElement(null)
     setEditingItem(null)
     setPhaseDefaults(null)
-    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
     setAssemblyWindowItemId(null)
     setMeasureDone(null)
     setCalibDrawing(false)
@@ -5074,6 +5271,7 @@ export default function TakeoffPage() {
       variant: it.floorMakeupId === 'cold_flat_roof' && !it.taskSubphaseId ? 'cold' : undefined,
       wallOpenings: isWall && it.elementId ? planWallOpenings(livePlaced, it.elementId, project.calibration.mpp) : undefined,
       structPlan: it.structSummary ? structPlanList() : undefined,
+      kitchenPlan: it.kitchenSummary ? kitchenPlan : undefined,
       planOpenings: it.wdScopeSummary ? wdPlanList().filter(o => kindInScope(o.kind, it.wdScopeSummary!)) : undefined,
       noSampleOpenings: it.elementId ? true : undefined,
       initialHeightMm: isWall && (it.wallHeight ?? 0) > 0 ? Math.round((it.wallHeight ?? 0) * 1000) : undefined,
@@ -5092,7 +5290,7 @@ export default function TakeoffPage() {
     const canonOf = (it: TakeoffItem): string | undefined => { const e = resolveBuiltAssembly(it); return e ? Object.keys(BUILT_ASSEMBLY_CANON_IDS).find(k => BUILT_ASSEMBLY_CANON_IDS[k] === e) : undefined }
     // an item drawn as a calculator that was never Saved & Priced: one priced from the drawing alone is priced here by the calculator itself; the others (rooms and items typed in the calculator) go as a line with no price
     // priced from the plan alone: the drawn-size calculators, and the Windows and Doors ones from the openings placed on it
-    const pricedFromPlan = (it: TakeoffItem) => AUTO_PRICE_CALCS.has(canonOf(it) ?? '') || !!it.wdScopeSummary
+    const pricedFromPlan = (it: TakeoffItem) => AUTO_PRICE_CALCS.has(canonOf(it) ?? '') || !!it.wdScopeSummary || !!it.kitchenSummary
     const unpriced = sendItems.filter(it => resolveBuiltAssembly(it) && !it.assemblyResult && !pricedFromPlan(it))
     if (unpriced.length > 0 && !window.confirm(
       `${unpriced.length} item${unpriced.length !== 1 ? 's have' : ' has'} a calculator with nothing priced in it yet:\n\n` +
@@ -5110,12 +5308,15 @@ export default function TakeoffPage() {
     const dr = sendItems.find(it => it.drainSummary)
     if (dr?.assemblyResult && dr.drainPricedKey !== undefined && dr.drainPricedKey !== drainKeyNow && !window.confirm('The chambers, manholes and gullies on the plan have changed since they were priced, so the quote would carry the old price. Open the Chambers, Gullies & Connections calculator and Save & Price it again.\n\nSend anyway?')) return
     if (plumbNotes.length > 0 && !window.confirm('Check the plumbing before it goes to the quote:\n\n' + plumbNotes.map(n => '- ' + n).join('\n') + '\n\nSend anyway?')) return
+    // the kitchen was priced, but the drawing of it has changed since
+    const kt = sendItems.find(it => it.kitchenSummary)
+    if (kt?.assemblyResult && kt.kitchenPricedKey !== undefined && kt.kitchenPricedKey !== kitchenKeyNow && !window.confirm('The kitchen on the plan has changed since it was priced, so the quote would carry the old price and wording. Open the Kitchen Installation calculator and Save & Price it again.\n\nSend anyway?')) return
     // the doors or windows were priced, but the ones on the plan have changed since
     const wdStale = sendItems.filter(it => (it.wdScopeSummary || it.wdSummary) && it.assemblyResult && it.wdPricedKey !== undefined && it.wdPricedKey !== wdPlanKey(wdPlanList().filter(o => !it.wdScopeSummary || kindInScope(o.kind, it.wdScopeSummary))))
     if (wdStale.length > 0 && !window.confirm(`The ${wdStale.map(it => it.wdScopeSummary ?? 'windows and doors').join(' and ')} on the plan have changed since they were priced, so the quote would carry the old price and wording. Open the calculator and Save & Price it again.\n\nSend anyway?`)) return
     const { planImageUrl: _, ...rest } = project
     // Priced from the drawing alone and never Saved & Priced: the calculator is run here (out of sight, as the AI quote does) on what is drawn, and its own Save & Price pressed, so the quote gets the calculator's price and not the old build-up
-    const autoPriced = new Map<string, { assemblyResult: NonNullable<TakeoffItem['assemblyResult']>; assemblyCalcState?: TakeoffItem['assemblyCalcState']; name: string; roomName?: string; wdPricedKey?: string }>()
+    const autoPriced = new Map<string, { assemblyResult: NonNullable<TakeoffItem['assemblyResult']>; assemblyCalcState?: TakeoffItem['assemblyCalcState']; name: string; roomName?: string; wdPricedKey?: string; kitchenPricedKey?: string }>()
     const toPrice = sendItems.filter(it => !it.assemblyResult && pricedFromPlan(it))
     if (toPrice.length > 0) {
       showToast(`Pricing ${toPrice.length} item${toPrice.length !== 1 ? 's' : ''} with ${toPrice.length !== 1 ? 'their calculators' : 'its calculator'}…`)
@@ -5124,7 +5325,7 @@ export default function TakeoffPage() {
         const r = await priceCalculatorHeadless({ canonicalId, calcState: it.assemblyCalcState, labourTrades, renderOpts: headlessOptsFor(it) })
         if (!r) continue
         const { calcState, state: _st, size: _sz, ...res } = r
-        autoPriced.set(it.id, { assemblyResult: res, assemblyCalcState: calcState, name: r.name, roomName: r.location || it.roomName, ...(it.wdScopeSummary ? { wdPricedKey: wdPlanKey(wdPlanList().filter(o => kindInScope(o.kind, it.wdScopeSummary!))) } : {}) })
+        autoPriced.set(it.id, { assemblyResult: res, assemblyCalcState: calcState, name: r.name, roomName: r.location || it.roomName, ...(it.kitchenSummary ? { kitchenPricedKey: kitchenKeyNow } : {}), ...(it.wdScopeSummary ? { wdPricedKey: wdPlanKey(wdPlanList().filter(o => kindInScope(o.kind, it.wdScopeSummary!))) } : {}) })
       }
       if (autoPriced.size > 0) setProject(p => ({ ...p, items: p.items.map(it => { const a = autoPriced.get(it.id); return a ? { ...it, ...a } : it }) }))
     }
@@ -5407,6 +5608,7 @@ export default function TakeoffPage() {
 
   /** the floors that stop at the inside of the outside walls and at the faces of the partitions: a screed, block and beam floor or underfloor heating zone (a line, polygon, rectangle or floor area) */
   function floorFaceSnap(t: DrawingTool, phase: string, elId?: string): boolean {
+    if (kitchenDraw && t === 'line') return true
     if (pipeDraw || roomDraw) return false
     if (t === 'floor') return true
     if (phase === 'Floors & Screeds' || phase === 'Tiling & Finishes') return t === 'line' || t === 'polygon' || t === 'rect'
@@ -5523,7 +5725,7 @@ export default function TakeoffPage() {
   }
   function restoreDrawings(snap: { elements: DrawnElement[]; items: TakeoffItem[] }) {
     setProject(p => ({ ...p, elements: snap.elements, items: snap.items }))
-    setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+    setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
     setHistoryTick(t => t + 1)
   }
 
@@ -5531,7 +5733,7 @@ export default function TakeoffPage() {
   function duplicateSelected() {
     const el = selectedId ? project.elements.find(e => e.id === selectedId) : undefined
     if (!el) { showToast('Select a drawing first, then copy it'); return }
-    const item = project.items.find(it => it.elementId === el.id && !it.electricsSummary && !it.plumbSummary && !it.drainSummary)
+    const item = project.items.find(it => it.elementId === el.id && !it.electricsSummary && !it.plumbSummary && !it.drainSummary && !it.kitchenSummary)
     const off = 30 / zoom
     const copy: DrawnElement = { ...el, id: uid(), points: el.points.map(p => ({ ...p, x: p.x + off, y: p.y + off })), tagDx: undefined, tagDy: undefined }
     const copyItem: TakeoffItem | null = item ? { ...item, id: uid(), elementId: copy.id } : null
@@ -5546,6 +5748,10 @@ export default function TakeoffPage() {
     if (!(mpp > 0)) return false
     const d = mm / (mpp * 1000)
     const ux = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, uy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0
+    if (selectedKitchenId && (kitchenRunsShowing.some(q => q.id === selectedKitchenId) || kitchenPointsShowing.some(q => q.id === selectedKitchenId))) {
+      moveKitchenThing(selectedKitchenId, ux * d, uy * d)
+      return true
+    }
     if (selectedElectricPointId && electricPoints.some(q => q.id === selectedElectricPointId)) {
       const id = selectedElectricPointId
       changeElectricPoints(pts => pts.map(q => (q.id === id ? { ...q, x: q.x + ux * d, y: q.y + uy * d } : q)))
@@ -5632,7 +5838,7 @@ export default function TakeoffPage() {
   }, [project.elements, project.items, historyKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // picking a drawing or a placed opening lets go of a picked electrical point (so Delete takes away only what is picked)
-  useEffect(() => { if (selectedId || selectedOpeningId) { setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null) } }, [selectedId, selectedOpeningId])
+  useEffect(() => { if (selectedId || selectedOpeningId) { setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null) } }, [selectedId, selectedOpeningId])
 
   // ── Keyboard shortcuts ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -5676,12 +5882,16 @@ export default function TakeoffPage() {
         return
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !inField && !isDrawing) {
-        if (selectedElectricPointId && electricPoints.some(q => q.id === selectedElectricPointId)) {
+        if (selectedKitchenId && (kitchenRunsShowing.some(q => q.id === selectedKitchenId) || kitchenPointsShowing.some(q => q.id === selectedKitchenId))) {
+          e.preventDefault()
+          deleteKitchenThing(selectedKitchenId)
+          showToast('Kitchen drawing deleted')
+        } else if (selectedElectricPointId && electricPoints.some(q => q.id === selectedElectricPointId)) {
           // a picked electrical point (it is not a drawing, so it has its own selection)
           e.preventDefault()
           const gone = selectedElectricPointId
           changeElectricPoints(pts => pts.filter(q => q.id !== gone))
-          setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+          setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
           showToast('Electrical point deleted')
         } else if (selectedDrainPointId && drainPoints.some(q => q.id === selectedDrainPointId)) {
           e.preventDefault()
@@ -5693,13 +5903,13 @@ export default function TakeoffPage() {
           e.preventDefault()
           const gone = selectedPlumbPipeId
           changePlumbItem(x => ({ ...x, plumbPipes: (x.plumbPipes ?? []).filter(q => q.id !== gone) }))
-          setSelectedPlumbPipeId(null)
+          setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
           showToast('Pipe run deleted')
         } else if (selectedPlumbPointId && plumbPoints.some(q => q.id === selectedPlumbPointId)) {
           e.preventDefault()
           const gone = selectedPlumbPointId
           changePlumbPoints(pts => pts.filter(q => q.id !== gone))
-          setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
+          setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
           showToast('Plumbing fitting deleted')
         } else if (selectedOpeningId) deleteOpening(selectedOpeningId)
         else if (tool === 'guide' && selectedGuideId) { e.preventDefault(); deleteGuide(selectedGuideId) }
@@ -9020,6 +9230,7 @@ export default function TakeoffPage() {
     if ((activePhase === 'Electrics' && tool === 'electric') || item?.electricsSummary) return renderElectricsPanel()
     if ((activePhase === 'Plumbing & Heating' && (tool === 'plumb' || pipeDraw)) || item?.plumbSummary || item?.boilerSummary) return renderPlumbingPanel()
     if ((activePhase === 'Drainage & Services' && tool === 'drain') || item?.drainSummary) return renderDrainPanel()
+    if ((activePhase === 'Joinery & Fixtures' && (tool === 'kitchen' || (tool === 'line' && !!kitchenDraw))) || item?.kitchenSummary) return renderKitchenPanel()
     if ((activePhase === 'Structural Frame' && tool === 'opening') || item?.structSummary) return renderStructPanel()
     if ((activePhase === 'Windows & Doors' && tool === 'opening') || item?.wdSummary || item?.wdScopeSummary) return renderOpeningsPanel()
     if (tool === 'room') return renderRoomsPanel()
@@ -9420,6 +9631,7 @@ export default function TakeoffPage() {
     { t: 'electric', icon: '⚡', label: 'Place Electrical Point',  pinned: true,  show: activePhase === 'Electrics' },
     { t: 'plumb',    icon: '🚿', label: 'Place Plumbing Fitting',  pinned: true,  show: activePhase === 'Plumbing & Heating' },
     { t: 'drain',    icon: '🕳', label: 'Place Chamber / Manhole / Gully', pinned: true, show: activePhase === 'Drainage & Services' },
+    { t: 'kitchen',  icon: '🍳', label: 'Kitchen runs and appliances', pinned: true, show: activePhase === 'Joinery & Fixtures' },
     { t: 'click',    icon: '💠', label: 'Click to Place Item',     pinned: false, show: true },
   ]
   // 'Close a room' sits with the wall tools: two clicks across an opening make the room, then it is back to Select
@@ -9436,11 +9648,13 @@ export default function TakeoffPage() {
   function chooseTool(t: DrawingTool) {
     if (tool === 'measure' || t === 'measure' || tool === 'guide' || t === 'guide') { setDrawPoints([]); setIsDrawing(false) }
     closeRoomRef.current = false
+    // picking a tool leaves the kitchen run being drawn behind
+    if (kitchenDraw) { setKitchenDraw(false); setDrawPoints([]); setIsDrawing(false) }
     // picking a tool leaves 'Close a room' behind (its line would otherwise stay a room edge)
     if (closingRoom) { setRoomDraw(false); setDrawPoints([]); setIsDrawing(false) }
     if (tool === 'room' && (t === 'rect' || t === 'polygon')) startRoomDraw(t); else if (tool === 'room' && t === 'line') startRoomDraw('edge'); else setTool(t)
     if (t === 'select') { setDrawPoints([]); setIsDrawing(false) }
-    if (t === 'electric' || t === 'plumb' || t === 'drain') { setPanelMode('properties'); openSidePanel() }
+    if (t === 'electric' || t === 'plumb' || t === 'drain' || t === 'kitchen') { setPanelMode('properties'); openSidePanel() }
     if (t === 'opening' || t === 'room') { setPanelMode('properties'); openSidePanel(); setEditingItem(null); setEditingElement(null); setSelectedId(null) }
     if (t === 'join') { setJoinFirst(null); showToast('Join Corner: click one wall near the corner, then the other') }
   }
@@ -9932,9 +10146,9 @@ export default function TakeoffPage() {
 
   // The wall faces and lines the plumbing and electrical symbols turn their backs to (worked out only while there are points on the plan)
   const symbolWallSides = useMemo(() => {
-    if (plumbPoints.length + electricPoints.length === 0) return [] as [TakeoffPoint, TakeoffPoint][]
+    if (plumbPoints.length + electricPoints.length + kitchenRuns.length === 0 && tool !== 'kitchen') return [] as [TakeoffPoint, TakeoffPoint][]
     try { return [...insideFaces().segments, ...partitionFaces().segments, ...segmentsFor(wallsOnSheet())] as [TakeoffPoint, TakeoffPoint][] } catch { return [] as [TakeoffPoint, TakeoffPoint][] }
-  }, [plumbPoints.length, electricPoints.length, project.elements, project.items, project.calibration.mpp, project.activeSheetId, project.activeLevelId, hiddenPhases, boSubPhases, allWallMakeups]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [plumbPoints.length, electricPoints.length, kitchenRuns.length, tool === 'kitchen', project.elements, project.items, project.calibration.mpp, project.activeSheetId, project.activeLevelId, hiddenPhases, boSubPhases, allWallMakeups]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -10380,6 +10594,74 @@ export default function TakeoffPage() {
                 )
               })}
 
+              {/* Kitchens — a base run as a 600mm band with its unit joints, a wall run as a dashed 350mm band, and the appliances at their size. Drag one in Select mode; the selected run shows its corners. */}
+              {!hiddenPhases.has('Joinery & Fixtures') && (kitchenRunsShowing.length > 0 || kitchenPointsShowing.length > 0) && (() => {
+                const mpp = project.calibration.mpp
+                if (!(mpp > 0)) return null
+                const live: React.CSSProperties = { cursor: tool === 'select' ? 'move' : 'inherit', pointerEvents: tool === 'select' ? undefined : 'none' }
+                const eat = (ev: React.MouseEvent) => { if (tool === 'select') ev.stopPropagation() }
+                const several = kitchenList.length > 1
+                return (
+                  <g>
+                    {[...kitchenRunsShowing].sort((a, b) => (a.type === b.type ? 0 : a.type === 'base' ? -1 : 1)).map(q => {
+                      const sh = runShape(q, mpp, symbolWallSides)
+                      if (!sh) return null
+                      const chosen = q.id === selectedKitchenId
+                      const isBase = q.type === 'base'
+                      const colour = isBase ? '#92400e' : '#6d28d9'
+                      const d = 'M' + sh.band.map(pt => pt.x + ' ' + pt.y).join(' L') + 'Z'
+                      let li = 0, ll = -1
+                      sh.centre.forEach((pt, i) => { if (i === 0) return; const l = Math.hypot(pt.x - sh.centre[i - 1].x, pt.y - sh.centre[i - 1].y); if (l > ll) { ll = l; li = i - 1 } })
+                      const a = sh.centre[li], b = sh.centre[li + 1]
+                      let turn = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
+                      if (turn > 90) turn -= 180
+                      if (turn < -90) turn += 180
+                      // the words sit in the room just past the base units' depth, clear of the appliances; the wall run's a line further out
+                      const out = 0.6 / mpp - sh.depth / 2 + (isBase ? 9 : 21) / zoom
+                      const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1
+                      const nx = (-(b.y - a.y) / dl) * sh.side, ny = ((b.x - a.x) / dl) * sh.side
+                      const words = `${several ? (kitchenList.find(k => k.id === q.kitchenId)?.name || 'Kitchen') + ' · ' : ''}${RUN_LABEL[q.type]} ${(pathLengthPx(q.points) * mpp).toFixed(2)}m`
+                      return (
+                        <g key={q.id} data-kitchen-run={q.type}>
+                          <path d={d} fill={colour} fillOpacity={isBase ? 0.2 : 0.07} stroke={chosen ? SEL_COLOUR : colour} strokeWidth={(chosen ? 2.5 : 1.5) / zoom} strokeDasharray={isBase ? undefined : `${6 / zoom} ${4 / zoom}`} strokeLinejoin="round"
+                            style={live} onMouseDown={ev => startKitchenDrag(ev, q.id)} onClick={eat}>
+                            <title>{words}</title>
+                          </path>
+                          {isBase && sh.joints.map(([p0, p1], i) => <line key={i} x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={colour} strokeWidth={1 / zoom} opacity={0.7} style={{ pointerEvents: 'none' }} />)}
+                          <text transform={`translate(${(a.x + b.x) / 2 + nx * out} ${(a.y + b.y) / 2 + ny * out}) rotate(${turn.toFixed(1)})`} dominantBaseline="central" textAnchor="middle" fontSize={9.5 / zoom} fontWeight={800} fill={colour} stroke="#fff" strokeWidth={2.5 / zoom} paintOrder="stroke" style={{ pointerEvents: 'none' }}>{words}</text>
+                        </g>
+                      )
+                    })}
+                    {/* tall units underneath, a hood over the top (see-through, so the hob under it shows and can be picked) */}
+                    {[...kitchenPointsShowing].sort((a, b) => (a.kind === 'tall' ? 0 : a.kind === 'hood' ? 2 : 1) - (b.kind === 'tall' ? 0 : b.kind === 'hood' ? 2 : 1)).map(q => {
+                      const k = KITCHEN_ITEM_BY_ID[q.kind]
+                      if (!k) return null
+                      const chosen = q.id === selectedKitchenId
+                      // at its real size on the plan, never under about 18 screen pixels across
+                      const grow = Math.max(1, 18 / zoom / (k.widthMm / 1000 / mpp))
+                      // an appliance inside a tall unit is drawn smaller, so the tall unit shows round it
+                      const inside = q.kind !== 'tall' && kitchenPointsShowing.some(t => t.kind === 'tall' && Math.hypot(t.x - q.x, t.y - q.y) * mpp <= IN_TALL_M) ? 0.72 : 1
+                      const w = (k.widthMm / 1000 / mpp) * grow * inside, h = (k.depthMm / 1000 / mpp) * grow * inside
+                      const overOther = q.kind === 'hood' && kitchenPointsShowing.some(o => o.kind !== 'hood' && Math.hypot(o.x - q.x, o.y - q.y) * mpp <= 0.4)
+                      const turn = itemAngle(q, kitchenRunsShowing, mpp)
+                      return (
+                        <g key={q.id} data-kitchen-item={q.kind} transform={`translate(${q.x}, ${q.y}) rotate(${turn.toFixed(1)})`} onMouseDown={ev => startKitchenDrag(ev, q.id)} onClick={eat} style={live}>
+                          <title>{k.label}</title>
+                          <rect x={-w / 2} y={-h / 2} width={w} height={h} fill={q.kind === 'hood' ? (overOther ? 'none' : 'rgba(255,255,255,0.7)') : '#fff'} stroke="#334155" strokeWidth={(q.kind === 'hood' ? 2 : 1.4) / zoom} strokeDasharray={q.kind === 'hood' ? `${4 / zoom} ${3 / zoom}` : undefined} />
+                          {q.kind === 'hob' && [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => <circle key={i + ',' + j} cx={i * w * 0.24} cy={j * h * 0.24} r={Math.min(w, h) * 0.13} fill="none" stroke="#334155" strokeWidth={1 / zoom} />)}
+                          {q.kind === 'sink' && <rect x={-w * 0.36} y={-h * 0.34} width={w * 0.72} height={h * 0.68} rx={Math.min(w, h) * 0.16} fill="#dbeafe" stroke="#334155" strokeWidth={1 / zoom} />}
+                          {chosen && <rect x={-w / 2 - 3 / zoom} y={-h / 2 - 3 / zoom} width={w + 6 / zoom} height={h + 6 / zoom} fill="none" stroke={SEL_COLOUR} strokeWidth={1.5 / zoom} strokeDasharray={`${4 / zoom} ${3 / zoom}`} />}
+                          {q.kind !== 'hob' && !overOther && <text textAnchor="middle" dominantBaseline="central" fontSize={Math.min(10 / zoom, (w * 0.9) / (k.short.length * 0.68))} fontWeight={800} fill="#0f172a" style={{ pointerEvents: 'none' }}>{k.short}</text>}
+                        </g>
+                      )
+                    })}
+                    {tool === 'select' && kitchenRunsShowing.filter(q => q.id === selectedKitchenId).map(q => q.points.map((pt, vi) => (
+                      <circle key={q.id + vi} cx={pt.x} cy={pt.y} r={(coarse ? 11 : 5) / zoom} fill="#fff" stroke={SEL_COLOUR} strokeWidth={1.5 / zoom} style={{ cursor: 'crosshair' }} onMouseDown={ev => startKitchenVertexDrag(ev, q.id, vi)} onClick={ev => ev.stopPropagation()} />
+                    )))}
+                  </g>
+                )
+              })()}
+
               {/* Drainage chambers, manholes, gullies and connections — each drawn as its symbol at the size of the real thing (never under about 16 screen pixels across), with its reference. Drag one in Select mode to move it. */}
               {!hiddenPhases.has('Drainage & Services') && drainShowing.map(pt => {
                 const k = DRAIN_ITEMS[pt.kind]
@@ -10542,6 +10824,8 @@ export default function TakeoffPage() {
           }}>
             <span>Tool: <strong style={{ color: tool === 'floor' ? '#f39c12' : 'var(--to-text)' }}>{
               calibDrawing ? '📏 CALIBRATING' :
+              (kitchenDraw && tool === 'line') ? `Drawing the kitchen ${RUN_LABEL[kitchenDraw].toUpperCase()}: click along the wall, once at each corner, double-click to finish` :
+              tool === 'kitchen' ? `Place a ${KITCHEN_ITEM_BY_ID[kitchenKind].label.toLowerCase()} (click the plan)` :
               (pipeDraw && tool === 'line') ? 'Drawing a HEATING PIPE: start on the boiler or a radiator, click each bend, double-click to finish (the ends snap to radiators and pipes)' :
               (roomDraw === 'edge' && tool === 'line') ? 'Closing a room: click one side of the opening, then the other (it is not a wall)' :
               (roomDraw && tool === 'rect') ? 'Drawing a ROOM: click two corners (or type the size)' :
