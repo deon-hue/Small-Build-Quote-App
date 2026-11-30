@@ -182,6 +182,7 @@ export function plumbingDescriptionInput(rooms: PlumbingRoom[], wholeHouse: Reco
   const tested = (wholeHouse['pressure-test'] ?? 0) > 0 && !testOff
   // no pressure test priced (unticked, or none entered): say so, when there is anything priced to test
   if (!tested && r.lines.length > 0) notIncluded.push('the pressure test and commissioning')
+  const gas = fittedTypes.has('gas-hob')
   const noRoomWork = worded.every(x => !((x.days ?? 0) > 0) && x.items.length === 0 && !x.allowance && !x.plain && !x.client && !x.fitOnly && x.specials.length === 0)
   return {
     rooms: worded,
@@ -193,6 +194,7 @@ export function plumbingDescriptionInput(rooms: PlumbingRoom[], wholeHouse: Reco
     ...(notIncluded.length > 0 ? { notIncluded } : {}),
     ...(testOff ? { testOff } : {}),
     ...(noRoomWork ? { noRoomWork } : fittedTypes.size === 0 ? { noFittings: true } : Array.from(fittedTypes).some(id => DRAINS.has(id)) ? {} : { noWaste: true }),
+    ...(gas ? { gas, ...(fittedTypes.size === 1 && r.specialCount - specialsOff === 0 && worded.every(x => !((x.days ?? 0) > 0)) ? { gasOnly: true } : {}) } : {}),
   }
 }
 

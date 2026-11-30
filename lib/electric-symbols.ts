@@ -36,6 +36,20 @@ const SYMBOLS: Record<string, PlumbSymbol> = {
   'co-alarm': { w: 18, h: 18, shapes: [circle(0, 0, 9, 'body'), circle(0, 0, 5.5, 'inner'), path('M3 -2.5A3.6 3.6 0 1 0 3 2.5', 'accentLine')] },
   'tv-point': { w: 20, h: 14, shapes: [rect(-10, -7, 20, 14, 'body', 2), path('M-5 -3L0 2L5 -3M0 2V5', 'accentLine')] },
   'data-point': { w: 20, h: 14, shapes: [rect(-10, -7, 20, 14, 'body', 2), rect(-5, -3, 10, 7, 'inner', 1), path('M-3 4V1M0 4V1M3 4V1', 'accentLine')] },
+  'sensor-switch': { w: 16, h: 16, shapes: [rect(-8, -8, 16, 16, 'body', 2), circle(0, 3, 1.8, 'accent'), path('M-3 0A4 4 0 0 1 3 0M-5.5 -2.5A7.5 7.5 0 0 1 5.5 -2.5', 'accentLine')] },
+  'oven-single': { w: 24, h: 20, shapes: [rect(-12, -10, 24, 20, 'body', 2), rect(-8, -3, 16, 10, 'inner', 1), path('M-6 -6.5H6', 'accentLine'), circle(0, 2, 2, 'accent')] },
+  'oven-double': { w: 24, h: 30, shapes: [rect(-12, -15, 24, 30, 'body', 2), rect(-8, -11, 16, 10, 'inner', 1), rect(-8, 2, 16, 10, 'inner', 1), circle(0, -6, 2, 'accent'), circle(0, 7, 2, 'accent')] },
+  'hob-electric': { w: 30, h: 24, shapes: [rect(-15, -12, 30, 24, 'body', 2), circle(-7, -5, 4.5, 'accentLine'), circle(7, -5, 4.5, 'accentLine'), circle(-7, 5, 4.5, 'accentLine'), circle(7, 5, 4.5, 'accentLine')] },
+  'range-cooker': { w: 46, h: 26, shapes: [rect(-23, -13, 46, 26, 'body', 2), circle(-14, -5, 4.5, 'accentLine'), circle(0, -5, 4.5, 'accentLine'), circle(14, -5, 4.5, 'accentLine'), rect(-19, 3, 17, 7, 'inner', 1), rect(2, 3, 17, 7, 'inner', 1)] },
+  'hob-gas': { w: 30, h: 24, shapes: [rect(-15, -12, 30, 24, 'body', 2), circle(-9, -6, 3, 'inner'), circle(9, -6, 3, 'inner'), circle(-9, 6, 3, 'inner'), circle(9, 6, 3, 'inner'), path('M0 -6C4 -2 5 2 0 6C-5 2 -3 -1 0 -6Z', 'accent')] },
+  appliance: { w: 30, h: 16, shapes: [rect(-15, -8, 30, 16, 'body', 2), path('M-9 3L-4 -3', 'accentLine'), circle(-9, 3, 1.8, 'accent'), circle(7, 0, 4, 'accent')] },
+  'grid-switch': { w: 34, h: 18, shapes: [rect(-17, -9, 34, 18, 'body', 2), rect(-13, -6, 6, 5, 'accent', 1), rect(-3, -6, 6, 5, 'accent', 1), rect(7, -6, 6, 5, 'accent', 1), rect(-13, 1, 6, 5, 'accent', 1), rect(-3, 1, 6, 5, 'accent', 1), rect(7, 1, 6, 5, 'accent', 1)] },
+  'appliance-other': { w: 18, h: 18, shapes: [circle(0, 0, 9, 'body'), path('M-3 -6V-2M3 -6V-2M0 4V7', 'accentLine'), rect(-5, -2, 10, 6, 'accent', 2)] },
+  'boiler-wiring': { w: 22, h: 26, shapes: [rect(-11, -13, 22, 26, 'body', 3), path('M0 -8C6 -2 7 3 0 8C-7 3 -4 -2 0 -8Z', 'accent'), path('M-7 10H7', 'accentLine')] },
+  immersion: { w: 18, h: 26, shapes: [rect(-9, -13, 18, 26, 'body', 8), path('M-3 -8V5A3 3 0 0 0 3 5V-8', 'accentLine'), circle(0, -9, 1.6, 'accent')] },
+  'shower-elec': { w: 18, h: 24, shapes: [rect(-9, -12, 18, 24, 'body', 3), circle(0, -5, 3.5, 'accent'), path('M-5 2L-6 8M0 2V8M5 2L6 8', 'accentLine')] },
+  'ufh-controls': { w: 24, h: 18, shapes: [rect(-12, -9, 24, 18, 'body', 2), path('M-8 5V-2A2.5 2.5 0 0 1 -3 -2V2A2.5 2.5 0 0 0 2 2V-5', 'accentLine'), circle(7, 0, 2.4, 'accent')] },
+  doorbell: { w: 18, h: 18, shapes: [circle(0, 0, 9, 'body'), path('M-5 3H5C3 1 4 -5 0 -5C-4 -5 -3 1 -5 3Z', 'accentLine'), circle(0, 5.5, 1.6, 'accent')] },
 }
 
 /** The symbol for a kind of electrical point, or null when there is none (the screen then draws its old dot). */

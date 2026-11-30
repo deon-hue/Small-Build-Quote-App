@@ -13,7 +13,7 @@ import { POINT_TYPES, POINT_BY_ID, GROUP_LABEL, FITTING_TYPES, type PointGroup }
 import { POINT_SHORT, UNNAMED_ROOM, type ElectricPoint } from '@/lib/electric-points'
 import type { CostedLine } from '@/lib/assembly-calc'
 
-export const POINT_GROUP_COLOUR: Record<PointGroup, string> = { sockets: '#3b82f6', switches: '#8b5cf6', lighting: '#f59e0b', appliances: '#22c55e', safety: '#ef4444', data: '#06b6d4' }
+export const POINT_GROUP_COLOUR: Record<PointGroup, string> = { sockets: '#3b82f6', switches: '#8b5cf6', lighting: '#f59e0b', kitchen: '#ec4899', heating: '#b45309', appliances: '#22c55e', safety: '#ef4444', data: '#06b6d4' }
 const GROUPS = Object.keys(GROUP_LABEL) as PointGroup[]
 
 interface Props {
@@ -50,7 +50,7 @@ export default function ElectricalPointsPanel(p: Props) {
   const rooms = Array.from(
     p.points.reduce((m, pt) => { const k = pt.roomName.trim() || UNNAMED_ROOM; m.set(k, [...(m.get(k) ?? []), pt]); return m }, new Map<string, ElectricPoint[]>()),
   )
-  const clickable = POINT_TYPES.filter(t => t.unit === 'nr')
+  const clickable = POINT_TYPES.filter(t => t.unit === 'nr' && !t.retired)
 
   return (
     <div style={{ padding: 12 }}>
@@ -77,7 +77,7 @@ export default function ElectricalPointsPanel(p: Props) {
                 {types.map(t => {
                   const on = p.typeId === t.id
                   return (
-                    <button key={t.id} type="button" onClick={() => { p.onTypeId(t.id); p.onPlacing(true) }} title={t.name}
+                    <button key={t.id} type="button" onClick={() => { p.onTypeId(t.id); p.onPlacing(true) }} title={t.hint ? `${t.name}: ${t.hint}` : t.name}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '3px 7px', borderRadius: 5, cursor: 'pointer', fontFamily: 'inherit',
                         border: `1px solid ${on ? POINT_GROUP_COLOUR[g] : 'var(--to-border)'}`, background: on ? POINT_GROUP_COLOUR[g] : 'transparent', color: on ? '#fff' : 'var(--to-text)' }}>
                       <span style={{ fontSize: 9, fontWeight: 800, opacity: 0.85 }}>{POINT_SHORT[t.id]}</span>{t.name.replace(/ \(.*\)$/, '')}

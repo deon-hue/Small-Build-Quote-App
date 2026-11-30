@@ -25,7 +25,7 @@ const HINTS: Record<string, string> = {
   'fnd-piled': 'piled foundation: piles driven or bored into the ground along the wall with a reinforced concrete ground beam on top. Not a strip, trench fill, raft or pad foundation',
   'fnd-underpin': 'underpinning: deepening the foundation under an existing wall, a short section (pin) at a time, dug by hand and filled with mass concrete. Not a new foundation for new work',
   // Electrics
-  'elec-install': 'the whole electrical installation priced room by room: sockets, switches, lights, kitchen and bathroom electrics, special light fittings such as chandeliers, consumer unit, circuits and the electrical certificate. Priced per point by an electrician',
+  'elec-install': 'the whole electrical installation priced room by room: sockets, switches, lights, kitchen and bathroom electrics, oven, hob and appliance connections, boiler and heating wiring, special light fittings such as chandeliers, consumer unit, circuits, a report on the existing wiring (EICR) and the electrical certificate. Priced per point by an electrician',
   // Internal walls
   'iw-stud-partition': 'internal timber stud partition wall',
   'iw-metal-stud': 'internal metal stud partition wall',
@@ -101,7 +101,7 @@ const HINTS: Record<string, string> = {
   'demo-render-hackoff-calc': 'hacking off or removing existing external render, wall by wall: sand and cement, pebbledash, monocouche, thin-coat or lime render taken off with a power chisel or by hand, brushing down the bare masonry, repointing and the rubble. The same calculator is under Plastering & Boarding: use either, never both',
   // Heating, joinery, tiling, decoration
   'plumb-boiler-heating': 'system boilers with an unvented cylinder, heat pumps and other heating plant (a gas combi boiler is the Heating Plant line, and radiators are in the plumbing rooms)',
-  'plumb-install': 'the plumbing priced room by room: baths, showers, basins, WCs, kitchen and utility sinks, appliance connections, radiators and towel rails, freestanding baths and wet rooms, pressure test',
+  'plumb-install': 'the plumbing priced room by room: baths, showers, basins, WCs, kitchen and utility sinks, appliance connections, gas hob or cooker connection, radiators and towel rails, freestanding baths and wet rooms, pressure test',
   'plumb-heating-plant': 'replacing or installing a gas combi boiler with its flue, controls, filter, system clean and commissioning (radiators are in the plumbing rooms)',
   'plumb-ufh': 'warm water underfloor heating by zone: pipe, loops, manifold, thermostats and commissioning (the screed over it is a screed line)',
   'plumb-pipework': 'pipework by length that the scope states in metres: long hot, cold, heating, gas, waste and soil runs',

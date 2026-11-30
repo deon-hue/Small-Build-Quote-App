@@ -36,7 +36,7 @@ export interface PlumbPipe {
 export const PLUMB_SHORT: Record<string, string> = {
   'heat-source': 'BO',
   bath: 'BA', 'shower-valve': 'SV', 'shower-tray': 'ST', basin: 'WB', wc: 'WC', bidet: 'BD', 'floor-drain': 'FD',
-  'kitchen-sink': 'KS', 'utility-sink': 'US', 'washing-machine': 'WM', dishwasher: 'DW', 'fridge-supply': 'FR', softener: 'SF',
+  'kitchen-sink': 'KS', 'utility-sink': 'US', 'washing-machine': 'WM', dishwasher: 'DW', 'fridge-supply': 'FR', softener: 'SF', 'gas-hob': 'GH',
   radiator: 'R', 'towel-rail': 'TR', 'outside-tap': 'OT',
 }
 
@@ -47,7 +47,7 @@ export const isHeating = (typeId: string) => typeId === 'radiator' || typeId ===
 export function productCategoryFor(typeId: string): string {
   if (typeId === 'heat-source') return 'Boilers & Heating'
   if (typeId === 'radiator' || typeId === 'towel-rail') return 'Radiators & Towel Rails'
-  if (['kitchen-sink', 'utility-sink', 'washing-machine', 'dishwasher', 'fridge-supply', 'softener'].includes(typeId)) return 'Kitchen Sinks & Appliances'
+  if (['kitchen-sink', 'utility-sink', 'washing-machine', 'dishwasher', 'fridge-supply', 'softener', 'gas-hob'].includes(typeId)) return 'Kitchen Sinks & Appliances'
   return 'Bathroom Suites & Sanitaryware'
 }
 
