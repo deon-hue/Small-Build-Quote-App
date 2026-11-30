@@ -12,6 +12,7 @@ import { PRODUCT_NAME } from '@/lib/product-config'
 import type { QuotePhase, QuoteItem, Quote, TakeoffPhaseMeta, QuoteDocument, QuoteMiscItem, Client } from '@/lib/types'
 import { NewClientModal, clientAddressBlock } from '@/components/NewClientModal'
 import QuoteAttachments from '@/components/QuoteAttachments'
+import QuotePhotosFiles from '@/components/QuotePhotosFiles'
 import PaymentPlanModal from '@/components/PaymentPlanModal'
 import { planProblems, planSum, type PaymentPlan } from '@/lib/payment-plan'
 import { planQuoteTotal } from '@/lib/payment-plan-quote'
@@ -2182,6 +2183,9 @@ export default function NewQuotePage() {
           )}
         </div>
       )}
+
+      {/* ── Photos & files — at the top, the same list as the Attachments box in the left-hand column ── */}
+      <QuotePhotosFiles quoteId={editingId || draftKey} attachments={attachments} onAttachmentsChange={setAttachments} customer={{ name: custName, email: custEmail, phone: custPhone }} leadId={leadIdRef.current} />
 
       {/* ── Scope of Works — full-width, above the two-column grid ── */}
       {(quoteSource === 'manual' || quoteSource === 'ai' || quoteSource === 'quick' || !quoteSource) && (

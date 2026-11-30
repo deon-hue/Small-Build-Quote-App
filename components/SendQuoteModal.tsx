@@ -18,6 +18,9 @@ import { quoteTotal } from '@/lib/utils'
 import { useDraggableModal } from './useDraggableModal'
 import ModalResizeHandle from './ModalResizeHandle'
 import ModalMaximizeButton from './ModalMaximizeButton'
+import QuoteAttachments from './QuoteAttachments'
+import { fileCountWords } from './QuotePhotosFiles'
+import type { QuoteDocument } from '@/lib/types'
 
 interface Props {
   quote: Quote
@@ -44,6 +47,8 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
   const [busy, setBusy]           = useState<'pdf' | 'sending' | null>(null)
   const [sent, setSent]           = useState(false)
   const [error, setError]         = useState('')
+  // the quote's own photos and files: added and ticked here before sending (saved as they are added, whether or not the quote is then sent)
+  const [attachments, setAttachments] = useState<QuoteDocument[]>([])
   const { boxRef, draggableStyle, onHeaderMouseDown, onResizeMouseDown, onOverlayClick, isMaximized, toggleMaximize } = useDraggableModal()
 
   const total = quoteTotal(quote)
@@ -155,7 +160,7 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
           </div>
         </div>
 
-        <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16, overflowY: 'auto', minHeight: 0, flex: 1 }}>
 
           {sent ? (
             /* ── Success state ── */
@@ -239,7 +244,19 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
                 fontSize: 12,
                 color: '#5d4037',
               }}>
-                📎 A PDF copy of this quote will be automatically attached to the email.
+                📎 A PDF copy of this quote will be automatically attached to the email. Photos and files are not attached: your client sees the ticked ones below in their portal.
+              </div>
+
+              {/* Photos and files for the client's portal */}
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 2 }}>Photos &amp; files for your client</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>{fileCountWords(attachments)}</div>
+                {clientSettings.showQuotesTab === false && (
+                  <div style={{ fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 6, padding: '8px 12px', marginBottom: 8 }}>
+                    This client&apos;s Quotes tab is switched off in their portal settings, so they will not see these files.
+                  </div>
+                )}
+                <QuoteAttachments quoteId={quote.id} attachments={attachments} onAttachmentsChange={setAttachments} customer={quote.customer} />
               </div>
 
               {/* Recipient */}
@@ -285,7 +302,8 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
               )}
 
               {/* Actions */}
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 4 }}>
+              {/* stays in view while the window is scrolled */}
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', padding: '10px 0', position: 'sticky', bottom: -20, background: 'var(--cream)', borderTop: '1px solid var(--border)', zIndex: 2 }}>
                 <button className="btn-sm btn-outline" onClick={onClose} disabled={!!busy}>
                   Cancel
                 </button>
