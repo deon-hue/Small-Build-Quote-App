@@ -125,7 +125,18 @@ function joined(bullets: Bullet[]): string[] {
   })
 }
 
-/** The scope of works text, or '' when the take-off has nothing to describe. */
+/**
+ * The one line a take-off starts a quote's scope of works with: what the job is and where, for the estimator to build on. The detail is in each
+ * sub-phase's own description, so it is not written twice. '' when neither is known. (buildTakeoffScope below is the full list, for the printed drawing.)
+ */
+export function takeoffScopeLine(input: { jobType?: string; address?: string }): string {
+  const typed = (input.jobType || '').trim()
+  const kind = typed.toLowerCase() === 'other' ? '' : typed
+  const where = (input.address || '').split(/[\r\n]+/).map(s => s.trim().replace(/,+$/, '')).filter(Boolean).join(', ')
+  return kind || where ? sentence(`${kind || 'Building works'}${where ? ` at ${where}` : ''}`) : ''
+}
+
+/** The full list of works from a take-off (printed with the drawing), or '' when it has nothing to describe. */
 export function buildTakeoffScope(input: ScopeInput): string {
   const items = input.items.filter(it => !it.notEstimated)
   const order = (p: string) => { const i = (TAKEOFF_PHASES as readonly string[]).indexOf(p); return i === -1 ? TAKEOFF_PHASES.length : i }

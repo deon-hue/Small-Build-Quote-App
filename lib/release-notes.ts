@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-30T23:00:00+00:00',
+    title: 'Contract: the phase descriptions on a schedule; Take-off starts the scope with one line',
+    detail: 'A contract now has the quote\'s sub-phase descriptions, without prices, on a schedule at the back, which you can edit or untick in the contract window (it starts unticked for a client set to see only the total; contracts already sent are left as they are). Sending a take-off to a quote no longer writes a long list into an empty Scope of Works: it starts it with one line for you to build on.',
+  },
+  {
     at: '2026-11-30T22:00:00+00:00',
     title: 'Take-off: click the consumer unit onto the plan',
     detail: 'In the Electrics phase, "Consumer unit" and "Second or garage consumer unit" are now at the top of the list of points. Click one onto the plan and the calculator counts it under "Consumer unit, circuits and fees". The count follows the plan until you type over it.',
