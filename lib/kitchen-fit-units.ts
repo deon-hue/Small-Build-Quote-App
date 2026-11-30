@@ -91,7 +91,13 @@ export interface KitchenFit {
   /** put the sink bowl in its cut-out and seal it (the plumber connects the tap and waste) */
   sinkFit: boolean
   situationId?: string | null
+  /** a kitchen drawn on a Take-off plan: which one it is there, and the values the plan last gave (a value still equal to it follows the plan) */
+  planId?: string
+  fromPlan?: KitchenPlanValues
 }
+
+/** the values of a kitchen that a drawing on a Take-off plan can work out */
+export type KitchenPlanValues = Pick<KitchenFit, 'name' | 'units' | 'worktopLm' | 'worktopJoints' | 'cutouts' | 'plinthLm' | 'corniceLm' | 'appliances' | 'sinkFit'>
 
 export const emptyUnits = (): Record<UnitKey, number> => ({ base: 0, wall: 0, tall: 0, cornerBase: 0, cornerWall: 0 })
 export const emptyAppliances = (): Record<ApplianceKey, number> => ({ fridge: 0, dishwasher: 0, washer: 0, oven: 0, hob: 0, hood: 0, other: 0 })

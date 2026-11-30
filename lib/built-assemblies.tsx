@@ -140,6 +140,8 @@ export interface AssemblyRenderOpts {
   plumbPlaced?: PlacedRoom[]
   /** the chambers, manholes, gullies and connections placed on the Take-off plan, for the Chambers, Gullies & Connections calculator */
   drainPlaced?: PlacedDrain[]
+  /** the kitchens drawn on the Take-off plan (units and worktop counted from the runs), for the Kitchen Installation calculator */
+  kitchenPlan?: import('./kitchen-runs').PlanKitchen[]
   /** the heating pipe runs drawn on the Take-off plan, sized with their fittings counted (the Plumbing Installation calculator prices them) */
   plumbPipes?: PipeSummary
   /** Windows & Doors only: the doors and windows placed on the Take-off plan, which the calculator adds and follows. */
@@ -211,7 +213,7 @@ const RAW_BUILT_ASSEMBLIES: Record<string, BuiltAssemblyEntry> = {
   'sf-steel-calc': { icon: 'steel-member', render: opts => <AssemblySteelworkDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalLengthMm={opts?.externalLengthMm} /> },
   'sf-openings-calc': { icon: 'struct-opening', render: opts => <AssemblyStructuralOpeningsDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalLengthMm={opts?.externalLengthMm} planOpenings={opts?.structPlan} /> },
   'join-furniture-calc': { icon: 'furniture', render: opts => <AssemblyFurnitureDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
-  'join-kitchen-fit': { icon: 'kitchen-fit', render: opts => <AssemblyKitchenFitDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
+  'join-kitchen-fit': { icon: 'kitchen-fit', render: opts => <AssemblyKitchenFitDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} kitchenPlan={opts?.kitchenPlan} /> },
   'join-stairs-calc': { icon: 'stairs', render: opts => <AssemblyStairsDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'join-skirting-rooms': { icon: 'skirting', render: opts => <AssemblyTrimDemo planRooms={opts?.planRooms} onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalAreaM2={opts?.externalAreaM2} externalPerimeterM={opts?.externalPerimeterM} externalName={opts?.externalName} /> },
   'tile-floor-rooms': { icon: 'tile-floor', render: opts => <AssemblyTileFloorDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} planRooms={opts?.planRooms} externalAreaM2={opts?.externalAreaM2} externalPerimeterM={opts?.externalPerimeterM} externalName={opts?.externalName} /> },
