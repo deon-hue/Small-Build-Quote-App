@@ -12,6 +12,7 @@ import { CollapsibleSection } from './assembly-ui'
 import { useDraggableModal } from './useDraggableModal'
 import { syncFromQuote, contractFingerprint } from '@/lib/contract-sync'
 import { stripScopeMarks } from '@/lib/scope-format'
+import { phaseSchedule, PHASE_SCHEDULE, PHASE_SCHEDULE_SNAPSHOT, PHASE_SCHEDULE_OFF } from '@/lib/contract-phases'
 import ModalResizeHandle from './ModalResizeHandle'
 import ModalMaximizeButton from './ModalMaximizeButton'
 
@@ -52,6 +53,9 @@ const CHANGES = '_scopeChanges'
 const CHANGES_SNAPSHOT = '_quoteScopeChangesSnapshot'
 // What the contract looked like when it was last sent to the client (a fingerprint), so the window can say when it has been changed since
 const SENT_FP = '_sentFingerprint'
+
+/** The app's own records that end up on the PDF, for telling whether a sent contract has since changed (descriptions left off print nothing). */
+const printedExtras = (f: ContractFields) => (f[PHASE_SCHEDULE_OFF] ? [CHANGES, PHASE_SCHEDULE_OFF] : [CHANGES, PHASE_SCHEDULE, PHASE_SCHEDULE_OFF])
 
 function completionDateFromJob(job: Job): string {
   if (!job.start || !job.weeks) return ''
@@ -147,6 +151,7 @@ export default function ContractBuilderModal({ job, quote, onClose }: Props) {
   // The quote's scope of works vs the contract's: 'updated' = copied across automatically, 'changed' = the quote has changed but the contract's text was edited by hand
   const [scopeNote, setScopeNote] = useState<'' | 'updated' | 'changed'>('')
   const [changesNote, setChangesNote] = useState<'' | 'updated' | 'changed'>('')   // same, for the changes-to-the-scope notes
+  const [phasesNote, setPhasesNote] = useState<'' | 'updated' | 'changed'>('')   // same, for the phase descriptions
   const [signedUrl, setSignedUrl] = useState<string | null>(null)
   const initedRef = useRef(false)
 
@@ -181,6 +186,22 @@ export default function ContractBuilderModal({ job, quote, onClose }: Props) {
           const ch = syncFromQuote(strOf(CHANGES) ?? '', quote.scopeNotes || '', strOf(CHANGES_SNAPSHOT))
           seeded = { ...seeded, [CHANGES]: ch.value, [CHANGES_SNAPSHOT]: ch.snapshot }
           if (ch.status === 'followed' || ch.status === 'filled') { if (ch.value) setChangesNote('updated') } else if (ch.status === 'differs') setChangesNote('changed')
+        }
+
+        // The phase descriptions (no prices) go on a schedule at the back. A draft takes them from the quote; a contract already sent
+        // without them is left exactly as the client has it (there is a button to add them).
+        const had = strOf(PHASE_SCHEDULE) !== undefined
+        if (had || c.status === 'draft') {
+          const ps = syncFromQuote(strOf(PHASE_SCHEDULE) ?? '', phaseSchedule(quote.phases), strOf(PHASE_SCHEDULE_SNAPSHOT))
+          // a client set to see only the total is not shown the phases on the quote, so the contract starts without them too
+          const client = clients.find(x => !!quote.customer.email && x.email?.toLowerCase() === quote.customer.email.toLowerCase())
+            ?? clients.find(x => x.name?.toLowerCase() === (job.client || '').toLowerCase())
+          const startOff = !had && client?.portalSettings?.quoteView === 'total_only'
+          if (had || ps.value) seeded = { ...seeded, [PHASE_SCHEDULE]: ps.value, [PHASE_SCHEDULE_SNAPSHOT]: ps.snapshot, ...(startOff ? { [PHASE_SCHEDULE_OFF]: true } : {}) }
+          if (!seeded[PHASE_SCHEDULE_OFF]) {
+            if ((ps.status === 'followed' || ps.status === 'filled') && ps.value) setPhasesNote('updated')
+            else if (ps.status === 'differs') setPhasesNote('changed')
+          }
         }
       }
       setFields(seeded)
@@ -232,6 +253,14 @@ export default function ContractBuilderModal({ job, quote, onClose }: Props) {
   }
   function setYesNo(yesField: string, noField: string, yes: boolean) {
     setFields(prev => ({ ...prev, [yesField]: yes, [noField]: !yes }))
+  }
+
+  /** takes the phase descriptions as the quote has them now */
+  function takeQuotePhases() {
+    if (!quote) return
+    const text = phaseSchedule(quote.phases)
+    setFields(prev => ({ ...prev, [PHASE_SCHEDULE]: text, [PHASE_SCHEDULE_SNAPSHOT]: text, [PHASE_SCHEDULE_OFF]: false }))
+    setPhasesNote('')
   }
 
   async function persist(status?: Contract['status'], extra?: Partial<Contract>) {
@@ -298,7 +327,7 @@ export default function ContractBuilderModal({ job, quote, onClose }: Props) {
       if ('error' in result) throw new Error(result.error)
 
       // remember exactly what the client now holds, so a later change can be flagged as "not sent yet"
-      const fp = contractFingerprint(fields, paymentMode, paymentMode === 'staged' ? schedule : [], secondClientOn ? secondClientName : null, [CHANGES])
+      const fp = contractFingerprint(fields, paymentMode, paymentMode === 'staged' ? schedule : [], secondClientOn ? secondClientName : null, printedExtras(fields))
       const sentFields: ContractFields = { ...fields, [SENT_FP]: fp }
       setFields(sentFields)
       await persist('sent', {
@@ -451,7 +480,7 @@ export default function ContractBuilderModal({ job, quote, onClose }: Props) {
                   ⚠️ {error}
                 </div>
               )}
-              {contract.status === 'sent' && typeof fields[SENT_FP] === 'string' && fields[SENT_FP] !== contractFingerprint(fields, paymentMode, paymentMode === 'staged' ? schedule : [], secondClientOn ? secondClientName : null, [CHANGES]) && (
+              {contract.status === 'sent' && typeof fields[SENT_FP] === 'string' && fields[SENT_FP] !== contractFingerprint(fields, paymentMode, paymentMode === 'staged' ? schedule : [], secondClientOn ? secondClientName : null, printedExtras(fields)) && (
                 <div style={{ background: '#fff3cd', border: '1px solid #ffda6a', borderRadius: 8, padding: '10px 14px', fontSize: 12.5, color: '#664d03', lineHeight: 1.5 }}>
                   ⚠️ <strong>You have changed this contract since you sent it.</strong> Your client still has the earlier copy in their portal. The changes only reach them when you click <strong>Send for signature</strong> again (sign as builder, tick the box, then send).
                 </div>
@@ -467,6 +496,19 @@ export default function ContractBuilderModal({ job, quote, onClose }: Props) {
                     ⚠️ The &ldquo;Changes to the scope&rdquo; on quote <strong>{quote.ref}</strong> are different from the ones on this contract. The contract still has its own wording.
                   </span>
                   <button type="button" className="btn-sm btn-primary" onClick={() => { setFields(prev => ({ ...prev, [CHANGES]: quote.scopeNotes?.trim() || '', [CHANGES_SNAPSHOT]: quote.scopeNotes?.trim() || '' })); setChangesNote('') }}>Use the quote&rsquo;s changes</button>
+                </div>
+              )}
+              {phasesNote === 'updated' && quote && (
+                <div style={{ background: 'rgba(122,181,51,0.12)', border: '1px solid rgba(122,181,51,0.45)', borderRadius: 8, padding: '10px 14px', fontSize: 12 }}>
+                  ✓ The phase descriptions from quote <strong>{quote.ref}</strong>{' '}(no prices) are on this contract, on a schedule at the back. Check them under Site, Scope &amp; Documents.
+                </div>
+              )}
+              {phasesNote === 'changed' && quote && (
+                <div style={{ background: '#fff8e1', border: '1px solid #ffe082', borderRadius: 8, padding: '10px 14px', fontSize: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ flex: 1 }}>
+                    ⚠️ The phase descriptions on quote <strong>{quote.ref}</strong>{' '}are different from the ones on this contract. The contract still has its own wording.
+                  </span>
+                  <button type="button" className="btn-sm btn-primary" onClick={takeQuotePhases}>Use the quote&rsquo;s descriptions</button>
                 </div>
               )}
               {!quote && (
@@ -526,6 +568,26 @@ export default function ContractBuilderModal({ job, quote, onClose }: Props) {
                   <Field label="Changes to the scope (agreed after the quote was accepted)" value={String(fields[CHANGES] || '')} onChange={v => { set(CHANGES, v); setChangesNote('') }} textarea rows={4}
                     hint="Printed under the scope on Schedule 1. Comes from the quote's Changes to the scope box; you can also type here. Leave empty if there are none." />
                 </div>
+                {(quote || typeof fields[PHASE_SCHEDULE] === 'string') && (
+                  <div style={{ marginBottom: 10 }}>
+                    {typeof fields[PHASE_SCHEDULE] === 'string' && String(fields[PHASE_SCHEDULE]).trim() ? (
+                      <>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, marginBottom: 6, cursor: 'pointer' }}>
+                          <input type="checkbox" checked={!fields[PHASE_SCHEDULE_OFF]} onChange={e => setBool(PHASE_SCHEDULE_OFF, !e.target.checked)} style={{ width: 'auto', flexShrink: 0 }} />
+                          Attach the phase descriptions (no prices) as a schedule at the back of the contract
+                        </label>
+                        {!fields[PHASE_SCHEDULE_OFF] && (
+                          <Field label="Phase descriptions" value={String(fields[PHASE_SCHEDULE])} onChange={v => { set(PHASE_SCHEDULE, v); setPhasesNote('') }} textarea rows={10}
+                            hint="Comes from the quote's sub-phase descriptions. A line **like this** prints as a heading. Anything typed in a description appears as written." />
+                        )}
+                      </>
+                    ) : quote && phaseSchedule(quote.phases) ? (
+                      <button type="button" className="btn-sm btn-outline" onClick={takeQuotePhases}>+ Add the quote&rsquo;s phase descriptions (no prices)</button>
+                    ) : (
+                      <div style={{ fontSize: 11, color: 'var(--muted)' }}>The quote&rsquo;s sub-phases have no descriptions, so there is no description schedule to attach.</div>
+                    )}
+                  </div>
+                )}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <Field label="Drawings referenced" value={String(fields[F.drawings] || '')} onChange={v => set(F.drawings, v)} hint="Plans and documents uploaded to this job (Files on the Jobs page) show beside the contract on the client's Contracts tab." />
                   <Field label="Estimate referenced" value={String(fields[F.estimate] || '')} onChange={v => set(F.estimate, v)} />

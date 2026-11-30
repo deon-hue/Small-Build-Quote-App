@@ -16,7 +16,8 @@ import type { Contract, ContractFields, ContractPaymentStage, Job, Quote, Settin
 import { quoteTotal } from './utils'
 import { toPdfSafeText } from './pdf-text'
 import { stripScopeMarks } from './scope-format'
-import { appendScopeSchedule, scopeFitsBox, SCOPE_BOX_POINTER } from './contract-scope-page'
+import { appendScopeSchedule, scopeFitsBox, SCOPE_BOX_POINTER, BOTH_BOX_POINTER, WORKS_BOX_POINTER } from './contract-scope-page'
+import { PHASE_SCHEDULE, PHASE_SCHEDULE_OFF } from './contract-phases'
 
 // ── Field names ───────────────────────────────────────────────────────────────
 
@@ -219,11 +220,13 @@ export async function fillContractPdf(
   // Works provided: the template's box is a single short line, so a real scope of works goes on a Schedule 1 page at the end
   const scope = typeof fields[FIELD.worksProvided] === 'string' ? String(fields[FIELD.worksProvided]).trim() : ''
   const scopeChanges = typeof fields[SCOPE_CHANGES_KEY] === 'string' ? String(fields[SCOPE_CHANGES_KEY]).trim() : ''   // dated changes agreed after the quote was accepted
+  // the quote's phase descriptions, unless the builder has left them off
+  const descriptions = !fields[PHASE_SCHEDULE_OFF] && typeof fields[PHASE_SCHEDULE] === 'string' ? String(fields[PHASE_SCHEDULE]).trim() : ''
   let scopeSchedule = false
-  if (scope || scopeChanges) {
+  if (scope || scopeChanges || descriptions) {
     const measure = await pdf.embedFont(StandardFonts.Helvetica)
-    if (scope && !scopeChanges && scopeFitsBox(scope, measure)) setText(form, FIELD.worksProvided, scope)
-    else { setText(form, FIELD.worksProvided, SCOPE_BOX_POINTER); scopeSchedule = true }
+    if (scope && !scopeChanges && !descriptions && scopeFitsBox(scope, measure)) setText(form, FIELD.worksProvided, scope)
+    else { setText(form, FIELD.worksProvided, !descriptions ? SCOPE_BOX_POINTER : scope || scopeChanges ? BOTH_BOX_POINTER : WORKS_BOX_POINTER); scopeSchedule = true }
   }
 
   if (paymentMode === 'staged') {
@@ -248,7 +251,7 @@ export async function fillContractPdf(
   if (scopeSchedule) {
     await appendScopeSchedule(pdf, scope, {
       clientName: String(fields[FIELD.clientName] || ''), site: String(fields[FIELD.projectSite] || ''), builderName: String(fields[FIELD.builderName] || ''),
-    }, scopeChanges)
+    }, scopeChanges, descriptions)
   }
 
   return pdf.save()

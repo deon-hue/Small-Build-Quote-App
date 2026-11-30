@@ -22,7 +22,7 @@ import { linkLeadToQuote } from '@/lib/leads-db'
 import { useLeadOptions } from '@/components/useLeadOptions'
 import LeadPickRows from '@/components/LeadPickRows'
 import { filterLeadOptions, type LeadOption } from '@/lib/lead-options'
-import { buildTakeoffScope } from '@/lib/takeoff-scope'
+import { takeoffScopeLine } from '@/lib/takeoff-scope'
 import { itemFromTemplate, estimatorAggregates } from '@/lib/estimator'
 import type { EstimatorItem, EstimatorItemTemplate, MeasurementType } from '@/lib/estimator'
 import { getPhaseEstimatorDefaults } from '@/lib/estimatorDefaults'
@@ -1608,18 +1608,15 @@ export default function NewQuotePage() {
           ), takeoffItemId: item.id + '|labour' })
         }
 
-        // A first draft of the scope of works, written from what is in the take-off (lib/takeoff-scope.ts): the phases in building order with the sizes measured on the plan
+        // The scope of works is only started with one line (what and where): the detail is in each sub-phase's own description, so it is not written twice
         const draftAddr = data.siteAddress
           || (data.client && [data.client.addressLine1, data.client.town, data.client.postcode].filter(Boolean).join(', '))
           || data.address
           || ''
-        const scopeDraft = buildTakeoffScope({
-          items: data.items as TakeoffItem[], jobType: data.jobType, address: draftAddr,
-          makeupName: id => (dbWallTypes.find(m => m.id === id) ?? ALL_MAKEUPS.find(m => m.id === id))?.name,
-        })
+        const scopeStart = takeoffScopeLine({ jobType: data.jobType, address: draftAddr })
 
         // sent INTO a saved quote: add to what is there (nothing is replaced unless the estimator says so)
-        if (opts?.into) { await mergeIntoQuote(newPhases, opts.into, scopeDraft); return }
+        if (opts?.into) { await mergeIntoQuote(newPhases, opts.into, scopeStart); return }
 
         setPhases(newPhases)
         setViewMode('breakdown')  // switch to structured view after import
@@ -1637,12 +1634,11 @@ export default function NewQuotePage() {
         if (!custEmail && data.client?.email) setCustEmail(data.client.email)
         if (!custPhone && data.client?.phone) setCustPhone(data.client.phone)
 
-        // The scope of works: a blank one (or one that is only the project name or the take-off reference) is replaced by the draft from the take-off; a scope already written is kept, and the estimator chooses whether to add the draft under it
+        // The scope of works: a blank one (or one that is only the project name or the take-off reference) is started with the one line; a scope already written is left as it is
         let scopeNote = ''
         const curScope = scope.trim()
         const placeholderOnly = !curScope || (!!data.projectName && curScope === data.projectName.trim()) || /^\[Ref:[^\]]*\]$/.test(curScope)
-        if (scopeDraft && placeholderOnly) { setScope(scopeDraft); scopeNote = ' A scope of works was written from the take-off: check it and edit it in the Scope of Works box.' }
-        else if (scopeDraft && confirm('Your quote already has a scope of works.\n\nAdd a scope written from the take-off underneath it?\n\nOK = add it below yours, Cancel = leave your scope as it is.')) { setScope(curScope + '\n\n' + scopeDraft); scopeNote = ' The scope of works written from the take-off was added under yours.' }
+        if (scopeStart && placeholderOnly) { setScope(scopeStart); scopeNote = ' The Scope of Works was started with one line: add your overview there. The detail is in each sub-phase\'s description.' }
         else if (data.projectName && !scope) setScope(data.projectName)
 
         // Prepend takeoff ref to scope so it's visible in the quote
@@ -1676,7 +1672,7 @@ export default function NewQuotePage() {
    * The take-off's sub-phases go INTO the saved quote `q`: what is in the quote stays, the take-off ones are added beside it (a sub-phase sent before is refreshed in place), and where the quote already has a sub-phase
    * of the same kind (one priced by hand, say) the estimator chooses to keep both or replace the quote's, each time. A copy of the quote is saved as a version ONLY when the estimator chose to replace one of the quote's own sub-phases; adding and refreshing take nothing away, so they never make a version (they used to, which left a stray v2 after every send).
    */
-  async function mergeIntoQuote(incoming: QuotePhase[], q: Quote, scopeDraft = '') {
+  async function mergeIntoQuote(incoming: QuotePhase[], q: Quote, scopeStart = '') {
     const existing = (JSON.parse(JSON.stringify(q.phases)) as QuotePhase[]).map(p => ({ ...p, id: ++phaseCounter, items: toTypedItems(p.items).map((i: Omit<QuoteItem, 'id'>) => ({ ...i, id: ++itemCounter })) }))
     const plan = planTakeoffMerge(existing, incoming)
     const conflicts = plan.conflicts.map(c => ({ key: c.existing, name: existing[c.existing].phase, count: c.incoming.length }))
@@ -1688,12 +1684,10 @@ export default function NewQuotePage() {
     if (merged.length < existing.length - conflicts.filter(c => picked[c.key] === 'replace').length) { alert('Something went wrong merging the take-off: the quote was not changed.'); return }
     setPhases(merged)
     setViewMode('breakdown')
-    // the quote's own scope of works is never changed; only a quote with none gets the draft from the take-off
+    // the quote's own scope of works is never changed; only a quote with none is started with the one line
     let scopeNote = ''
-    if (scopeDraft) {
-      if (!(q.scope || '').trim()) { setScope(scopeDraft); scopeNote = ' This quote had no scope of works, so one was written from the take-off: check it and edit it in the Scope of Works box.' }
-      else scopeNote = ' Your own scope of works was left as it is.'
-    }
+    if ((q.scope || '').trim()) scopeNote = ' Your own scope of works was left as it is.'
+    else if (scopeStart) { setScope(scopeStart); scopeNote = ' This quote had no scope of works, so it was started with one line: add your overview in the Scope of Works box.' }
     const replaced = conflicts.filter(c => picked[c.key] === 'replace').length
     alert(`✓ Added to ${q.ref}: ${plan.fresh.length} new sub-phase${plan.fresh.length === 1 ? '' : 's'}${plan.refresh.length ? `, ${plan.refresh.length} refreshed` : ''}${conflicts.length ? `, ${conflicts.length - replaced} kept beside the quote's own${replaced ? `, ${replaced} replaced` : ''}` : ''}.${replaced ? ' A copy of the quote as it was is saved in its version history.' : ''}${scopeNote}`)
   }
