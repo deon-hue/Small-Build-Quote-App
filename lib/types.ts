@@ -274,6 +274,8 @@ export interface JobAttachment {
   category: AttachmentCategory
   label: string
   createdAt?: string
+  /** the "Client can see" tick: true or false once chosen, null = not chosen, undefined = supabase/portal-file-visibility.sql not run */
+  showToClient?: boolean | null
 }
 
 /** A file attached while building a quote — 'document' | 'plan' | 'photo' only, never
@@ -292,6 +294,8 @@ export interface QuoteDocument {
   category: Exclude<AttachmentCategory, 'contract'>
   label: string
   createdAt?: string
+  /** the "Client can see" tick: true or false once chosen, null = not chosen, undefined = supabase/portal-file-visibility.sql not run */
+  showToClient?: boolean | null
 }
 
 // ── FMB contract (fill, send, digitally sign) ────────────────────────────────

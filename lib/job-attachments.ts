@@ -84,5 +84,6 @@ function rowToAttachment(r: Record<string, unknown>): JobAttachment {
     category:    ((r.category as string) || 'document') as AttachmentCategory,
     label:       (r.label as string) ?? '',
     createdAt:   r.created_at as string | undefined,
+    showToClient: 'show_to_client' in r ? (r.show_to_client as boolean | null) : undefined,
   }
 }

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { fetchQuoteDocuments, signedQuoteDocumentUrl } from '@/lib/quote-documents'
+import { isShownToClient } from '@/lib/portal-files'
 
 type QuoteFile = { id: string; fileName: string; mimeType: string; fileSize: number; category: string; label: string; url: string | null }
 
@@ -31,7 +32,9 @@ export default function PortalQuoteAttachments({ quoteId, useOwnerSession }: Pro
     if (useOwnerSession) {
       const sb = createClient()
       fetchQuoteDocuments(sb, quoteId)
-        .then(async docs => {
+        .then(async all => {
+          // the preview shows what the client gets: only ticked files (before the tick column exists, the client gets every quote file)
+          const docs = all.filter(d => d.showToClient === undefined || isShownToClient(d))
           const withUrls = await Promise.all(docs.map(async d => ({
             id: d.id, fileName: d.fileName, mimeType: d.mimeType, fileSize: d.fileSize,
             category: d.category, label: d.label,

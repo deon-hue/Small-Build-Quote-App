@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-11-30T16:00:00+00:00',
+    title: 'Client portal: Photos & documents, and you choose what they see',
+    detail: 'Every file on a job or a quote now has a Client can see tick. Ticked files appear on a new Photos & documents tab in the client portal, and in your preview. New photos start unticked; plans and documents start ticked. Files already there keep what your client could see before. You can also paste a picture onto a job\'s Files. Needs supabase/portal-file-visibility.sql run once.',
+  },
+  {
     at: '2026-11-30T14:30:00+00:00',
     title: 'Quotes: paste a picture straight into Attachments',
     detail: 'On New Quote and Quick Quote, copy a picture (from WhatsApp Web, an email or a screenshot) and press Ctrl+V, or use the new Paste a picture button. It is added to the quote\'s attachments, tagged Photo and named with the date and time. Pasting words into boxes works as before. Long file names in Attachments now show in full.',

@@ -113,5 +113,6 @@ function rowToDocument(r: Record<string, unknown>): QuoteDocument {
     category:    ((r.category as string) || 'document') as Exclude<AttachmentCategory, 'contract'>,
     label:       (r.label as string) ?? '',
     createdAt:   r.uploaded_at as string | undefined,
+    showToClient: 'show_to_client' in r ? (r.show_to_client as boolean | null) : undefined,
   }
 }
