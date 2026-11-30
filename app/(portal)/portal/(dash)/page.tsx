@@ -8,6 +8,7 @@ import { selectionsGlance, sentGlance, type GlanceSelection, type GlanceSent } f
 import PortalDashboardCards from '@/components/PortalDashboardCards'
 import PortalIntro from '@/components/PortalIntro'
 import { usePortal } from '@/contexts/PortalContext'
+import { usePortalFiles } from '@/contexts/PortalFilesContext'
 import { fmt } from '@/lib/utils'
 
 function PortalError({ error, userEmail, reload }: { error: string; userEmail: string; reload: () => void }) {
@@ -91,6 +92,7 @@ export default function PortalDashboard() {
   }, [jobIdsKey, clientSettings.showSelectionsTab])
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), [])
   const router = useRouter()
+  const hasFiles = usePortalFiles().groups.length > 0
 
   if (loading) {
     return (
@@ -147,6 +149,7 @@ export default function PortalDashboard() {
         showContracts={contracts.some(c => c.status === 'sent' || c.status === 'signed')}
         showSelections={clientSettings.showSelectionsTab !== false && jobs.length > 0}
         showSent={sentItems.length > 0}
+        showFiles={hasFiles}
       />
 
       {/* ── Financial snapshot ── */}

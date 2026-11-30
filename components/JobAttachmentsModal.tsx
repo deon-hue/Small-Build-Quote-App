@@ -11,6 +11,11 @@ import { jobDisplayTitle } from '@/lib/utils'
 import { useDraggableModal } from './useDraggableModal'
 import ModalResizeHandle from './ModalResizeHandle'
 import ModalMaximizeButton from './ModalMaximizeButton'
+import ClientSeesTick from './ClientSeesTick'
+import { usePasteFiles, readClipboardPictures } from './usePasteFiles'
+import { planPaste, type PasteCategory } from '@/lib/quote-paste'
+import { setShownToClient } from '@/lib/file-visibility-db'
+import { isShownToClient } from '@/lib/portal-files'
 
 const CATEGORY_LABEL: Record<AttachmentCategory, string> = {
   photo:    '📷 Photo',
@@ -55,24 +60,65 @@ export default function JobAttachmentsModal({ job, onClose }: Props) {
     fetchAttachments(sb, job.id).then(rows => { setAttachments(rows); setLoading(false) })
   }, [job.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const inFlight = useRef(0)
+  // names being uploaded right now, so two quick pastes are not given the same name
+  const pending = useRef<string[]>([])
+
+  async function upload(items: { file: File; category: AttachmentCategory }[]) {
+    inFlight.current++
+    setUploading(true)
+    try {
+      const { data: { user } } = await sb.auth.getUser()
+      if (!user) { setUploadErr('Not authenticated'); return }
+      for (const item of items) {
+        if (item.file.size > 50 * 1024 * 1024) { setUploadErr(`${item.file.name} exceeds 50 MB limit`); continue }
+        const result = await uploadAttachment(sb, user.id, job.id, item.file, item.category, label)
+        if ('attachment' in result) {
+          setAttachments(prev => [...prev, result.attachment])
+        } else {
+          setUploadErr(`${item.file.name}: ${result.error}`)
+        }
+      }
+      setLabel('')
+    } finally {
+      inFlight.current--
+      if (inFlight.current === 0) setUploading(false)
+    }
+  }
+
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return
     setUploadErr('')
-    setUploading(true)
-    const { data: { user } } = await sb.auth.getUser()
-    if (!user) { setUploadErr('Not authenticated'); setUploading(false); return }
+    await upload(Array.from(files).map(file => ({ file, category })))
+  }
 
-    for (const file of Array.from(files)) {
-      if (file.size > 50 * 1024 * 1024) { setUploadErr(`${file.name} exceeds 50 MB limit`); continue }
-      const result = await uploadAttachment(sb, user.id, job.id, file, category, label)
-      if ('attachment' in result) {
-        setAttachments(prev => [...prev, result.attachment])
-      } else {
-        setUploadErr(`${file.name}: ${result.error}`)
-      }
-    }
-    setLabel('')
-    setUploading(false)
+  async function addPasted(files: File[]) {
+    setUploadErr('')
+    const plan = planPaste(files, [...attachments.map(a => a.fileName), ...pending.current], category as PasteCategory)
+    if (plan.refused.length) setUploadErr(`${plan.refused.join(', ')} cannot be pasted: only pictures and PDFs can. Drag it in instead.`)
+    if (!plan.take.length) return
+    const names = plan.take.map(t => t.name)
+    pending.current = [...pending.current, ...names]
+    await upload(plan.take.map(t => ({ file: new File([files[t.index]], t.name, { type: files[t.index].type }), category: t.category })))
+    pending.current = pending.current.filter(n => !names.includes(n))
+  }
+
+  // Ctrl+V while this window is open takes a copied picture
+  usePasteFiles(boxRef, files => addPasted(files))
+
+  async function pasteFromButton() {
+    setUploadErr('')
+    const r = await readClipboardPictures()
+    if (r.error) { setUploadErr(r.error); return }
+    await addPasted(r.files)
+  }
+
+  async function setSeen(att: JobAttachment, shown: boolean) {
+    setUploadErr('')
+    const put = (value: boolean | null | undefined) => setAttachments(prev => prev.map(a => (a.id === att.id ? { ...a, showToClient: value } : a)))
+    put(shown)
+    const error = await setShownToClient(sb, 'job_attachments', att.id, shown)
+    if (error) { put(att.showToClient); setUploadErr(error) }
   }
 
   async function handleDelete(att: JobAttachment) {
@@ -140,7 +186,7 @@ export default function JobAttachmentsModal({ job, onClose }: Props) {
                 {uploading ? 'Uploading…' : 'Click or drag files here'}
               </div>
               <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                Photos, plans (PDF), documents — max 50 MB each
+                Photos, plans (PDF), documents — max 50 MB each · or press Ctrl+V to paste a picture you have copied
               </div>
               <input
                 ref={fileInputRef}
@@ -151,6 +197,10 @@ export default function JobAttachmentsModal({ job, onClose }: Props) {
                 onChange={e => handleFiles(e.target.files)}
               />
             </div>
+
+            <button type="button" className="btn-sm btn-outline" style={{ fontSize: 12, marginBottom: 12, width: '100%' }} onClick={pasteFromButton} disabled={uploading}>
+              📋 Paste a picture
+            </button>
 
             {/* Category + label row */}
             <div style={{ display: 'flex', gap: 10, marginBottom: 16, alignItems: 'flex-end' }}>
@@ -206,7 +256,10 @@ export default function JobAttachmentsModal({ job, onClose }: Props) {
                     {cat === 'photo' ? (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
                         {list.map(att => (
-                          <PhotoThumb key={att.id} att={att} sb={sb} onDelete={() => handleDelete(att)} onClick={() => handlePreview(att)} />
+                          <div key={att.id} style={{ minWidth: 0 }}>
+                            <PhotoThumb att={att} sb={sb} onDelete={() => handleDelete(att)} onClick={() => handlePreview(att)} />
+                            <ClientSeesTick file={att} onChange={shown => setSeen(att, shown)} style={{ marginTop: 5 }} />
+                          </div>
                         ))}
                       </div>
                     ) : (
@@ -226,6 +279,7 @@ export default function JobAttachmentsModal({ job, onClose }: Props) {
                               <div style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{att.fileName}</div>
                             )}
                             <div style={{ fontSize: 10, color: 'var(--muted)' }}>{fmtSize(att.fileSize)}</div>
+                            <ClientSeesTick file={att} onChange={shown => setSeen(att, shown)} style={{ marginTop: 3 }} />
                           </div>
                           <button
                             className="btn-sm btn-outline"
@@ -251,7 +305,7 @@ export default function JobAttachmentsModal({ job, onClose }: Props) {
 
           <div className="form-modal-ft">
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-              {attachments.length} file{attachments.length !== 1 ? 's' : ''} · visible to client in their portal
+              {(() => { const own = attachments.filter(a => a.category !== 'contract'); const seen = own.filter(isShownToClient).length; return `${own.length} file${own.length !== 1 ? 's' : ''} · ${seen} ticked for your client to see in their portal` })()}
             </div>
             <button className="btn btn-outline" onClick={onClose}>Close</button>
           </div>

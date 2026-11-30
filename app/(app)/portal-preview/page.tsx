@@ -18,6 +18,9 @@ import { fmt, Q_BADGE, Q_LABEL, calcPhaseSell, calcItemSell, quoteDiscount } fro
 import type { QuotePhase, QuoteItem } from '@/lib/types'
 import { isQuoteVisibleToClient, isInvoiceVisibleToClient } from '@/lib/portal-visibility'
 import PortalSentView from '@/components/PortalSentView'
+import PortalFilesView from '@/components/PortalFilesView'
+import { groupPortalFiles, isShownToClient, type FileGroup, type PortalFile } from '@/lib/portal-files'
+import { signedQuoteDocumentUrl } from '@/lib/quote-documents'
 import PortalGlanceCards from '@/components/PortalGlanceCards'
 import { selectionsGlance, sentGlance } from '@/lib/portal-glance'
 import PortalPaymentPlansView from '@/components/PortalPaymentPlansView'
@@ -56,7 +59,7 @@ interface PreviewSettings {
   name: string; tagline: string; email: string; phone: string; address: string; logo: string
 }
 
-type Tab = 'dashboard' | 'quotes' | 'payment-plan' | 'variations' | 'invoices' | 'contracts' | 'build-plan' | 'selections' | 'sent'
+type Tab = 'dashboard' | 'quotes' | 'payment-plan' | 'variations' | 'invoices' | 'contracts' | 'build-plan' | 'selections' | 'files' | 'sent'
 
 // ── Status maps ──────────────────────────────────────────────
 const QUOTE_STATUS_LABEL: Record<string, string> = {
@@ -153,6 +156,22 @@ function PortalPreviewInner() {
     return () => { live = false }
   }, [jobs]) // eslint-disable-line react-hooks/exhaustive-deps
   const [filesByJob, setFilesByJob] = useState<Record<string, PortalJobFile[]>>({})
+  const [sharedByJob, setSharedByJob] = useState<Record<string, PortalFile[]>>({})
+  const [sharedByQuote, setSharedByQuote] = useState<Record<string, PortalFile[]>>({})
+  useEffect(() => {
+    if (!quotes.length) return
+    let live = true
+    ;(async () => {
+      const { data } = await supabase.from('quote_documents').select('*').in('quote_id', quotes.map(q => q.id)).order('uploaded_at', { ascending: true })
+      const rows = ((data ?? []) as AnyRecord[]).filter(r => 'show_to_client' in r && isShownToClient({ category: r.category || 'document', mimeType: r.mime_type, showToClient: r.show_to_client }))
+      const byQuote: Record<string, PortalFile[]> = {}
+      for (const r of rows) {
+        (byQuote[r.quote_id] ||= []).push({ id: r.id, fileName: r.filename || '', mimeType: r.mime_type || '', fileSize: Number(r.file_size) || 0, category: r.category || 'document', label: r.label || '', url: await signedQuoteDocumentUrl(supabase, r.storage_path) })
+      }
+      if (live) setSharedByQuote(byQuote)
+    })()
+    return () => { live = false }
+  }, [quotes]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!jobs.length) return
     let live = true
@@ -160,12 +179,15 @@ function PortalPreviewInner() {
       const jobIds = jobs.map(j => j.id)
       const mine = appContracts.filter(c => jobIds.includes(c.jobId) && (c.status === 'sent' || c.status === 'signed'))
       const { data: atts } = await supabase.from('job_attachments')
-        .select('id, job_id, storage_path, file_name, mime_type, file_size, category, label')
+        .select('*')
         .in('job_id', jobIds)
+        .order('created_at', { ascending: true })
       const rows = (atts ?? []) as AnyRecord[]
+      // as the client's portal is given them: only ticked files (before the tick column exists, the contract shows every plan and document)
+      const ticked = (r: AnyRecord) => !('show_to_client' in r) || isShownToClient({ category: r.category, mimeType: r.mime_type, showToClient: r.show_to_client })
       const wanted = new Set<string>()
       mine.forEach(c => { if (c.draftAttachmentId) wanted.add(c.draftAttachmentId); if (c.signedAttachmentId) wanted.add(c.signedAttachmentId) })
-      rows.forEach(r => { if (r.category === 'plan' || r.category === 'document') wanted.add(r.id) })
+      rows.forEach(r => { if (r.category !== 'contract' && ticked(r)) wanted.add(r.id) })
       const urls = new Map<string, string | null>()
       await Promise.all(rows.filter(r => wanted.has(r.id)).map(async r => { urls.set(r.id, await signedAttachmentUrl(supabase, r.storage_path)) }))
       if (!live) return
@@ -178,10 +200,16 @@ function PortalPreviewInner() {
         signedUrl: c.signedAttachmentId ? urls.get(c.signedAttachmentId) ?? null : null,
       })))
       const byJob: Record<string, PortalJobFile[]> = {}
-      rows.filter(r => r.category === 'plan' || r.category === 'document').forEach(r => {
+      rows.filter(r => (r.category === 'plan' || r.category === 'document') && ticked(r)).forEach(r => {
         (byJob[r.job_id] ||= []).push({ id: r.id, fileName: r.file_name || '', mimeType: r.mime_type || '', fileSize: Number(r.file_size) || 0, category: r.category, label: r.label || '', url: urls.get(r.id) ?? null })
       })
       setFilesByJob(byJob)
+      // the Photos & documents tab: empty until the tick column exists, as the client's own is
+      const shared: Record<string, PortalFile[]> = {}
+      rows.filter(r => r.category !== 'contract' && 'show_to_client' in r && ticked(r)).forEach(r => {
+        (shared[r.job_id] ||= []).push({ id: r.id, fileName: r.file_name || '', mimeType: r.mime_type || '', fileSize: Number(r.file_size) || 0, category: r.category, label: r.label || '', url: urls.get(r.id) ?? null })
+      })
+      setSharedByJob(shared)
     })()
     return () => { live = false }
   }, [jobs, appContracts]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -305,8 +333,13 @@ function PortalPreviewInner() {
     </div>
   )
 
+  const fileGroups: FileGroup[] = groupPortalFiles(
+    jobs.map(j => ({ id: j.id, title: j.type, subtitle: j.address, files: sharedByJob[j.id] ?? [] })),
+    clientSettings.showQuotesTab !== false ? quotes.map(q => ({ id: q.id, title: q.jobType, subtitle: q.ref ? `Quote ${q.ref}` : 'Quote', files: sharedByQuote[q.id] ?? [] })) : [],
+  )
+
   const TAB_LABELS: Record<Tab, string> = {
-    dashboard: 'Dashboard', quotes: 'Quotes', 'payment-plan': 'Payment plan', variations: 'Variations', invoices: 'Invoices', contracts: 'Contracts', 'build-plan': 'Work Schedule', selections: 'Selections', sent: 'Sent to you',
+    dashboard: 'Dashboard', quotes: 'Quotes', 'payment-plan': 'Payment plan', variations: 'Variations', invoices: 'Invoices', contracts: 'Contracts', 'build-plan': 'Work Schedule', selections: 'Selections', files: 'Photos & documents', sent: 'Sent to you',
   }
 
   return (
@@ -324,7 +357,7 @@ function PortalPreviewInner() {
           {/* inline display:flex overrides the @media(max-width:640px) display:none rule */}
           {/* Admin preview shows every tab, regardless of the client's hidden-tab settings */}
           <nav className="portal-nav" style={{ display: 'flex' }}>
-            {(['dashboard', 'quotes', 'payment-plan', 'variations', 'invoices', 'contracts', 'build-plan', 'selections', 'sent'] as Tab[]).filter(t => (t !== 'selections' || clientSettings.showSelectionsTab !== false) && (t !== 'sent' || previewSent.length > 0) && (t !== 'payment-plan' || quotes.some(q => q.paymentPlan))).map(tab => (
+            {(['dashboard', 'quotes', 'payment-plan', 'variations', 'invoices', 'contracts', 'build-plan', 'selections', 'files', 'sent'] as Tab[]).filter(t => (t !== 'selections' || clientSettings.showSelectionsTab !== false) && (t !== 'files' || fileGroups.length > 0) && (t !== 'sent' || previewSent.length > 0) && (t !== 'payment-plan' || quotes.some(q => q.paymentPlan))).map(tab => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -386,6 +419,7 @@ function PortalPreviewInner() {
               showContracts={previewContracts.length > 0}
               showSelections={clientSettings.showSelectionsTab !== false && jobs.length > 0}
               showSent={previewSent.length > 0}
+              showFiles={fileGroups.length > 0}
             />
 
             {/* Welcome strip */}
@@ -699,6 +733,15 @@ function PortalPreviewInner() {
               👁 Preview mode — this is what the client sees. A plan only shows here when it is switched on for the customer in the quote's Payment plan.
             </div>
             <PortalPaymentPlansView quotes={quotes.map(q => ({ id: q.id, ref: q.ref, status: q.status, jobType: q.jobType, title: q.title, paymentPlan: q.paymentPlan }))} />
+          </>
+        )}
+
+        {activeTab === 'files' && (
+          <>
+            <div style={{ background: '#1e2022', color: '#f0c040', borderRadius: 8, padding: '10px 16px', fontSize: 12, fontWeight: 600, marginBottom: 20 }}>
+              👁 Preview mode — this is what the client sees. Tick or untick "Client can see" on a job's Files or a quote's Attachments to change it.
+            </div>
+            <PortalFilesView groups={fileGroups} companyName={settings?.name} />
           </>
         )}
 

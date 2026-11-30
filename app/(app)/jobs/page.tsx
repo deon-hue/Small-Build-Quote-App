@@ -292,7 +292,7 @@ function JobsPageInner() {
               ±&nbsp;Variations{jobVars.length > 0 ? ` (${jobVars.length})` : ''}
               {sentVarCount > 0 ? ` · ${sentVarCount} pending` : ''}
             </button>
-            <button className="btn-sm btn-outline jb-files" onClick={() => setAttachmentsJob(j)} title="Plans, photos and documents shared with the client">📎 Files</button>
+            <button className="btn-sm btn-outline jb-files" onClick={() => setAttachmentsJob(j)} title="Plans, photos and documents for this job. Tick the ones your client can see">📎 Files</button>
             {linkedQuote && (
               <button className="btn-sm btn-outline jb-qa" onClick={() => setCommentsQuote(linkedQuote)} title="Questions and replies for this job's quote">💬 Quote Q&amp;A</button>
             )}

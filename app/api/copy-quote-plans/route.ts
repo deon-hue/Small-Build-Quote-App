@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     // Fetch all plan files attached to this quote
     const { data: docs } = await sb
       .from('quote_documents')
-      .select('filename, storage_path, mime_type, file_size, category, label')
+      .select('*')
       .eq('user_id', user.id)
       .eq('quote_id', quoteId)
 
@@ -66,6 +66,8 @@ export async function POST(req: NextRequest) {
           file_size:    doc.file_size,
           category:     doc.category || 'plan',
           label:        doc.label || doc.filename.replace(/\.[^.]+$/, ''), // filename without extension
+          // the "Client can see" tick goes with the file (only sent when it has been chosen, so this also works before the column exists)
+          ...(typeof doc.show_to_client === 'boolean' ? { show_to_client: doc.show_to_client } : {}),
         })
 
         copied++

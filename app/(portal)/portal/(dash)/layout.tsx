@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { PortalProvider, usePortal } from '@/contexts/PortalContext'
+import { PortalFilesProvider, usePortalFiles } from '@/contexts/PortalFilesContext'
 import { createClient } from '@/lib/supabase/client'
 import PortalInstallBanner from '@/components/PortalInstallBanner'
 import { PRODUCT_NAME } from '@/lib/product-config'
@@ -18,6 +19,8 @@ function PortalNav() {
   const visibleContracts = contracts.filter(c => c.status === 'sent' || c.status === 'signed')
   const awaitingContracts = contracts.filter(c => c.status === 'sent').length
   const [menuOpen, setMenuOpen] = useState(false)
+  // the 'Photos & documents' tab only appears once a file has been ticked for this client
+  const hasFiles = usePortalFiles().groups.length > 0
   // the 'Sent to you' tab only appears once the company has sent this client something
   const [hasSent, setHasSent] = useState(false)
   useEffect(() => {
@@ -69,6 +72,7 @@ function PortalNav() {
           {visibleContracts.length > 0 && navLink('/portal/contracts', 'Contracts', awaitingContracts)}
           {navLink('/portal/build-plan', 'Work Schedule')}
           {clientSettings.showSelectionsTab !== false && jobs.length > 0 && navLink('/portal/selections', 'Selections')}
+          {hasFiles && navLink('/portal/files', 'Photos & documents')}
           {hasSent && navLink('/portal/sent', 'Sent to you')}
           <button className="portal-signout-btn" onClick={signOut}>Sign Out</button>
         </nav>
@@ -103,7 +107,9 @@ function PortalLayoutInner({ children }: { children: React.ReactNode }) {
 export default function PortalDashLayout({ children }: { children: React.ReactNode }) {
   return (
     <PortalProvider>
-      <PortalLayoutInner>{children}</PortalLayoutInner>
+      <PortalFilesProvider>
+        <PortalLayoutInner>{children}</PortalLayoutInner>
+      </PortalFilesProvider>
     </PortalProvider>
   )
 }

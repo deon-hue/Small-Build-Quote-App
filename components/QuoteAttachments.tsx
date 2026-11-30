@@ -6,8 +6,10 @@ import { createClient } from '@/lib/supabase/client'
 import { uploadQuoteDocument, deleteQuoteDocument, fetchQuoteDocuments, signedQuoteDocumentUrl } from '@/lib/quote-documents'
 import type { QuoteDocument, AttachmentCategory } from '@/lib/types'
 import QuoteFilePicker from '@/components/QuoteFilePicker'
-import { filesFromTransfer } from '@/lib/lead-files'
 import { planPaste } from '@/lib/quote-paste'
+import { usePasteFiles, readClipboardPictures } from '@/components/usePasteFiles'
+import ClientSeesTick from '@/components/ClientSeesTick'
+import { setShownToClient } from '@/lib/file-visibility-db'
 
 type QuoteCategory = Exclude<AttachmentCategory, 'contract'>
 
@@ -19,20 +21,6 @@ function fmtSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-/** Is a Ctrl+V meant for the quote? Not when the Attachments box is not on screen, not when it was typed into a floating window (the popped-out AI writer, a pop-up),
- *  and not while a full-screen window (a calculator, the preview, the send box) is open over the page. */
-function pasteIsForQuote(box: HTMLElement | null, target: EventTarget | null): boolean {
-  if (!box || box.getClientRects().length === 0) return false
-  const floatingOver = (from: Element | null, test: (el: Element) => boolean) => {
-    for (let el = from; el && el !== document.body; el = el.parentElement) {
-      if (getComputedStyle(el).position === 'fixed' && !el.contains(box) && test(el)) return true
-    }
-    return false
-  }
-  if (floatingOver(target instanceof Element ? target : null, () => true)) return false
-  return !floatingOver(document.elementFromPoint(2, 2), el => { const r = el.getBoundingClientRect(); return r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9 })
 }
 
 interface Props {
@@ -137,38 +125,22 @@ export default function QuoteAttachments({ quoteId, attachments, onAttachmentsCh
     if (problem) { setUploadErr(problem); setPasteNote({ text: `${r.saved.length ? `Added ${r.saved.join(', ')}. ` : ''}${problem}`, bad: true }) }
     else setPasteNote({ text: `📎 Added to the quote's attachments: ${r.saved.join(', ')}` })
   }
-  const pasteRef = useRef(addPasted)
-  pasteRef.current = addPasted
+  // Ctrl+V anywhere on the quote takes a copied picture
+  usePasteFiles(boxRef, files => addPasted(files))
 
-  // Ctrl+V anywhere on the quote takes a copied picture. Pasted WORDS are left alone, so typing boxes paste as they always did.
-  useEffect(() => {
-    function onPaste(e: ClipboardEvent) {
-      // something else already took this paste (the scope box only keeps words, so a picture pasted there is still ours)
-      if (e.defaultPrevented && !(e.target instanceof Element && e.target.closest('.scope-editor'))) return
-      const files = filesFromTransfer(e.clipboardData)
-      if (!files.length || !pasteIsForQuote(boxRef.current, e.target)) return
-      e.preventDefault()
-      pasteRef.current(files)
-    }
-    document.addEventListener('paste', onPaste)
-    return () => document.removeEventListener('paste', onPaste)
-  }, [])
-
-  // The Paste button: reads the clipboard itself (the browser may ask permission). Handy on a tablet, which has no Ctrl+V.
   async function pasteFromButton() {
     setUploadErr('')
-    const files: File[] = []
-    try {
-      for (const entry of await navigator.clipboard.read()) {
-        const type = entry.types.find(t => t.startsWith('image/'))
-        if (type) files.push(new File([await entry.getType(type)], `image.${type.split('/')[1] || 'png'}`, { type }))
-      }
-    } catch {
-      setUploadErr('This browser would not let the button read what you copied. Press Ctrl+V instead.')
-      return
-    }
-    if (!files.length) { setUploadErr('There is no picture copied. Copy one first (or take a screenshot), then press Paste.'); return }
-    await addPasted(files)
+    const r = await readClipboardPictures()
+    if (r.error) { setUploadErr(r.error); return }
+    await addPasted(r.files)
+  }
+
+  async function setSeen(doc: QuoteDocument, shown: boolean) {
+    setUploadErr('')
+    const put = (value: boolean | null | undefined) => { latest.current = latest.current.map(a => (a.id === doc.id ? { ...a, showToClient: value } : a)); onAttachmentsChange(latest.current) }
+    put(shown)
+    const error = await setShownToClient(sb, 'quote_documents', doc.id, shown)
+    if (error) { put(doc.showToClient); setUploadErr(error) }
   }
 
   async function handleDelete(doc: QuoteDocument) {
@@ -249,14 +221,18 @@ export default function QuoteAttachments({ quoteId, attachments, onAttachmentsCh
 
       {attachments.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.45, marginBottom: 2 }}>Ticked files show in your client&apos;s portal. New photos start unticked.</div>
           {attachments.map(doc => (
             <div key={doc.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', borderRadius: 6, background: '#f8f9fa', border: '1px solid var(--border)' }}>
               <span style={{ fontSize: 15 }}>{doc.category === 'photo' ? '📷' : doc.category === 'plan' ? '📐' : '📄'}</span>
-              <button type="button" onClick={() => openFile(doc)} style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: 0, font: 'inherit' }}>
-                {/* the whole name, over two lines if need be: cut short, pasted pictures all looked the same */}
-                <div style={{ fontWeight: 600, fontSize: 12, overflowWrap: 'anywhere', lineHeight: 1.35 }}>{doc.fileName}</div>
-                <div style={{ fontSize: 10, color: 'var(--muted)' }}>{fmtSize(doc.fileSize)}</div>
-              </button>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <button type="button" onClick={() => openFile(doc)} style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: 0, font: 'inherit' }}>
+                  {/* the whole name, over two lines if need be: cut short, pasted pictures all looked the same */}
+                  <div style={{ fontWeight: 600, fontSize: 12, overflowWrap: 'anywhere', lineHeight: 1.35 }}>{doc.fileName}</div>
+                  <div style={{ fontSize: 10, color: 'var(--muted)' }}>{fmtSize(doc.fileSize)}</div>
+                </button>
+                <ClientSeesTick file={doc} onChange={shown => setSeen(doc, shown)} style={{ marginTop: 3 }} />
+              </div>
               <button type="button" className="btn-sm btn-danger" onClick={() => handleDelete(doc)}>✕</button>
             </div>
           ))}

@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
         label:     r.label,
         createdAt: r.created_at,
         url:       data?.signedUrl ?? null,
+        shown:     r.shown === true,   // set by the database function that only hands over ticked files
       }
     })
   )
