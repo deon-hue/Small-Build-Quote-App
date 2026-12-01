@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T23:58:00+00:00',
+    title: 'Quotes and Take-off start on the new calculators',
+    detail: 'Where a calculator now prices the work, the old room-by-room and task price lists are no longer offered. A manual quote started from a job type, or from one of your templates, now loads the calculator (for example one Plumbing Installation (by room) line in place of the Kitchen, Family Bathroom and En-Suite lists). The Add sub-phase list, the phase library, Job Templates and Take-off show the same. Nothing is deleted: quotes and take-offs already priced the old way keep their lines. Lists with no calculator, such as Boiler & Heating System, are still there.',
+  },
+  {
     at: '2026-12-01T23:55:00+00:00',
     title: 'Take-off: 3D view of a room',
     detail: 'The new ◳ 3D view button (also on a room, the Symbols panel and the Wall view) shows one room in 3D, with its walls, floor, doors, windows, stairs and symbols as simple shaded shapes. Press on the little plan to choose where you stand, drag the picture to look round, walk with the arrow keys or mouse wheel, and set your eye height and how wide the view is. Next viewpoint jumps between good spots, and if you step outside the room the wall in the way disappears. Save or copy the picture for an image generator. It is a simple model to show the layout, and it changes no prices.',

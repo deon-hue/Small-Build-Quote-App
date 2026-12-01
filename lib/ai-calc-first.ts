@@ -1,7 +1,9 @@
-// "The AI quote always uses the new calculators unless a phase has none" (Deon, 2026-11-18). Back Office still holds the OLD task-based sub-phases (flat tasks with fixed rates) beside the newer
-// calculator sub-phases for the same work, and the quote writer (app/api/scope-to-quote) could pick either: a quote came out with the old fixed pricing where a calculator exists.
-// So: an old sub-phase whose work a calculator covers is NOT shown to the AI at all (when the company's Back Office has that calculator), and if the AI names one anyway it is swapped
-// for the calculator line. A sub-phase with no calculator (Flashings, Above Ground Drainage, Specialist Finishes, Timber Frame & Studwork, Masonry & Blockwork ...) is left exactly as it is.
+// "Quotes always use the new calculators unless a phase has none" (Deon, 2026-11-18, and again 2026-12-01 for manual quotes and Take-off). Back Office still holds the OLD task-based sub-phases
+// (flat tasks with fixed rates) beside the newer calculator sub-phases for the same work. So an old sub-phase whose work a calculator covers (when the company's Back Office HAS that calculator):
+//   - is not offered anywhere a new line is started (the quote's Add sub-phase and library lists, Job Templates, Take-off's lists, the AI quote's library);
+//   - is swapped for the calculator when a job type or a template would load it, or when the AI names it anyway.
+// Nothing is deleted: a quote or take-off already priced with an old sub-phase keeps it. A sub-phase with no calculator (Flashings, Above Ground Drainage, Boiler & Heating System,
+// Specialist Finishes, Timber Frame & Studwork, Masonry & Blockwork ...) is left exactly as it is.
 // Pure, no imports: tested in __tests__/ai-calc-first.test.ts.
 
 /** old task-based sub-phase (by canonical id) -> the calculator sub-phase(s) that now price that work, in order of preference */
@@ -61,7 +63,41 @@ export const OLD_TO_CALC: Record<string, string[]> = {
   'demo-waste': ['demo-waste-skips-calc'],
 }
 
-export interface SubPhaseLite { name: string; canonical_id?: string | null }
+/** The ids of the company's sub-phases that a calculator the company has now prices: not offered for anything new. Worked out by built-in id, so a renamed sub-phase and two of the same name are told apart. */
+export function replacedSubPhaseIds(subPhases: { id: string; canonical_id?: string | null; active?: boolean | null }[]): Set<string> {
+  const have = new Set<string>()
+  for (const s of subPhases) if (s.canonical_id && s.active !== false) have.add(s.canonical_id)
+  const out = new Set<string>()
+  for (const s of subPhases) if (s.canonical_id && OLD_TO_CALC[s.canonical_id]?.some(c => have.has(c))) out.add(s.id)
+  return out
+}
+
+/** The same for rows shaped like the quote's Phases & Tasks lists */
+export function withoutReplacedRows<T extends { subPhaseId: string; canonicalId?: string | null }>(rows: T[]): T[] {
+  const gone = replacedSubPhaseIds(rows.map(r => ({ id: r.subPhaseId, canonical_id: r.canonicalId })))
+  return rows.filter(r => !gone.has(r.subPhaseId))
+}
+
+/** Old sub-phases whose work is split between two calculators: a job type or template that had one gets both */
+const SPLIT_WORK = new Set(['drain-underground', 'demo-external-demo'])
+
+/** The rows a job type or a template asks for, with each old one swapped for its calculator (once, however many old rooms asked for it), in Phases & Tasks order. `all` is every sub-phase the company has. */
+export function swapForCalculators<T extends { subPhaseId: string; canonicalId?: string | null }>(wanted: T[], all: T[]): T[] {
+  const byCanon = new Map<string, T>()
+  for (const r of all) if (r.canonicalId && !byCanon.has(r.canonicalId)) byCanon.set(r.canonicalId, r)
+  const out = new Map<string, T>()
+  for (const r of wanted) {
+    const targets = r.canonicalId ? OLD_TO_CALC[r.canonicalId] ?? [] : []
+    const found = targets.map(c => byCanon.get(c)).filter((x): x is T => !!x)
+    const use = found.length === 0 ? [r] : SPLIT_WORK.has(r.canonicalId as string) ? found : [found[0]]
+    for (const u of use) out.set(u.subPhaseId, u)
+  }
+  const order = new Map(all.map((r, i) => [r.subPhaseId, i] as const))
+  return Array.from(out.values()).sort((a, b) => (order.get(a.subPhaseId) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.subPhaseId) ?? Number.MAX_SAFE_INTEGER))
+}
+
+export interface SubPhaseLite { name: string; canonical_id?: string | null; /** the main phase's name, to tell apart two sub-phases of one name ('Kitchen' is under Electrics and under Plumbing) */ parent?: string }
+const withParent = (parent: string, name: string) => `${parent}\u0000${name}`
 
 /** Which old sub-phases (by NAME, which is how the library and the AI's answer are keyed) to hide, and which calculator sub-phase (by name) replaces each.
  *  A name is hidden only when EVERY sub-phase of that name is an old one with a calculator the company has ('Kitchen' exists under both Electrics and Plumbing). */
@@ -77,6 +113,12 @@ export function oldPhasesToHide(subPhases: SubPhaseLite[]): Map<string, string> 
     else blocked.add(s.name)
   }
   for (const n of blocked) replacement.delete(n)
+  // the same name under two main phases goes to each phase's own calculator
+  for (const s of subPhases) {
+    if (!s.parent || !replacement.has(s.name)) continue
+    const calc = (s.canonical_id ? OLD_TO_CALC[s.canonical_id] : undefined)?.map(id => byCanon.get(id)).find(Boolean)
+    if (calc) replacement.set(withParent(s.parent, s.name), calc.name)
+  }
   return replacement
 }
 
@@ -89,7 +131,7 @@ export function redirectOldPhases<T extends AiPhaseLite>(phases: T[], replacemen
   const have = new Set(phases.filter(p => !replacement.has(p.phase)).map(p => p.phase))
   const out: T[] = []
   for (const p of phases) {
-    const to = replacement.get(p.phase)
+    const to = (p.parentPhase ? replacement.get(withParent(p.parentPhase, p.phase)) : undefined) ?? replacement.get(p.phase)
     if (!to) { out.push(p); continue }
     swapped.push({ from: p.phase, to })
     if (have.has(to)) continue

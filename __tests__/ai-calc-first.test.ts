@@ -4,8 +4,11 @@
  * Run with:   npx tsx __tests__/ai-calc-first.test.ts
  */
 
-import { OLD_TO_CALC, oldPhasesToHide, redirectOldPhases } from '../lib/ai-calc-first'
+import { OLD_TO_CALC, oldPhasesToHide, redirectOldPhases, replacedSubPhaseIds, swapForCalculators, withoutReplacedRows } from '../lib/ai-calc-first'
 import { BUILT_ASSEMBLY_CANONICAL_IDS } from '../lib/built-assembly-ids'
+import { ALL_PHASE_SUBPHASES } from '../lib/phase-tasks'
+import { fetchQuoteDefaults } from '../lib/back-office-queries'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 let ok = 0, bad = 0
 const t = (n: string, c: boolean, x?: unknown) => { c ? ok++ : (bad++, console.log('FAIL', n, x ?? '')) }
@@ -72,5 +75,47 @@ t('the same old phase named twice becomes one calculator line', twiceOld.phases.
 t('nothing to hide leaves the answer as it is', redirectOldPhases(answer, new Map(), parentOf).phases.length === 4)
 t('the input is not changed', answer[1].phase === 'Internal Wall Plastering' && answer[1].selectedTasks!.length === 2)
 
-console.log(`ai calc first: ${ok} ok, ${bad} failed`)
-if (bad > 0) process.exit(1)
+// ── two sub-phases of one name under two main phases each go to their own calculator ──
+const named = oldPhasesToHide([
+  { name: 'Kitchen', canonical_id: 'elec-kitchen', parent: 'Electrics' }, { name: 'Kitchen', canonical_id: 'plumb-kitchen', parent: 'Plumbing & Heating' },
+  { name: 'Electrical Installation (by room)', canonical_id: 'elec-install', parent: 'Electrics' }, { name: 'Plumbing Installation (by room)', canonical_id: 'plumb-install', parent: 'Plumbing & Heating' },
+])
+const both = redirectOldPhases([{ parentPhase: 'Plumbing & Heating', phase: 'Kitchen' }, { parentPhase: 'Electrics', phase: 'Kitchen' }], named, {})
+t('the plumbing Kitchen goes to the plumbing calculator, not electrics', both.phases.map(p => p.phase).join() === 'Plumbing Installation (by room),Electrical Installation (by room)', both.phases)
+
+// ── what is not offered for new work, by id ──
+const co = ALL_PHASE_SUBPHASES.map(s => ({ id: 'id-' + s.id, canonical_id: s.id, name: s.name, phase: s.phase }))
+const gone = replacedSubPhaseIds(co)
+const plumbLeft = co.filter(s => s.phase === 'Plumbing & Heating' && !gone.has(s.id)).map(s => s.canonical_id)
+t('plumbing offers the calculators and Boiler only', plumbLeft.join() === 'plumb-boiler-heating,plumb-install,plumb-heating-plant,plumb-ufh,plumb-pipework', plumbLeft)
+t('a company without the plumbing calculator keeps its room lists', !replacedSubPhaseIds(co.filter(s => s.canonical_id !== 'plumb-install')).has('id-plumb-fam-bath'))
+t('a calculator that is switched off does not hide the old list', !replacedSubPhaseIds(co.map(s => ({ ...s, active: s.canonical_id !== 'plumb-install' }))).has('id-plumb-fam-bath'))
+t('a sub-phase of the company is never hidden',!replacedSubPhaseIds([...co, { id: 'mine', canonical_id: null }]).has('mine'))
+t('no calculator is ever hidden', co.every(s => !BUILT_ASSEMBLY_CANONICAL_IDS.has(s.canonical_id) || !gone.has(s.id)))
+
+// ── loading a job type or a template ──
+const rows = ALL_PHASE_SUBPHASES.map(s => ({ subPhaseId: 'id-' + s.id, canonicalId: s.id as string | null }))
+const pick = (...ids: string[]) => rows.filter(r => ids.includes(r.canonicalId as string))
+const out = (...ids: string[]) => swapForCalculators(pick(...ids), rows).map(r => r.canonicalId)
+t('seven plumbing rooms become one plumbing calculator, Boiler stays', out('plumb-kitchen', 'plumb-utility', 'plumb-fam-bath', 'plumb-bath-2', 'plumb-ensuite-1', 'plumb-ensuite-2', 'plumb-cloakroom', 'plumb-boiler-heating').join() === 'plumb-boiler-heating,plumb-install', out('plumb-kitchen', 'plumb-boiler-heating'))
+t('a calculator already there is not repeated', out('plumb-fam-bath', 'plumb-install').join() === 'plumb-install')
+t('underground drainage becomes both of its calculators', out('drain-underground').join() === 'drain-runs,drain-chambers-gullies', out('drain-underground'))
+t('timber frame wall becomes one calculator', out('ew-timber-frame').length === 1)
+t('a swapped line lands in Phases & Tasks order', out('tile-wall', 'plaster-internal').join() === 'plaster-rooms,tile-wall-rooms', out('tile-wall', 'plaster-internal'))
+t('nothing to swap is left alone', out('roof-flashings', 'plumb-boiler-heating').join() === 'roof-flashings,plumb-boiler-heating')
+t('without the calculator the old line loads', swapForCalculators(pick('tile-wall'), rows.filter(r => r.canonicalId !== 'tile-wall-rooms')).map(r => r.canonicalId).join() === 'tile-wall')
+t('the library list drops the old ones', withoutReplacedRows(rows).every(r => !(r.canonicalId! in OLD_TO_CALC)))
+
+// ── a manual quote started from a job type, end to end with a stand-in database ──
+const tables: Record<string, Record<string, unknown>[]> = {
+  bo_phases: [{ id: 'P', name: 'Plumbing & Heating', job_types: [] }, { id: 'Q', name: 'Not this job', job_types: ['New Build'] }],
+  bo_sub_phases: ALL_PHASE_SUBPHASES.filter(s => s.phase === 'Plumbing & Heating').map(s => ({ id: 'id-' + s.id, phase_id: 'P', name: s.name, canonical_id: s.id, markup_pct: s.markupPct })),
+  bo_tasks: ALL_PHASE_SUBPHASES.filter(s => s.phase === 'Plumbing & Heating').flatMap(s => s.tasks.map(k => ({ id: 't-' + k.id, sub_phase_id: 'id-' + s.id, name: k.name }))),
+}
+const fake = { from: (n: string) => { const q: Record<string, unknown> = {}; q.select = () => q; q.eq = () => q; q.order = () => Promise.resolve({ data: tables[n] }); return q } } as unknown as SupabaseClient
+fetchQuoteDefaults(fake, 'u', 'Rear Extension').then(r => {
+  t('a new manual quote gets Boiler and the plumbing calculator, no room price lists', r.map(x => x.subPhaseName).join() === 'Boiler & Heating System,Plumbing Installation (by room)', r.map(x => x.subPhaseName))
+  t('the calculator line carries its id so it opens', r[1]?.canonicalId === 'plumb-install' && r[1]?.subPhaseId === 'id-plumb-install' && r[1]?.tasks.length === 0)
+  console.log(`ai calc first: ${ok} ok, ${bad} failed`)
+  if (bad > 0) process.exit(1)
+})

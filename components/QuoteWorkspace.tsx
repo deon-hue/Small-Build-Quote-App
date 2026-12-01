@@ -31,6 +31,7 @@ import { SharedWallAreasProvider } from '@/components/TilingShareContext'
 import { sharedWallRoomsFrom, sharedPrepFloorsFrom } from '@/lib/tiling-share'
 import { assemblyLinesToItems, profitPctOf } from '@/lib/assembly-quote-items'
 import { isRetiredSubPhase } from '@/lib/retired-subphases'
+import { replacedSubPhaseIds } from '@/lib/ai-calc-first'
 
 // ── IDs ────────────────────────────────────────────────────────────────────────
 let _id = Date.now()
@@ -2757,7 +2758,8 @@ export default function QuoteWorkspace({ phases, markup, vatOn = true, isLocked 
             <div style={{ overflowY: 'auto', flex: 1, padding: '8px 0' }}>
               {(() => {
                 const q = pickerSearch.toLowerCase()
-                const filtered = boSubPhases.filter(sp => !isRetiredSubPhase(sp.canonical_id) && (!q || sp.name.toLowerCase().includes(q)))
+                const replaced = replacedSubPhaseIds(boSubPhases)   // old price lists that a calculator now prices
+                const filtered = boSubPhases.filter(sp => !isRetiredSubPhase(sp.canonical_id) && !replaced.has(sp.id) && (!q || sp.name.toLowerCase().includes(q)))
                 // The Back Office phase this quote phase is: from the sub-phases already in it (the one most of them come from), else by its name
                 // ("Decoration", or an older "Phase 11 – Decoration")
                 const inThisPhase = phases.filter(p => (p.parentPhase || '(No Phase)') === subPhasePicker.mainPhase)
