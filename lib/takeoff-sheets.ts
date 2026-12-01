@@ -4,6 +4,7 @@
 // The project's own `calibration` is always the ACTIVE sheet's scale, so every measurement already in the screen keeps working unchanged; switching sheets swaps it. A drawing with no sheetId (drawn
 // before there were sheets) belongs to the first sheet. When the first plan is added, anything already drawn is stamped with that sheet's id, so deleting a sheet later never adopts another's drawings.
 
+import type { PlanSymbol } from './layout-symbols'
 import type { TakeoffProject, TakeoffSheet, TakeoffLevel, DrawnElement, TakeoffItem, ScaleCalibration } from './takeoff-types'
 import type { RoomLabel, DrawnRoomShape, RoomEdge } from './rooms-from-walls'
 import type { Guide } from './guides'
@@ -209,10 +210,10 @@ export function parsePageList(text: string, total: number): number[] | null {
 
 const stampPoints = (pts: ElectricPoint[] | undefined, id: string): ElectricPoint[] | undefined => (pts ? pts.map(pt => (pt.sheetId ? pt : { ...pt, sheetId: id })) : pts)
 const stampPlumb = <T extends { sheetId?: string }>(pts: T[] | undefined, id: string): T[] | undefined => (pts ? pts.map(pt => (pt.sheetId ? pt : { ...pt, sheetId: id })) : pts)
-type PlumbThings = { plumbPoints?: PlumbPoint[]; plumbPipes?: PlumbPipe[]; drainPoints?: DrainPoint[]; kitchenRuns?: KitchenRun[]; kitchenPoints?: KitchenPoint[] }
+type PlumbThings = { plumbPoints?: PlumbPoint[]; plumbPipes?: PlumbPipe[]; drainPoints?: DrainPoint[]; kitchenRuns?: KitchenRun[]; kitchenPoints?: KitchenPoint[]; planSymbols?: PlanSymbol[] }
 // the plumbing fittings and pipes, the drainage chambers and gullies, and the kitchen runs and appliances, are kept on the same kind of summary item and belong to a sheet and a level the same way
-const hasPlaced = (it: PlumbThings) => !!(it.plumbPoints || it.plumbPipes || it.drainPoints || it.kitchenRuns || it.kitchenPoints)
-const mapPlumb = <I extends PlumbThings>(it: I, f: <T extends { sheetId?: string; levelId?: string }>(l: T[]) => T[]): I => (hasPlaced(it) ? { ...it, ...(it.plumbPoints ? { plumbPoints: f(it.plumbPoints) } : {}), ...(it.plumbPipes ? { plumbPipes: f(it.plumbPipes) } : {}), ...(it.drainPoints ? { drainPoints: f(it.drainPoints) } : {}), ...(it.kitchenRuns ? { kitchenRuns: f(it.kitchenRuns) } : {}), ...(it.kitchenPoints ? { kitchenPoints: f(it.kitchenPoints) } : {}) } : it)
+const hasPlaced = (it: PlumbThings) => !!(it.plumbPoints || it.plumbPipes || it.drainPoints || it.kitchenRuns || it.kitchenPoints || it.planSymbols)
+const mapPlumb = <I extends PlumbThings>(it: I, f: <T extends { sheetId?: string; levelId?: string }>(l: T[]) => T[]): I => (hasPlaced(it) ? { ...it, ...(it.plumbPoints ? { plumbPoints: f(it.plumbPoints) } : {}), ...(it.plumbPipes ? { plumbPipes: f(it.plumbPipes) } : {}), ...(it.drainPoints ? { drainPoints: f(it.drainPoints) } : {}), ...(it.kitchenRuns ? { kitchenRuns: f(it.kitchenRuns) } : {}), ...(it.kitchenPoints ? { kitchenPoints: f(it.kitchenPoints) } : {}), ...(it.planSymbols ? { planSymbols: f(it.planSymbols) } : {}) } : it)
 
 /** Adds sheets after any that exist. The first time (no sheets yet) the existing drawings and electrical points are stamped as the first sheet's, and the first new sheet takes the project's current
  *  scale (it was measured at that scale). The last added sheet becomes the one showing. */

@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T21:00:00+00:00',
+    title: 'Take-off: symbols for kitchens, bathrooms and furniture',
+    detail: 'A new Symbols tool puts kitchen units, appliances, bathroom fittings, sofas, tables, beds, wardrobes and desks on the plan at standard sizes. Near a wall a symbol sits against it, and units butt up to each other. Pick one to change its size, turn it, mirror it, copy it or delete it. Each is a drawing only until you tick Include in the price: kitchen items then count in the Kitchen Installation calculator and bathroom items in the Plumbing calculator. Furniture is never priced.',
+  },
+  {
     at: '2026-12-01T18:00:00+00:00',
     title: 'Take-off: see a file before using it as the plan',
     detail: 'When you load a plan from customer or lead files, rest the mouse on a file and a picture of it comes up beside the list (a photo, or the first page of a PDF, with the number of pages). The eye button opens it big, which is also the way on a tablet.',
