@@ -109,9 +109,11 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
 
   // Points placed on the Take-off plan feed the rooms' counts (see mergePlanRooms): a count follows the plan until it is typed over
   const planKey = JSON.stringify(planRooms ?? null)
+  // rooms taken off the calculator that the plan still has points in: they are not made again (shown under Rooms with a way to put them back)
+  const [droppedRooms, setDroppedRooms] = useState<string[]>(is?.droppedRooms ?? [])
   useEffect(() => {
     if (!planRooms) return
-    setRooms(prev => mergePlanRooms(prev, planRooms, (n, typeId) => newRoom(typeId, 0, n)))
+    setRooms(prev => mergePlanRooms(prev, planRooms, (n, typeId) => newRoom(typeId, 0, n), droppedRooms))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planKey])
   // Consumer units on the plan feed their counts the same way (see mergePlanHouse)
@@ -150,7 +152,19 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
   // A room from the Take-off plan: its name and the usual points for its kind. Points placed on the plan in a room of that name count in it (their counts replace the usual ones for those kinds of point).
   const sameRoomName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
   const planRoomAdded = (pr: PlanRoomInfo) => rooms.some(r => r.planRoomId === pr.id || (r.planName !== undefined && sameRoomName(r.planName, pr.name)))
+  function removeRoom(rm: ElectricsRoom) {
+    setRooms(p => p.filter(x => x.id !== rm.id))
+    // a room that follows the plan would come straight back the next time the plan changes: remember it was taken off
+    const n = (rm.planName ?? '').trim().toLowerCase()
+    if (n) setDroppedRooms(p => (p.includes(n) ? p : [...p, n]))
+  }
+  function putRoomBack(n: string) {
+    setDroppedRooms(p => p.filter(x => x !== n))
+    const pr = planRooms?.find(p => sameRoomName(p.name, n))
+    if (pr) setRooms(p => mergePlanRooms(p, planRooms!, (nm, typeId) => newRoom(typeId, 0, nm), droppedRooms.filter(x => x !== n)))
+  }
   function addPlanRooms(list: PlanRoomInfo[]) {
+    setDroppedRooms(p => p.filter(x => !list.some(pr => sameRoomName(pr.name, x))))
     setRooms(p => {
       const have = (pr: PlanRoomInfo) => p.some(r => r.planRoomId === pr.id || (r.planName !== undefined && sameRoomName(r.planName, pr.name)))
       const made = list.filter(pr => !have(pr)).map(pr => ({ ...newRoom(electricsKindFor(pr.kind), 0), name: pr.name, planName: pr.name, planRoomId: pr.id }))
@@ -256,7 +270,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
         {r && <MaterialsListButtons qty={qty} lines={scheduleLines} title={`${name} — schedule of points`} location={location} description={description} compact />}
         {onSave && r && (
           <button onClick={() => onSave({ name, qty, location, description, detail, lines: [...enabledMaterialLines, ...labourCostedLines, ...(profitLine ? [profitLine] : [])],
-            state: { rooms, wholeHouse, planHouse, houseTyped, jobSituationId, situations, pointRates, fittingRates, wholeHouseRates, profitPct, rateOverrides, disabledLayerIds: Array.from(disabledLayerIds), labourLines, miscMaterialLines, name, location, qty, descriptionOverride, detailOverride } })}
+            state: { rooms, wholeHouse, planHouse, houseTyped, droppedRooms, jobSituationId, situations, pointRates, fittingRates, wholeHouseRates, profitPct, rateOverrides, disabledLayerIds: Array.from(disabledLayerIds), labourLines, miscMaterialLines, name, location, qty, descriptionOverride, detailOverride } })}
             title="Replace this sub-phase's cost items with this calculation's costed lines"
             style={{ background: '#16a34a', border: 'none', borderRadius: 6, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: '6px 12px' }}>💾 Save &amp; Price</button>
         )}
@@ -297,6 +311,13 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
             <span style={{ fontSize: 10.5, color: '#94a3b8' }}>A new room comes with its usual points — change the numbers to suit.</span>
           </div>
 
+          {droppedRooms.length > 0 && (
+            <div style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '5px 9px', marginBottom: 8 }}>
+              Taken off the calculator, so the points placed in {droppedRooms.length === 1 ? 'it are' : 'them are'} not priced:{' '}
+              {droppedRooms.map((n, i) => <span key={n}>{i > 0 && ', '}<strong style={{ textTransform: 'capitalize' }}>{n}</strong> <button type="button" onClick={() => putRoomBack(n)} style={{ background: 'none', border: 'none', color: '#0369a1', cursor: 'pointer', fontSize: 11, padding: 0, textDecoration: 'underline' }}>put back</button></span>)}
+            </div>
+          )}
+
           {rooms.length === 0 && (
             <div style={{ fontSize: 12, color: '#64748b', background: '#fff', border: '1px dashed #bae6fd', borderRadius: 6, padding: '14px 12px', marginBottom: 10 }}>
               No rooms yet. Pick a kind of room above and press <strong>+ Add room</strong>. The testing and certificate is already in the price.
@@ -326,8 +347,8 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
                     ))}
                   </div>
                   <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{fmt(roomCost)}</span>
-                  <button type="button" onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room"
-                    style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                  <button type="button" onClick={() => removeRoom(rm)} title="Take this room off the calculator (it is not priced)"
+                    style={{ background: '#fff', border: '1px solid #fca5a5', borderRadius: 4, color: '#dc2626', cursor: 'pointer', fontSize: 11, fontWeight: 600, padding: '3px 8px' }}>Remove room</button>
                 </div>
 
                 {rm.mode === 'days' ? (

@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T09:00:00+00:00',
+    title: 'Remove a room in the Electrical installation calculator',
+    detail: 'Each room in the Electrical installation (by room) calculator now has a clear "Remove room" button beside its price (it used to be a tiny ×). A room that follows points placed on the Take-off plan used to come back the next time the plan changed; now it stays off, and a note under Rooms lists what you took off with a "put back" link.',
+  },
+  {
     at: '2026-12-02T18:00:00+00:00',
     title: 'Clients no longer see "(calculator)" or "(from take-off)" on a phase',
     detail: 'Some sub-phase names carry a mark for you: "(calculator)" on the Demolition calculators, and "(from take-off)" when a take-off is sent into a quote that already has a sub-phase of that name. Your client now sees the name without the mark, on the quote (online, PDF, portal and print), the contract schedule, the payment plan, the build plan and invoices made from the quote. You still see the mark on your own screens.',
