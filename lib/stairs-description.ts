@@ -10,6 +10,8 @@ export interface StairsDescriptionStair {
   location: string
   /** plain phrases from the engine: "a softwood straight flight, 13 risers ... supplied and fitted", "timber spindle balustrade along one side of the stair" (the staircase itself comes first) */
   parts: string[]
+  /** the stairs are there already: there is no staircase phrase, the parts are all of what is added to them */
+  existing?: boolean
   /** a balustrade priced piece by piece (the engine's StairBalWords): its phrase in `parts` is written again from the pieces still priced. The glass or spindles are the first piece. */
   bal?: { phrase: string; head: string; where: string; note: string; pieces: { keys: string[]; words: string }[] }
 }
@@ -41,6 +43,8 @@ const ITEMS: [string, string][] = [
 const PLURAL = new Set(['string', 'tread', 'winder', 'riser', 'spindle', 'newel', 'bracket', 'gpanel', 'fglass', 'gpost', 'clamp', 'gseal', 'cspindle', 'mfit'])
 const BALUSTRADE = /^(timber spindle|glass panel|stainless steel rod|post and glass|frameless glass|framed glass|chrome spindle) balustrade /
 const isWallRail = (p: string) => p.startsWith('a handrail on the wall side')
+/** the engine's NEWELS_KEPT: nobody supplies what is already there */
+const KEPT = 'the existing newel posts kept'
 /** the engine marks what the client supplies in the phrase itself: all of it, or (a balustrade of mixed supply) a part of it */
 const theirs = (p: string) => p.includes('supplied by the client')
 const partTheirs = (p: string) => p.includes('the client supplies the')
@@ -58,7 +62,7 @@ function staircasePart(p: string, has: Gone, gone: Gone): string[] {
   return [out]
 }
 /** A balustrade, handrail or underside phrase with what is unticked taken out */
-function otherPart(p: string, gone: Gone): string[] {
+function otherPart(p: string, gone: Gone, noNewPosts = false): string[] {
   if (isWallRail(p)) return gone('wallrail') ? [] : [p]
   if (p.startsWith('the underside boarded')) return gone('soffit') ? [] : [p]
   const m = BALUSTRADE.exec(p)
@@ -66,7 +70,7 @@ function otherPart(p: string, gone: Gone): string[] {
   if (m[1] === 'glass panel') return gone('glass') ? [] : [p]
   if (!gone(m[1] === 'timber spindle' ? 'spindle' : 'rods')) return [p]
   // the infill is not priced: name only the pieces of it that are
-  const left = (m[1] === 'timber spindle' ? [!gone('handrail') && 'handrail', !gone('baserail') && 'base rail', !gone('newel') && 'newel posts'] : [!gone('newel') && 'newel posts']).filter(Boolean) as string[]
+  const left = (m[1] === 'timber spindle' ? [!gone('handrail') && 'handrail', !gone('baserail') && 'base rail', !noNewPosts && !gone('newel') && 'newel posts'] : [!noNewPosts && !gone('newel') && 'newel posts']).filter(Boolean) as string[]
   return left.length ? [p.replace(BALUSTRADE, `${list(left)} `)] : []
 }
 
@@ -88,10 +92,13 @@ function priced(i: StairsDescriptionInput) {
   const gone = (s: StairsDescriptionStair, key: string) => has(s, key) && out.has(`${key}|${s.id}`)
   const anyGone = !!c && c.ids.some(id => out.has(id))
   const worded = i.stairs.map(s => {
-    let main = !s.parts.length ? [] : anyGone ? staircasePart(s.parts[0], k => has(s, k), k => gone(s, k)) : [s.parts[0]]
+    let main = !s.parts.length || s.existing ? [] : anyGone ? staircasePart(s.parts[0], k => has(s, k), k => gone(s, k)) : [s.parts[0]]
     // a staircase we fit but do not supply is not called "supplied and fitted"
     if (!!c && !!s.id && supplied.has(`kit|${s.id}`)) main = main.map(p => p.replace(', supplied and fitted', ', fitted (supply not included)').replace(', fitted by us', ', fitted by us (supply not included)'))
-    const rest = anyGone ? s.parts.slice(1).flatMap(p => (s.bal && p === s.bal.phrase ? pieceWords(s.bal, k => has(s, k), k => gone(s, k)) : otherPart(p, k => gone(s, k)))) : s.parts.slice(1)
+    const added = s.parts.slice(s.existing ? 0 : 1)
+    let rest = anyGone ? added.flatMap(p => (s.bal && p === s.bal.phrase ? pieceWords(s.bal, k => has(s, k), k => gone(s, k)) : otherPart(p, k => gone(s, k), added.includes(KEPT)))) : added
+    // old posts are only said to be kept while a balustrade is still claimed
+    if (!rest.some(p => BALUSTRADE.test(p))) rest = rest.filter(p => p !== KEPT)
     return { stair: { ...s, parts: [...main, ...rest] }, main, rest }
   })
   const listed = worded.filter(w => w.stair.parts.length > 0)
@@ -116,35 +123,45 @@ function priced(i: StairsDescriptionInput) {
     // handrails: a balustrade, a rail on the wall, or a spiral kit with its own
     handrails: balustrade || wallRail || everything.some(p => p.includes('handrail')),
     // who supplies what is fitted (the underside boarding is ours)
-    anyTheirs: everything.some(p => theirs(p) || partTheirs(p)), anyOurs: everything.some(p => !theirs(p)),
+    anyTheirs: everything.some(p => theirs(p) || partTheirs(p)), anyOurs: everything.some(p => !theirs(p) && p !== KEPT),
+    // every staircase on the job is one that is there already
+    allExisting: i.stairs.length > 0 && i.stairs.every(s => s.existing), anyExisting: i.stairs.some(s => s.existing),
   }
 }
 
 export function describeStairsShort(i: StairsDescriptionInput): string {
   const p = priced(i)
   if (p.stairs.length === 0) return p.notIncluded.length ? 'Stair work: see what is not included.' : 'Staircase and balustrade.'
+  const added = p.balustrade ? 'Balustrade' : p.wallRail ? 'Handrail' : null
   const what = p.stair
     ? p.balustrade ? 'Staircase and balustrade' : p.wallRail ? 'Staircase and handrail' : 'Staircase'
-    : p.balustrade ? 'Balustrade' : p.wallRail ? 'Handrail' : 'Stair work'
+    : p.allExisting ? `${added ?? 'Work'} to the existing stairs` : added ?? 'Stair work'
   const supply = p.shortSupply.length ? ` (supply of ${p.shortSupply.length > 3 ? 'some materials' : list(p.shortSupply)} not included)` : ''
   return `${what}: ${list(p.stairs.map(nameOf))}${supply}.`
 }
 
 export function describeStairs(i: StairsDescriptionInput): string {
   const p = priced(i)
-  const notIncluded = `Not included: ${p.notIncluded.map(x => `${x}, `).join('')}the stairwell opening and the trimming of the floor, taking out the old staircase, plastering the underside, floor finishes, painting and decorating, or making good.`
+  const rest = p.allExisting
+    ? 'taking out any old balustrade or handrail, repairs or alterations to the existing stairs'
+    : `the stairwell opening and the trimming of the floor, taking out the old staircase${p.anyExisting ? ' or any old balustrade' : ''}`
+  const notIncluded = `Not included: ${p.notIncluded.map(x => `${x}, `).join('')}${rest}, plastering the underside, floor finishes, painting and decorating, or making good.`
   if (p.stairs.length === 0) return p.notIncluded.length ? notIncluded : 'Staircase and balustrade.'
   const what = list([p.stair && 'staircase', p.balustrade ? 'balustrade' : p.wallRail && 'handrail'].filter(Boolean) as string[])
   const allTheirs = p.anyTheirs && !p.anyOurs
   const verb = p.anySupply || allTheirs ? 'Fit' : 'Supply and fit'
   const who = allTheirs ? ', supplied by the client' : !p.anySupply && p.anyTheirs ? ' (fit only what the client supplies)' : ''
   const head = !what ? 'Joinery work to the stairs below.'
+    : p.allExisting ? `${verb} the ${what} below to the existing stairs${who}, measured on site and fixed to the stairs and the structure.`
     : `${verb} the ${what} below${who}, ${p.stair ? 'set to the floor-to-floor height on site and fixed to the structure' : 'fixed to the structure'}.`
   const lines: string[] = [head]
-  for (const s of p.stairs) lines.push(`${nameOf(s)}: ${s.parts.join('; ')}.`)
-  if (i.anyClientSupplied) lines.push('Where the client supplies the staircase or balustrade, we fit it only: the size, the rise and the delivery are to be confirmed before work starts.')
+  for (const s of p.stairs) lines.push(`${nameOf(s)}${s.existing && !p.allExisting ? ', existing stairs' : ''}: ${s.parts.join('; ')}.`)
+  if (i.anyClientSupplied) lines.push(p.allExisting
+    ? 'Where the client supplies the balustrade or handrail, we fit it only: the sizes and the delivery are to be confirmed before work starts.'
+    : 'Where the client supplies the staircase or balustrade, we fit it only: the size, the rise and the delivery are to be confirmed before work starts.')
   if (i.occupied) lines.push('The house is lived in: floors and furniture are protected and the work is cleared up each day.')
   if (p.stair) lines.push(`The ${list(['rise', 'going', 'pitch', 'headroom', ...(p.handrails ? ['handrails'] : [])])} are set out to Part K of the Building Regulations; the Building Control officer inspects the staircase.`)
+  else if (p.allExisting && (p.balustrade || p.wallRail)) lines.push(`The new ${p.balustrade ? 'guarding and handrails are' : 'handrail is'} set out to Part K of the Building Regulations.`)
   lines.push(notIncluded)
   return lines.join('\n')
 }

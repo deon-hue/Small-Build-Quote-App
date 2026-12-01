@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-02T12:00:00+00:00',
+    title: 'A balustrade on its own, for stairs that are there already',
+    detail: 'In the Staircase & Balustrade calculator, press "+ Balustrade only (existing stairs)", or tick "The stairs are there already" on a staircase. No staircase is priced: only the balustrade, handrails and any boarding. Type the measured length up the stair, and how many new newel posts you want (0 keeps the old ones). The quote wording says it is fitted to the existing stairs. Taking out the old balustrade is not priced.',
+  },
+  {
     at: '2026-12-02T09:00:00+00:00',
     title: 'Glass and chrome balustrades in the Staircase calculator',
     detail: 'The Staircase & Balustrade calculator has new balustrade styles: glass panels with metal posts and clamps, frameless glass in a base channel, glass in a timber handrail and base rail, and chrome spindles. Handrails can be polished chrome, brushed stainless steel, black metal, oak or timber to match, including the wall handrail. The glass or spindles, the rails and fittings, and the wall handrail can each be supplied by us or by the client. The older glass and rod choices price as before. All the new prices are samples to check against your own.',
