@@ -25,6 +25,8 @@ import { BUILT_ASSEMBLY_CANON_IDS, type AssemblyRenderOpts } from '@/lib/built-a
 import { priceCalculatorHeadless } from '@/components/ai-headless-pricing'
 import { WALL_MAKEUP_TO_SUBPHASE_CANONICAL } from '@/lib/built-assembly-ids'
 import SymbolsPanel from './components/SymbolsPanel'
+import WallViewModal, { type WallViewEntry } from './components/WallViewModal'
+import { roomFaces, wallNames, makeFace, faceAlong, faceLengthPx, itemsOnFace, openingsOnFace, sideWord, MIN_FACE_M, type FaceOpeningIn } from '@/lib/wall-elevation'
 import { inBox, connectedWalls, moveSelection, deleteSelection, copySelection, setEstimatedSelection, describeSelection, isWallPhase as isWallPhaseName, sameShift, type Selectable } from '@/lib/takeoff-select'
 import { LAYOUT_SYMBOL_BY_ID, layoutShapes, snapSymbol, besideOf, startSize, symbolPlumbPoints, addSymbolKitchens, type PlanSymbol, type SymbolCategory, type SymbolSize } from '@/lib/layout-symbols'
 import AssemblyItemPanel from './components/AssemblyWindow'
@@ -1066,6 +1068,8 @@ export default function TakeoffPage() {
   const [openMenu, setOpenMenu] = useState<null | 'phase' | 'more' | 'file' | 'view' | 'clear' | 'select'>(null)
   // several things selected at once (keys "kind:id", lib/takeoff-select.ts), and the box being dragged round some
   const [multi, setMulti] = useState<string[]>([])
+  // the wall view (one wall seen straight on): open or not, and what was picked on the plan when it was opened (the wall to start on)
+  const [wallView, setWallView] = useState<{ symbolId?: string | null; openingId?: string | null; elementId?: string | null; roomIdx?: number } | null>(null)
   const [selBox, setSelBox] = useState<{ a: TakeoffPoint; b: TakeoffPoint } | null>(null)
   const selSwallow = useRef(false)   // the click that follows a selection gesture does nothing else
   const [panelOpen, setPanelOpen] = useState(true)
@@ -2811,6 +2815,7 @@ export default function TakeoffPage() {
         paint={(sh, k) => symShape(sh, k)}
         doubleKitchen={symbolKitchenCount > 0 && kitchenOwn} doubleBathroom={symbolPlumb.length > 0 && plumbOwn}
         shown={viewSymbols} onShow={() => setViewSymbols(true)}
+        onWallView={() => openWallView()}
       />
     )
   }
@@ -3097,7 +3102,7 @@ export default function TakeoffPage() {
   // ── Rooms made from the walls ─────────────────────────────────────────────
   // Every wall (joined where they meet, at real thickness) and the gap of every door and window is filled in on a fine grid; the enclosed empty space is a room (lib/rooms-from-walls.ts). Names are kept on the sheet.
   const shadeRooms = viewRooms || tool === 'room' || tool === 'plumb' || !!assemblyWindowItemId   // (a calculator being open needs them too)
-  const roomsOn = shadeRooms || viewDimIn || viewRoomSize || tool === 'symbol' || planSymbols.some(q => q.priced) || (plumbPoints.length > 0 && activePhase === 'Plumbing & Heating')                          // the rooms are also needed to write the inside lengths and room sizes
+  const roomsOn = shadeRooms || viewDimIn || viewRoomSize || tool === 'symbol' || !!wallView || planSymbols.some(q => q.priced) || (plumbPoints.length > 0 && activePhase === 'Plumbing & Heating')                          // the rooms are also needed to write the inside lengths and room sizes
   const roomLabels = roomLabelsOf(project)
   // the rooms are worked out a moment after the last change to the walls (not on every mouse move of a drag)
   const [roomTick, setRoomTick] = useState(0)
@@ -3903,6 +3908,7 @@ export default function TakeoffPage() {
         colourOf={i => { const r = roomData?.rooms[i]; return r?.drawnId ? shapeColour(roomShapesOf(project), r.drawnId) : roomInfos[i]?.kind && ROOM_KIND_BY_ID[roomInfos[i].kind!]?.wet ? '#0ea5e9' : '#22c55e' }}
         onColour={(i, colour) => { const id = roomData?.rooms[i]?.drawnId; if (id) setProject(p => setRoomShapes(p, roomShapesOf(p).map(s => (s.id === id ? { ...s, colour } : s)))) }}
         onDeleteDrawn={deleteDrawnRoom}
+        onWallView={i => openWallView({ roomIdx: i, symbolId: null, openingId: null, elementId: null })}
         coveredDrawn={roomData?.coveredDrawn.length ?? 0}
         onDeleteCovered={deleteCoveredDrawn}
         drawnSize={(() => {
@@ -6322,6 +6328,10 @@ export default function TakeoffPage() {
       // While a calculator window is open the drawing shortcuts are off: Delete/Backspace would
       // otherwise remove the selected wall from behind it, and Space would start panning. Escape
       // closes the window (which only hides it — nothing typed is lost).
+      if (wallView) {
+        if (e.key === 'Escape') setWallView(null)
+        return
+      }
       if (assemblyWindowItemId) {
         if (e.key === 'Escape') setAssemblyWindowItemId(null)
         return
@@ -7716,11 +7726,152 @@ export default function TakeoffPage() {
     )
   }
 
+  // ── The wall view: a wall seen straight on (lib/wall-elevation.ts) ──────────────────────────────────────
+  const openWallView = (hint: { symbolId?: string | null; openingId?: string | null; elementId?: string | null; roomIdx?: number } = {}) => {
+    setOpenMenu(null)
+    setWallView({ symbolId: selectedSymbolId, openingId: selectedOpeningId, elementId: selectedId, roomIdx: selectedRoomIdx, ...hint })
+  }
+
+  /** the doors, windows and structural openings on the showing sheet and level, where they are on their walls */
+  function wallViewOpenings(): FaceOpeningIn[] {
+    const els = elementsOnActiveSheet(project)
+    const out: FaceOpeningIn[] = []
+    for (const o of allPlaced) {
+      const el = els.find(e => e.id === o.wallId)
+      const g = el && wallGeometry(el)
+      const at = g ? pointAtDist(g.path, g.closed, o.distPx) : null
+      if (g && at) out.push({ id: o.id, ref: o.ref, kind: o.kind, widthMm: o.widthMm, heightMm: o.heightMm, sillMm: o.sillMm, centre: { x: at.x, y: at.y }, tangent: { x: at.tx, y: at.ty }, band: g.band })
+    }
+    return out
+  }
+
+  /** every wall there is to look at: each side of each room (from inside it), then the sides of walls that are in no room, then the outside of the house */
+  function wallViewEntries(): WallViewEntry[] {
+    const mpp = project.calibration.mpp
+    if (!(mpp > 0)) return []
+    const walls = elementsOnActiveSheet(project).filter(el => el.phase === 'External Walls' || el.phase === 'Internal Walls & Partitions')
+    const segs = (el: DrawnElement): [TakeoffPoint, TakeoffPoint][] => {
+      const pts = el.type === 'rect' ? cornersOf(el) : el.points
+      const n = el.type === 'line' ? pts.length - 1 : pts.length
+      return Array.from({ length: Math.max(0, n) }, (_, k) => [pts[k], pts[(k + 1) % pts.length]] as [TakeoffPoint, TakeoffPoint])
+    }
+    /** the height of the walls drawn along a face, m */
+    const heightAlong = (f: WallViewEntry['face']) => {
+      let best = 0
+      for (const el of walls) {
+        if (!segs(el).some(([p, q]) => faceAlong(f, p, q, mpp, 0.5) > 0)) continue
+        best = Math.max(best, project.items.find(it => it.elementId === el.id)?.wallHeight ?? 0)
+      }
+      return best
+    }
+    const mm = (m: number) => Math.round((m > 0 ? m : 2.4) * 1000)
+    const rooms: WallViewEntry[] = []
+    if (roomData && roomData.sheetId === viewKey(project)) {
+      const lines = [...insideFaces().segments, ...partitionFaces().segments]
+      roomData.rooms.forEach((room, i) => {
+        const info = roomInfos[i]
+        if (!info) return
+        const faces = roomFaces(room.polygon, lines, mpp)
+        const names = wallNames(faces)
+        const set = roomLabelIdx[i] >= 0 ? roomLabels[roomLabelIdx[i]]?.heightM : undefined
+        faces.forEach((face, k) => rooms.push({ key: `r:${i}:${k}`, group: info.name, name: names[k], face, heightMm: mm(set || heightAlong(face)), outline: room.polygon }))
+      })
+    }
+    // the sides of walls that no room shows
+    const loose: WallViewEntry[] = []
+    for (const el of walls) {
+      const g = wallGeometry(el)
+      if (!g) continue
+      segs(el).forEach(([p, q], k) => {
+        const l = Math.hypot(q.x - p.x, q.y - p.y)
+        if (l * mpp < MIN_FACE_M) return
+        const N = { x: -(q.y - p.y) / l, y: (q.x - p.x) / l }
+        for (const which of ['lo', 'hi'] as const) {
+          // the outside of an outside wall is listed with the outside of the house
+          if (el.phase === 'External Walls' && which === (g.band.inside === 1 ? 'lo' : 'hi')) continue
+          const off = g.band[which], s = which === 'hi' ? 1 : -1
+          const a = { x: p.x + N.x * off, y: p.y + N.y * off }, b = { x: q.x + N.x * off, y: q.y + N.y * off }
+          const face = makeFace(a, b, { x: N.x * s, y: N.y * s })
+          if (rooms.some(r => r.face.n.x * face.n.x + r.face.n.y * face.n.y > 0.9 && faceAlong(r.face, a, b, mpp, 0.12) > 0)) continue
+          loose.push({ key: `w:${el.id}:${k}:${which}`, group: 'Walls not in a room', name: `${labelOf(el)}${el.phase === 'External Walls' ? ' (inside face)' : which === 'lo' ? ' (side A)' : ' (side B)'}`, face, heightMm: mm(project.items.find(it => it.elementId === el.id)?.wallHeight ?? 0) })
+        }
+      })
+    }
+    // the outside of the house, each straight side from corner to corner
+    const outside: WallViewEntry[] = []
+    const pieces: { id: string; points: TakeoffPoint[]; closed: boolean; flip: boolean; group: string; reachPx?: number }[] = []
+    const kinds = new Map<string, NonNullable<ReturnType<typeof wallSpecFor>>>()
+    for (const el of walls) {
+      if (el.phase !== 'External Walls') continue
+      const w = wallSpecFor(el)
+      if (!w) continue
+      const group = `2-ext|${w.ref}|${JSON.stringify(w.spec.layers)}`
+      pieces.push({ id: el.id, points: el.type === 'rect' ? cornersOf(el) : el.points, closed: el.type !== 'line', flip: paintFlip(el, w), group, reachPx: (1.5 * totalMm(w.spec.layers)) / (mpp * 1000) })
+      kinds.set(group, w)
+    }
+    const found: WallViewEntry['face'][] = []
+    const finishes: string[] = []
+    for (const ch of chainWalls(pieces, 3)) {
+      const w = kinds.get(ch.group)
+      const band = w ? wallBand(ch.points, w.spec, mpp, { ref: w.ref, closed: ch.closed, flip: ch.flip }) : null
+      if (!band) continue
+      const outer = band.inside === 1 ? band.lo : band.hi, inner = band.inside === 1 ? band.hi : band.lo
+      const s = Math.sign(outer - inner) || 1
+      for (const [a, b] of mergeCollinearSides(offsetPolyline(ch.points, outer, ch.closed), ch.closed)) {
+        const l = Math.hypot(b.x - a.x, b.y - a.y)
+        if (l * mpp < MIN_FACE_M) continue
+        found.push(makeFace(a, b, { x: (-(b.y - a.y) / l) * s, y: ((b.x - a.x) / l) * s }))
+        finishes.push(w!.spec.layers[0]?.kind ?? 'render')   // the first layer is the outside face
+      }
+    }
+    // named for where each is on the plan: looking in from outside, the top wall is the one whose face points up the plan
+    const words = found.map(f => sideWord({ ...f, n: { x: -f.n.x, y: -f.n.y } }))
+    found.forEach((face, k) => {
+      const same = words.filter(q => q === words[k]).length
+      outside.push({ key: `o:${k}`, group: 'Outside of the house', name: words[k] + ' wall' + (same > 1 ? ' ' + words.slice(0, k + 1).filter(q => q === words[k]).length : ''), face, heightMm: mm(heightAlong(face)), outside: finishes[k] })
+    })
+    return [...rooms, ...loose, ...outside]
+  }
+
+  /** the wall to start on: the one the picked symbol, opening, wall or room is on, else the one with most on it */
+  function wallViewStart(entries: WallViewEntry[], openings: FaceOpeningIn[]): string | null {
+    if (!wallView || entries.length === 0) return null
+    const mpp = project.calibration.mpp
+    const on = entries.map(e => ({ e, items: itemsOnFace(e.face, symbolsShowing, mpp, e.heightMm), holes: openingsOnFace(e.face, openings, mpp, e.heightMm) }))
+    const score = (q: (typeof on)[number]) => q.items.length * 10 + q.holes.length + (q.e.key.startsWith('r:') ? 0.5 : 0) + faceLengthPx(q.e.face) * mpp * 0.001
+    const best = (list: typeof on) => list.sort((a, b) => score(b) - score(a))[0]?.e.key
+    const el = wallView.elementId ? project.elements.find(e => e.id === wallView.elementId) : undefined
+    const pts = el ? (el.type === 'rect' ? cornersOf(el) : el.points) : []
+    return (wallView.symbolId ? best(on.filter(q => q.items.some(i => i.id === wallView.symbolId && i.view === 'front'))) : undefined)
+      ?? (wallView.openingId ? best(on.filter(q => q.holes.some(h => h.id === wallView.openingId))) : undefined)
+      ?? (el ? best(on.filter(q => pts.slice(1).some((p, k) => faceAlong(q.e.face, pts[k], p, mpp, 0.5) > 0))) : undefined)
+      ?? (wallView.roomIdx !== undefined && wallView.roomIdx >= 0 ? best(on.filter(q => q.e.key.startsWith(`r:${wallView.roomIdx}:`))) : undefined)
+      ?? best([...on]) ?? null
+  }
+
+  function renderWallView() {
+    if (!wallView) return null
+    const mpp = project.calibration.mpp
+    const loading = mpp > 0 && (!roomData || roomData.sheetId !== viewKey(project))
+    const entries = loading ? [] : wallViewEntries()
+    const openings = wallViewOpenings()
+    return (
+      <WallViewModal
+        entries={entries} startKey={wallViewStart(entries, openings)} loading={loading}
+        symbols={symbolsShowing} openings={openings} mpp={mpp}
+        onSill={(id, sillMm) => changePlaced(list => list.map(o => (o.id === id ? { ...o, sillMm } : o)))}
+        onClose={() => setWallView(null)}
+      />
+    )
+  }
+
   /** the tick that makes an item a drawing only (or an estimate again) */
   function renderEstimateField(item: TakeoffItem) {
     if (!item.elementId) return null
+    const isWall = item.phase === 'External Walls' || item.phase === 'Internal Walls & Partitions'
     return (
       <div style={{ marginBottom: 10 }}>
+        {isWall && <button type="button" onClick={() => openWallView({ elementId: item.elementId })} title="This wall seen straight on, with its doors, windows and the symbols against it" style={{ display: 'block', width: '100%', marginBottom: 8, padding: '7px 10px', fontSize: 12, borderRadius: 6, cursor: 'pointer', border: '1px solid var(--to-border)', background: 'transparent', color: 'var(--to-text)', fontFamily: 'inherit' }}>▥ Wall view</button>}
         <label style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 12, color: 'var(--to-text)', cursor: 'pointer' }}>
           <input type="checkbox" style={{ marginTop: 2 }} checked={!!item.notEstimated} onChange={e => saveItemEdit({ ...item, notEstimated: e.target.checked || undefined })} />
           <span>Not estimated: a drawing only<span style={{ display: 'block', fontSize: 10.5, color: 'var(--to-muted)' }}>It stays on the plan (rooms and snapping still use it) but has no calculator, is not priced and is not sent to the quote.</span></span>
@@ -10460,6 +10611,7 @@ export default function TakeoffPage() {
       case 'aids':
         return (
           <>
+            <button className={cls} data-tip="Wall view: see a wall straight on, with its doors, windows and symbols" aria-label="Wall view" onClick={() => openWallView()} style={ibx(tb, 'Wall view', !!wallView)}>▥{lab(tb, 'Wall view')}</button>
             <div data-menu style={{ position: 'relative' }}>
               <button className={cls} data-tip="Select several: everything, all walls, joined walls (Shift-click or Shift-drag a box on the plan)" aria-label="Select several" onClick={() => setOpenMenu(m => (m === 'select' ? null : 'select'))} style={ibStyle(openMenu === 'select' || multi.length > 0)}>⬚</button>
               {openMenu === 'select' && (() => {
@@ -11858,6 +12010,8 @@ export default function TakeoffPage() {
           </div>
         </div>
       )}
+      {renderWallView()}
+
       <ClientFilePicker open={filePickerOpen} onClose={() => setFilePickerOpen(false)} takeoffClient={{ id: project.clientId || project.client?.id, name: project.client?.name, email: project.client?.email, phone: project.client?.phone }}
         onPick={file => { setFilePickerOpen(false); loadPlanFile(file) }} />
 

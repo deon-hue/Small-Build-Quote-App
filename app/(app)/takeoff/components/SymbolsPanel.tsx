@@ -34,6 +34,8 @@ interface Props {
   doubleBathroom: boolean
   shown: boolean
   onShow: () => void
+  /** see a wall straight on, with what stands against it */
+  onWallView: () => void
 }
 
 const box: React.CSSProperties = { background: 'var(--to-alt)', border: '1px solid var(--to-border)', borderRadius: 8, padding: 10, marginBottom: 10 }
@@ -85,6 +87,7 @@ export default function SymbolsPanel(p: Props) {
       <div style={{ ...note, fontSize: 11, marginBottom: 10 }}>
         Pick a symbol, then click the plan. Near a wall it turns its back to it and sits against it (switch Snap off to place it freely). Every symbol is a drawing only until you tick it to be priced.
       </div>
+      <button type="button" onClick={p.onWallView} style={{ ...small, display: 'block', width: '100%', marginBottom: 10, fontWeight: 600 }} title="One wall seen straight on, with its doors, windows and the symbols against it">▥ Wall view{sel ? ' of this one' : ''}</button>
       {!p.shown && (
         <div style={{ ...box, borderColor: '#d97706', fontSize: 11.5 }}>Symbols are hidden on the plan. <button type="button" onClick={p.onShow} style={small}>Show them</button></div>
       )}

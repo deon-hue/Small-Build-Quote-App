@@ -50,6 +50,8 @@ export interface PlacedOpening {
   /** where the user dragged its name tag to, as a distance from where the tag sits by itself (plan pixels) */
   tagDx?: number
   tagDy?: number
+  /** a window's sill height above the floor, mm, as set in the wall view (900 when not set): used by that view only, not by any price */
+  sillMm?: number
   /** a structural opening's steel: the beam section, posts and connections chosen for it */
   struct?: PlacedStruct
   /** a window or door's style (a layout from lib/window-styles.ts or lib/door-styles.ts), material, colour (or an internal door's finish) and a window's glazing bars, as picked in the style picker: absent on one placed before the picker existed (it is then plain) */
