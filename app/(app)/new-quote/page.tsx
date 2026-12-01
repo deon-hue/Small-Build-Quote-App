@@ -66,6 +66,7 @@ import { fetchWallTypesWithLayers, wallTypesToMakeups, fetchQuoteDefaults, fetch
 import type { BOLabourTrade, BOProduct, BOPlantItem, BOPhase, BOSubPhase, BOTask } from '@/lib/back-office-types'
 import type { FloorMakeup } from '@/lib/takeoff-types'
 import ScopeEditor from '@/components/ScopeEditor'
+import ScopeContradictionWarning from '@/components/ScopeContradictionWarning'
 
 let phaseCounter = 0
 let itemCounter = 0
@@ -2234,6 +2235,7 @@ export default function NewQuotePage() {
             minHeight={88}
             placeholder={quoteSource === 'ai' ? 'AI-generated scope will appear here — you can edit it freely.' : 'Describe the scope of works… or click "Write with AI" to build it conversationally'}
           />
+          <ScopeContradictionWarning scope={scope} />
         </div>
       )}
 

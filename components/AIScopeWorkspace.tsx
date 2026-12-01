@@ -14,6 +14,7 @@ import { useState, useEffect, useRef } from 'react'
 import ScopeChat from '@/components/ScopeChat'
 import { DragHandle } from '@/components/DragHandle'
 import ScopeEditor from '@/components/ScopeEditor'
+import ScopeContradictionWarning from '@/components/ScopeContradictionWarning'
 
 // ── Job type configuration ────────────────────────────────────────────────────
 
@@ -406,6 +407,7 @@ export default function AIScopeWorkspace({
               onBlur={() => setScopeFocus(false)}
               placeholder="Your scope of works will appear here. Use AI Interview to build it, or type directly."
             />
+            <ScopeContradictionWarning scope={scopeText} />
           </div>
         </div>
 
