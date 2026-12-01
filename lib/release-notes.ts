@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T23:59:00+00:00',
+    title: 'Radiators in the Heating Plant calculator',
+    detail: 'The Heating Plant calculator has a new section, Radiators and towel rails: add a new one with new pipework, replace an old one on the same pipes, move one, or take one off. Each has a quantity, an optional room, and for a new or replacement radiator whether we or the client supplies it; replacements can include new valves and altering the pipes. If there is no new boiler, choose "No new boiler" under Heat source to price radiators, a thermostat, a filter or a system clean on their own. The prices are samples to check against your own. Count each radiator once, here or in Plumbing Installation, not both.',
+  },
+  {
     at: '2026-12-01T23:58:00+00:00',
     title: 'Quotes and Take-off start on the new calculators',
     detail: 'Where a calculator now prices the work, the old room-by-room and task price lists are no longer offered. A manual quote started from a job type, or from one of your templates, now loads the calculator (for example one Plumbing Installation (by room) line in place of the Kitchen, Family Bathroom and En-Suite lists). The Add sub-phase list, the phase library, Job Templates and Take-off show the same. Nothing is deleted: quotes and take-offs already priced the old way keep their lines. Lists with no calculator, such as Boiler & Heating System, are still there.',
