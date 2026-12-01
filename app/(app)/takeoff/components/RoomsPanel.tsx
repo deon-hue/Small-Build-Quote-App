@@ -88,7 +88,7 @@ export default function RoomsPanel(p: Props) {
             ))}
           </div>
         )}
-        <div style={{ fontSize: 10.5, color: 'var(--to-muted)', marginTop: 5, lineHeight: 1.4 }}>For a room with no walls drawn round it: its outline is the floor. Or draw the walls and the room is found by itself.</div>
+        <div style={{ fontSize: 10.5, color: 'var(--to-muted)', marginTop: 5, lineHeight: 1.4 }}>For a room with no walls drawn round it, or part of a bigger space (the kitchen end of an open plan, a garage that has not closed off): its outline is the floor, and what is left of the space stays a room of its own. Or draw the walls and the room is found by itself.</div>
       </div>
 
       {p.coveredDrawn > 0 && (
