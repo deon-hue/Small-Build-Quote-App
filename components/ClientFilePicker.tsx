@@ -15,6 +15,7 @@ import { fetchClientFileGroups, isPlanFile, type FileGroup, type FileItem } from
 import { cleanLeadFiles } from '@/lib/lead-files'
 import { findSamePerson } from '@/lib/leads'
 import { quoteDisplayTitle, jobDisplayTitle } from '@/lib/utils'
+import { usePlanPreview, type PreviewFile } from '@/components/PlanFilePreview'
 
 interface LeadRow { id: string; client_name: string; client_email: string; client_phone: string; client_files: unknown }
 const mimeOfName = (n: string) => (/\.pdf$/i.test(n) ? 'application/pdf' : /\.png$/i.test(n) ? 'image/png' : /\.(jpe?g)$/i.test(n) ? 'image/jpeg' : /\.webp$/i.test(n) ? 'image/webp' : /\.gif$/i.test(n) ? 'image/gif' : '')
@@ -103,12 +104,19 @@ export default function ClientFilePicker({ open, onClose, takeoffClient, onPick 
     return () => { cancelled = true }
   }, [open, client?.id, quoteKey, jobKey, sb]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const preview = usePlanPreview(open)
+  async function fetchLead(f: LeadPlanFile): Promise<Blob | null> {
+    if ('url' in f.from) { const res = await fetch(f.from.url); return res.ok ? await res.blob() : null }
+    const { data } = await sb.storage.from(f.from.bucket).download(f.from.path)
+    return data
+  }
+  const lookLead = (f: LeadPlanFile): PreviewFile => ({ key: f.key, name: f.name, mime: f.mime, load: () => fetchLead(f) })
+  const lookFile = (f: FileItem): PreviewFile => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, load: async () => (await sb.storage.from(f.bucket).download(f.path)).data })
+
   async function pickLead(f: LeadPlanFile) {
-    setBusyKey(f.key); setNote('')
+    setBusyKey(f.key); setNote(''); preview.hide()
     try {
-      let blob: Blob | null = null
-      if ('url' in f.from) { const res = await fetch(f.from.url); if (res.ok) blob = await res.blob() }
-      else { const { data } = await sb.storage.from(f.from.bucket).download(f.from.path); blob = data }
+      const blob = preview.fetched(f.key) ?? await fetchLead(f)
       if (!blob) throw new Error('missing')
       setBusyKey('')
       onPick(new File([blob], f.name, { type: f.mime || blob.type }))
@@ -116,8 +124,9 @@ export default function ClientFilePicker({ open, onClose, takeoffClient, onPick 
   }
 
   async function pick(f: FileItem) {
-    setBusyKey(f.key); setNote('')
-    const { data, error } = await sb.storage.from(f.bucket).download(f.path)
+    setBusyKey(f.key); setNote(''); preview.hide()
+    const had = preview.fetched(f.key)
+    const { data, error } = had ? { data: had, error: null } : await sb.storage.from(f.bucket).download(f.path)
     setBusyKey('')
     if (error || !data) { setNote('Could not fetch that file. It may have been removed.'); return }
     const type = f.mime || (f.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : data.type)
@@ -133,7 +142,8 @@ export default function ClientFilePicker({ open, onClose, takeoffClient, onPick 
           <div style={{ fontWeight: 700, fontSize: 14, flex: 1 }}>Load a plan from a customer's or lead's files</div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: 'inherit', lineHeight: 1 }} aria-label="Close">×</button>
         </div>
-        <div style={{ padding: '12px 16px', overflowY: 'auto' }}>
+        <div style={{ padding: '12px 16px', overflowY: 'auto' }} onScroll={preview.hide}>
+          <div style={{ fontSize: 11, color: 'var(--to-muted, #64748b)', marginBottom: 10 }}>Rest the mouse on a file to see it, or press 👁.</div>
           <label style={{ fontSize: 11, color: 'var(--to-muted, #64748b)', display: 'block', marginBottom: 4 }}>Customer</label>
           <select value={clientId} onChange={e => setClientId(e.target.value)} style={{ width: '100%', padding: '6px 8px', fontSize: 13, marginBottom: 12 }}>
             <option value="">Choose a customer…</option>
@@ -149,8 +159,9 @@ export default function ClientFilePicker({ open, onClose, takeoffClient, onPick 
             <div style={{ border: '1px solid var(--to-border, #e2e8f0)', borderRadius: 8, marginBottom: 10, overflow: 'hidden' }}>
               <div style={{ padding: '6px 12px', fontWeight: 600, fontSize: 12, background: 'rgba(128,128,128,0.1)' }}>📥 Lead: {lead.client_name}</div>
               {leadFiles.map(f => (
-                <div key={f.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', borderTop: '1px solid var(--to-border, #e2e8f0)', fontSize: 12 }}>
+                <div key={f.key} {...preview.rowProps(lookLead(f))} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', borderTop: '1px solid var(--to-border, #e2e8f0)', fontSize: 12 }}>
                   <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>{f.name}</div>
+                  {preview.eyeButton(lookLead(f))}
                   <button disabled={!!busyKey} onClick={() => pickLead(f)} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 5, border: '1px solid #2d6a2d', background: '#2d6a2d', color: '#fff', cursor: 'pointer', fontWeight: 600, opacity: busyKey ? 0.6 : 1 }}>
                     {busyKey === f.key ? '⏳ Fetching…' : 'Use as plan'}
                   </button>
@@ -166,12 +177,13 @@ export default function ClientFilePicker({ open, onClose, takeoffClient, onPick 
               <div key={g.id} style={{ border: '1px solid var(--to-border, #e2e8f0)', borderRadius: 8, marginBottom: 10, overflow: 'hidden' }}>
                 <div style={{ padding: '6px 12px', fontWeight: 600, fontSize: 12, background: 'rgba(128,128,128,0.1)' }}>{g.kind === 'quote' ? '📋 ' : g.kind === 'job' ? '🏗 ' : '📁 '}{g.title}</div>
                 {g.files.map(f => (
-                  <div key={f.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', borderTop: '1px solid var(--to-border, #e2e8f0)', fontSize: 12 }}>
+                  <div key={f.key} {...preview.rowProps(lookFile(f))} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', borderTop: '1px solid var(--to-border, #e2e8f0)', fontSize: 12 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>{f.name}</div>
                       {f.label && <div style={{ fontSize: 10.5, color: 'var(--to-muted, #64748b)' }}>{f.label}</div>}
                     </div>
                     <span style={{ fontSize: 10.5, color: 'var(--to-muted, #64748b)', whiteSpace: 'nowrap' }}>{fmtSize(f.size)}</span>
+                    {preview.eyeButton(lookFile(f))}
                     <button disabled={!!busyKey} onClick={() => pick(f)} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 5, border: '1px solid #2d6a2d', background: '#2d6a2d', color: '#fff', cursor: 'pointer', fontWeight: 600, opacity: busyKey ? 0.6 : 1 }}>
                       {busyKey === f.key ? '⏳ Fetching…' : 'Use as plan'}
                     </button>
@@ -181,6 +193,7 @@ export default function ClientFilePicker({ open, onClose, takeoffClient, onPick 
             ))}
         </div>
       </div>
+      {preview.popup}
     </div>
   )
 }

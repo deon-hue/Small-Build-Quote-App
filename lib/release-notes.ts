@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T18:00:00+00:00',
+    title: 'Take-off: see a file before using it as the plan',
+    detail: 'When you load a plan from customer or lead files, rest the mouse on a file and a picture of it comes up beside the list (a photo, or the first page of a PDF, with the number of pages). The eye button opens it big, which is also the way on a tablet.',
+  },
+  {
     at: '2026-12-01T16:00:00+00:00',
     title: 'Take-off: names show in small rooms too',
     detail: 'A room\'s name and floor area no longer disappear when the room is small on the screen. The writing now sizes itself to the room as you zoom in and out, and turns on its side in a narrow, deep room.',
