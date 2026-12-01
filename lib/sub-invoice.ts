@@ -81,7 +81,7 @@ export function quantityOf(l: Pick<InvoiceLog, 'rate_type' | 'total_hours'>): st
 
 export function rateOf(l: Pick<InvoiceLog, 'rate_type' | 'rate_amount'>): string {
   const a = Number(l.rate_amount) || 0
-  if (!(a > 0)) return ''
+  if (!(a > 0) || (l.rate_type || '').toLowerCase() === 'custom') return ''
   return (l.rate_type || '').toLowerCase().startsWith('hour') ? `${gbp(a)}/hr` : gbp(a)
 }
 
