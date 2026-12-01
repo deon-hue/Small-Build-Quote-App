@@ -145,6 +145,16 @@ export function stairGeometry(typeId: string, widthMm: number, depthMm: number, 
   return { steps, walk, rails: o.rail === 'none' ? [] : rails, goingMm, riserMm: r, ...(pole ? { pole } : {}) }
 }
 
+/** is a point inside a shape */
+const within = (x: number, y: number, poly: Pt[]) => poly.reduce((hit, a, i) => { const b = poly[(i + poly.length - 1) % poly.length]; return (a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x ? !hit : hit }, false)
+
+/** the top of the step a point of the handrail stands over, so spindles and posts reach down to it */
+export function treadUnder(g: StairGeometry, x: number, y: number, z: number): number {
+  let best = -1
+  for (const [dx, dy] of [[6, 6], [-6, 6], [6, -6], [-6, -6]]) for (const s of g.steps) if (s.z <= z + g.riserMm * 0.05 && s.z > best && within(x + dx, y + dy, s.poly)) best = s.z
+  return best < 0 ? Math.max(0, z - g.riserMm) : best
+}
+
 /** The plan symbol, in units of 10mm: the treads, the winders or landing, an arrow up the stair from a dot at its foot, the handrail side and its posts */
 export function stairShapes(typeId: string, widthMm: number, depthMm: number, set?: Partial<StairOpts>): PlumbSymbol {
   const g = stairGeometry(typeId, widthMm, depthMm, set)

@@ -1,7 +1,7 @@
 // What each thing looks like on the wall view (seen straight on, or from its side). Everything is in millimetres inside the thing's own box: x runs from 0 (its left) to w, y from 0 (its top) to h (its bottom);
 // parts that reach above or below the box (a tap over a sink, a hood's chimney, a bed's headboard, a basin's pedestal) go outside it. Pure shapes with their own colours, so the picture can be saved as it is.
 
-import { isStair, stairGeometry, stairOpts, type StairOpts } from './stair-symbols'
+import { isStair, stairGeometry, stairOpts, treadUnder, type StairOpts } from './stair-symbols'
 
 export type Art =
   | { k: 'rect'; x: number; y: number; w: number; h: number; fill: string; r?: number; line?: number; stroke?: string; opacity?: number }
@@ -17,8 +17,6 @@ const R = (x: number, y: number, w: number, h: number, fill: string, extra: { r?
 const P = (d: string, extra: { fill?: string; line?: number; stroke?: string; opacity?: number } = {}): Art => ({ k: 'path', d, ...extra })
 const C = (cx: number, cy: number, r: number, fill: string, extra: { line?: number; stroke?: string; opacity?: number } = {}): Art => ({ k: 'circle', cx, cy, r: Math.max(0, r), fill, ...extra })
 const n = (v: number) => +v.toFixed(1)
-/** is a point inside a shape */
-const within = (x: number, y: number, poly: { x: number; y: number }[]) => poly.reduce((hit, a, i) => { const b = poly[(i + poly.length - 1) % poly.length]; return (a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x ? !hit : hit }, false)
 
 export interface ArtOpts { view: 'front' | 'side'; /** how far the thing's bottom is above the floor */ bottomMm: number; /** how much room there is between its top and the ceiling */ aboveMm: number }
 
@@ -172,17 +170,11 @@ export function stairArt(typeId: string, widthMm: number, depthMm: number, set: 
     parts.push({ out: Math.max(...p.map(q => q.out)), art: [R(from, Y(s.z), to - from, deep, open ? ART.wood : ART.side), R(from, Y(s.z), to - from, Math.min(40, deep), ART.wood)] })
   }
   if (g.pole) { const c = at(g.pole.x, g.pole.y); parts.push({ out: c.out, art: [R(c.u - g.pole.r, Y(o.riseMm + 1000), g.pole.r * 2, o.riseMm + 1000, ART.chrome)] }) }
-  // the top of the step a point of the handrail stands over, so spindles and posts reach down to it
-  const treadUnder = (x: number, y: number, z: number): number => {
-    let best = -1
-    for (const [dx, dy] of [[6, 6], [-6, 6], [6, -6], [-6, -6]]) for (const s of g.steps) if (s.z <= z + g.riserMm * 0.05 && s.z > best && within(x + dx, y + dy, s.poly)) best = s.z
-    return best < 0 ? Math.max(0, z - g.riserMm) : best
-  }
   for (const run of g.rails) {
     for (let i = 0; i + 1 < run.length; i++) {
       const a = run[i], b = run[i + 1]
       const k = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 115))
-      const point = (j: number) => { const t = j / k, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t; return { ...at(x, y), z, foot: treadUnder(x, y, z) } }
+      const point = (j: number) => { const t = j / k, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t; return { ...at(x, y), z, foot: treadUnder(g, x, y, z) } }
       for (let j = 0; j < k; j++) {
         const p = point(j), q = point(j + 1), art: Art[] = []
         if (o.rail === 'spindles' && j > 0) art.push(R(p.u - 16, Y(p.z + 900), 32, p.z + 900 - p.foot, ART.white))
@@ -194,7 +186,7 @@ export function stairArt(typeId: string, widthMm: number, depthMm: number, set: 
     }
     // the newel posts at the ends and turns
     // (the post at the foot of the stair goes to the floor)
-    if (typeId !== 'st-spiral') for (const p of run) { const c = at(p.x, p.y), foot = p.z <= g.riserMm * 1.01 ? 0 : treadUnder(p.x, p.y, p.z); parts.push({ out: c.out + 2, art: [R(c.u - 45, Y(p.z + 1000), 90, p.z + 1000 - foot, ART.wood, { r: 12 })] }) }
+    if (typeId !== 'st-spiral') for (const p of run) { const c = at(p.x, p.y), foot = p.z <= g.riserMm * 1.01 ? 0 : treadUnder(g, p.x, p.y, p.z); parts.push({ out: c.out + 2, art: [R(c.u - 45, Y(p.z + 1000), 90, p.z + 1000 - foot, ART.wood, { r: 12 })] }) }
   }
   return parts.sort((a, b) => a.out - b.out).flatMap(q => q.art)
 }

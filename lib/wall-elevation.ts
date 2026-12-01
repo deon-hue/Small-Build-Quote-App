@@ -75,10 +75,10 @@ function straightSides(poly: Pt[], minPx: number): [Pt, Pt][] {
  * The walls of a room, seen from inside it, going clockwise. `lines` are the real wall faces on the plan: each side of the room's outline (which is only as fine as the grid it was found on) is moved onto the
  * face it lies along, so the lengths are the wall's own, not the grid's.
  */
-export function roomFaces(polygon: Pt[], lines: [Pt, Pt][], mpp: number): Face[] {
+export function roomFaces(polygon: Pt[], lines: [Pt, Pt][], mpp: number, minM: number = MIN_FACE_M): Face[] {
   if (!(mpp > 0) || polygon.length < 3) return []
   const tol = 0.07 / mpp
-  const sides = straightSides(polygon, MIN_FACE_M / mpp / 4)
+  const sides = straightSides(polygon, minM / mpp / 4)
   // 1. each side as a line, moved onto the wall face it lies along
   const fitted = sides.map(([a, b]) => {
     const d = unit(sub(b, a)), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
@@ -105,7 +105,7 @@ export function roomFaces(polygon: Pt[], lines: [Pt, Pt][], mpp: number): Face[]
   const out: Face[] = []
   for (let i = 0; i < n; i++) {
     const a = corner[i], b = corner[(i + 1) % n]
-    if (len(sub(b, a)) * mpp < MIN_FACE_M) continue
+    if (len(sub(b, a)) * mpp < minM) continue
     const d = unit(sub(b, a)), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
     let normal = { x: -d.y, y: d.x }
     const probe = 0.06 / mpp

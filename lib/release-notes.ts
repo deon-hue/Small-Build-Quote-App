@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T23:55:00+00:00',
+    title: 'Take-off: 3D view of a room',
+    detail: 'The new ◳ 3D view button (also on a room, the Symbols panel and the Wall view) shows one room in 3D, with its walls, floor, doors, windows, stairs and symbols as simple shaded shapes. Press on the little plan to choose where you stand, drag the picture to look round, walk with the arrow keys or mouse wheel, and set your eye height and how wide the view is. Next viewpoint jumps between good spots, and if you step outside the room the wall in the way disappears. Save or copy the picture for an image generator. It is a simple model to show the layout, and it changes no prices.',
+  },
+  {
     at: '2026-12-01T23:45:00+00:00',
     title: 'Take-off: staircase symbols',
     detail: 'The Symbols list has a new Stairs group: straight, quarter turn with a landing or winders, half turn with a landing or winders, and spiral. Pick a placed staircase to change its length and width, number of steps, floor to floor height, width of the flights, handrail (timber spindles, glass, metal rods or none), open treads and which way is up, or drag the round handles to stretch it. It shows in the Wall view too. Stairs are drawings only; the Staircase calculator prices them.',
