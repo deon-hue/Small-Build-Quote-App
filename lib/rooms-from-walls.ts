@@ -278,7 +278,26 @@ export function detectRooms(wallSolids: Pt[][][], o: { mpp: number; cellMm?: num
 /** A room drawn directly (the Rooms tool with Rectangle or Polygon) instead of being found from walls: just its outline, its name and kind are a RoomLabel like any other room's. */
 /** A line that closes a room where there is no wall (the open side of three walls) or splits an open space into rooms: not a wall, nothing is painted or priced for it. */
 export interface RoomEdge { id: string; points: Pt[]; /** the level it is on (undefined = the first level) */ levelId?: string }
-export interface DrawnRoomShape { id: string; points: Pt[]; /** the level it is on (undefined = the first level) */ levelId?: string; /** drawn as a rectangle: dragging a corner keeps it a rectangle */ rect?: boolean }
+export interface DrawnRoomShape { id: string; points: Pt[]; /** the level it is on (undefined = the first level) */ levelId?: string; /** drawn as a rectangle: dragging a corner keeps it a rectangle */ rect?: boolean; /** the colour it is shown in (#rrggbb); one from the list by its place when not set */ colour?: string }
+
+/** The colours a drawn room is outlined and shaded in. None is the green of the rooms the walls make. */
+export const ROOM_COLOURS = [
+  { value: '#f97316', label: 'Orange' }, { value: '#8b5cf6', label: 'Purple' }, { value: '#ec4899', label: 'Pink' }, { value: '#eab308', label: 'Yellow' },
+  { value: '#06b6d4', label: 'Turquoise' }, { value: '#ef4444', label: 'Red' }, { value: '#6366f1', label: 'Indigo' }, { value: '#a16207', label: 'Brown' },
+]
+
+/** The colour of one of the drawn rooms: its own, or else the one for its place in the list */
+export function shapeColour(shapes: { id: string; colour?: string }[], id: string): string {
+  const i = shapes.findIndex(s => s.id === id)
+  const own = i >= 0 ? shapes[i].colour : undefined
+  return own && /^#[0-9a-f]{6}$/i.test(own) ? own : ROOM_COLOURS[Math.max(0, i) % ROOM_COLOURS.length].value
+}
+
+/** The colour for a new drawn room: the first no other drawn room is shown in */
+export function nextRoomColour(shapes: { id: string; colour?: string }[]): string {
+  const used = new Set(shapes.map(s => shapeColour(shapes, s.id).toLowerCase()))
+  return (ROOM_COLOURS.find(c => !used.has(c.value)) ?? ROOM_COLOURS[shapes.length % ROOM_COLOURS.length]).value
+}
 
 const distToSegment = (p: Pt, a: Pt, b: Pt) => {
   const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy

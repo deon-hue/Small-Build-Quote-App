@@ -1,5 +1,5 @@
 // A room drawn inside a space the walls make is a room of its own. Run with: npx tsx __tests__/drawn-rooms.test.ts
-import { detectRooms, madeByWalls, shareInside, roomsAroundDrawn, pointClearOf, pointInPolygon, roomFromPolygon, roomIndexAt, labelIndexForRooms, sortRooms } from '../lib/rooms-from-walls'
+import { detectRooms, madeByWalls, shareInside, roomsAroundDrawn, pointClearOf, pointInPolygon, roomFromPolygon, roomIndexAt, labelIndexForRooms, sortRooms, shapeColour, nextRoomColour, ROOM_COLOURS } from '../lib/rooms-from-walls'
 import { reanchorLabels } from '../lib/room-follow'
 import type { RoomLabel } from '../lib/rooms-from-walls'
 
@@ -110,6 +110,16 @@ const drawnName = [{ id: 'kit', name: 'Kitchen', x: 300, y: 400 } as RoomLabel]
 const moved = reanchorLabels(drawnName, whole, around, () => true)
 check('a drawn room\'s name stays', moved, null)
 check('without that it would be moved', !!reanchorLabels(drawnName, whole, around), true)
+
+// ── colours ──
+const none = [{ id: 'a' }, { id: 'b' }]
+check('rooms saved before colours get different ones', [shapeColour(none, 'a'), shapeColour(none, 'b')], [ROOM_COLOURS[0].value, ROOM_COLOURS[1].value])
+check('a new one takes a colour not in use', nextRoomColour(none), ROOM_COLOURS[2].value)
+check('the first room', nextRoomColour([]), ROOM_COLOURS[0].value)
+check('a chosen colour is kept', shapeColour([{ id: 'a', colour: '#ef4444' }], 'a'), '#ef4444')
+check('rubbish is not used as a colour', shapeColour([{ id: 'a', colour: 'red" onload="x' }], 'a'), ROOM_COLOURS[0].value)
+check('a freed colour is used again', nextRoomColour([{ id: 'b', colour: ROOM_COLOURS[1].value }]), ROOM_COLOURS[0].value)
+check('more rooms than colours still get one', ROOM_COLOURS.some(c => c.value === nextRoomColour(ROOM_COLOURS.map((c, i) => ({ id: 's' + i, colour: c.value })))), true)
 
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

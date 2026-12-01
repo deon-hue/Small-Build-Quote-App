@@ -34,7 +34,7 @@ import ElectricalPointsPanel, { pointColour, pointName } from './components/Elec
 import OpeningsPanel, { type OpeningsCard } from './components/OpeningsPanel'
 import StructOpeningsPanel from './components/StructOpeningsPanel'
 import RoomsPanel from './components/RoomsPanel'
-import { detectRooms, madeByWalls, roomsAroundDrawn, pointClearOf, roomFromPolygon, splitDrawnRoom, sortRooms, roomIndexAt, pointInPolygon, isAxisRect, rectFromCorners, moveOutline, resizeRectOutline, labelAfterEdit, type DrawnRoomShape, describeRooms, labelIndexForRooms, ROOM_KIND_BY_ID, type DetectedRoom, type PlanRoomInfo, type RoomLabel, type RoomWithOpenings } from '@/lib/rooms-from-walls'
+import { detectRooms, shapeColour, nextRoomColour, madeByWalls, roomsAroundDrawn, pointClearOf, roomFromPolygon, splitDrawnRoom, sortRooms, roomIndexAt, pointInPolygon, isAxisRect, rectFromCorners, moveOutline, resizeRectOutline, labelAfterEdit, type DrawnRoomShape, describeRooms, labelIndexForRooms, ROOM_KIND_BY_ID, type DetectedRoom, type PlanRoomInfo, type RoomLabel, type RoomWithOpenings } from '@/lib/rooms-from-walls'
 import { followWalls, reanchorLabels, newUnnamedRooms, type FollowWall } from '@/lib/room-follow'
 import RoomNameCard from './components/RoomNameCard'
 import { type ElectricsSavedState } from '@/lib/electrics-units'
@@ -2234,7 +2234,7 @@ export default function TakeoffPage() {
       }
     }
     setProject(p => {
-      const q = setRoomShapes(p, [...roomShapesOf(p), { id: uid(), points: poly, ...(type === 'rect' ? { rect: true } : {}) }])
+      const q = setRoomShapes(p, [...roomShapesOf(p), { id: uid(), points: poly, colour: nextRoomColour(roomShapesOf(p)), ...(type === 'rect' ? { rect: true } : {}) }])
       return moveNames.length ? setRoomLabels(q, roomLabelsOf(q).map(l => { const m = moveNames.find(x => x.id === l.id); return m ? { ...l, x: m.x, y: m.y } : l })) : q
     })
     setRoomDraw(false); setTool('room'); setPanelMode('properties'); setEditingItem(null); setEditingElement(null); setSelectedId(null)
@@ -3492,18 +3492,40 @@ export default function TakeoffPage() {
         {roomData.rooms.map((r, i) => {
           const info = roomInfos[i]
           const kind = info.kind ? ROOM_KIND_BY_ID[info.kind] : undefined
-          const colour = kind?.wet ? '#0ea5e9' : '#22c55e'
+          // a drawn room has its own colour (and an outline, painted over the walls); a room the walls make is green, or blue when it is a wet room
+          const colour = r.drawnId ? shapeColour(roomShapesOf(project), r.drawnId) : kind?.wet ? '#0ea5e9' : '#22c55e'
           const picked = i === selectedRoomIdx
           const screenW = (r.widthM / mpp) * zoom
           return (
             <g key={'rm-' + i}>
-              <polygon points={r.polygon.map(q => q.x + ',' + q.y).join(' ')} fill={colour} fillOpacity={picked ? 0.3 : 0.14} stroke={picked ? '#1565c0' : 'none'} strokeWidth={2.5 / zoom} strokeDasharray={picked ? `${6 / zoom} ${3 / zoom}` : undefined} />
+              <polygon points={r.polygon.map(q => q.x + ',' + q.y).join(' ')} fill={colour} fillOpacity={r.drawnId ? (picked ? 0.42 : 0.28) : picked ? 0.3 : 0.14} stroke={picked && !r.drawnId ? '#1565c0' : 'none'} strokeWidth={2.5 / zoom} strokeDasharray={picked ? `${6 / zoom} ${3 / zoom}` : undefined} />
               {screenW > 50 && (
-                <text x={r.labelAt.x} y={r.labelAt.y} textAnchor="middle" fontSize={12 / zoom} fontWeight={700} fill="#14532d" stroke="#fff" strokeWidth={3 / zoom} paintOrder="stroke">
+                <text x={r.labelAt.x} y={r.labelAt.y} textAnchor="middle" fontSize={12 / zoom} fontWeight={700} fill={r.drawnId ? '#111827' : '#14532d'} stroke="#fff" strokeWidth={3 / zoom} paintOrder="stroke">
                   <tspan x={r.labelAt.x} dy={-3 / zoom}>{info.name}</tspan>
                   <tspan x={r.labelAt.x} dy={14 / zoom} fontSize={11 / zoom} fontWeight={600}>{info.areaM2.toFixed(1)} m²</tspan>
                 </text>
               )}
+            </g>
+          )
+        })}
+      </g>
+    )
+  }
+
+  /** The outline of each drawn room, in its colour, over the walls so it is not hidden along them */
+  function renderDrawnOutlines() {
+    if (!roomData || !shadeRooms || roomData.sheetId !== viewKey(project)) return null
+    const shapes = roomShapesOf(project)
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {roomData.rooms.map((r, i) => {
+          if (!r.drawnId) return null
+          const pts = r.polygon.map(q => q.x + ',' + q.y).join(' ')
+          const picked = i === selectedRoomIdx
+          return (
+            <g key={'ro-' + i} data-testid="room-outline">
+              <polygon points={pts} fill="none" stroke={shapeColour(shapes, r.drawnId)} strokeWidth={(picked ? 5 : 3) / zoom} strokeLinejoin="round" />
+              {picked && <polygon points={pts} fill="none" stroke="#1565c0" strokeWidth={2 / zoom} strokeDasharray={`${6 / zoom} ${3 / zoom}`} />}
             </g>
           )
         })}
@@ -3666,6 +3688,8 @@ export default function TakeoffPage() {
         onRemoveName={roomRemoveName}
         onDraw={startRoomDraw}
         isDrawn={i => !!roomData?.rooms[i]?.drawnId}
+        colourOf={i => { const r = roomData?.rooms[i]; return r?.drawnId ? shapeColour(roomShapesOf(project), r.drawnId) : roomInfos[i]?.kind && ROOM_KIND_BY_ID[roomInfos[i].kind!]?.wet ? '#0ea5e9' : '#22c55e' }}
+        onColour={(i, colour) => { const id = roomData?.rooms[i]?.drawnId; if (id) setProject(p => setRoomShapes(p, roomShapesOf(p).map(s => (s.id === id ? { ...s, colour } : s)))) }}
         onDeleteDrawn={deleteDrawnRoom}
         coveredDrawn={roomData?.coveredDrawn.length ?? 0}
         onDeleteCovered={deleteCoveredDrawn}
@@ -10495,6 +10519,7 @@ export default function TakeoffPage() {
               {renderWallVisuals(elementsOnActiveSheet(project).filter(el => !hiddenPhases.has(el.phase)))}
               {renderOpenings()}
               {renderStructuralOpenings()}
+              {renderDrawnOutlines()}
               {renderDimensions()}
               <g data-print-hide="1">{renderRoomEditors()}{renderJoinPick()}</g>
               {renderRoomNameHits()}

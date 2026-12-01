@@ -7,7 +7,7 @@
  */
 
 import React, { useEffect, useState } from 'react'
-import { ROOM_KINDS, DEFAULT_ROOM_HEIGHT_M, type PlanRoomInfo, type RoomLabel } from '@/lib/rooms-from-walls'
+import { ROOM_KINDS, ROOM_COLOURS, DEFAULT_ROOM_HEIGHT_M, type PlanRoomInfo, type RoomLabel } from '@/lib/rooms-from-walls'
 
 interface Props {
   rooms: PlanRoomInfo[]
@@ -28,6 +28,9 @@ interface Props {
   /** this room was drawn as a shape (it can be deleted here) rather than found from walls */
   isDrawn: (idx: number) => boolean
   onDeleteDrawn: (idx: number) => void
+  /** the colour a room is shown in on the plan, and a way to change a drawn room's */
+  colourOf: (idx: number) => string
+  onColour: (idx: number, colour: string) => void
   /** how many rooms drawn as shapes now lie under walls that make the same room (they are not counted), and a way to remove their outlines */
   coveredDrawn: number
   onDeleteCovered: () => void
@@ -115,7 +118,7 @@ export default function RoomsPanel(p: Props) {
             <div key={r.id} onClick={() => p.onSelect(i === p.selectedIdx ? -1 : i)}
               style={{ padding: '5px 4px', borderBottom: '1px solid var(--to-blt, var(--to-border))', cursor: 'pointer', background: i === p.selectedIdx ? 'rgba(22,163,74,0.14)' : 'transparent' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: 'var(--to-textb)' }}>
-                <span>{r.name}</span><span style={{ fontFamily: 'monospace' }}>{r.areaM2.toFixed(2)} m²</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: p.colourOf(i), flexShrink: 0 }} />{r.name}</span><span style={{ fontFamily: 'monospace' }}>{r.areaM2.toFixed(2)} m²</span>
               </div>
               <div style={{ fontSize: 10.5, color: 'var(--to-muted)' }}>
                 {r.lengthM.toFixed(2)} × {r.widthM.toFixed(2)} m · walls {r.perimeterM.toFixed(1)} m · {r.doors} door{r.doors === 1 ? '' : 's'}, {r.windows} window{r.windows === 1 ? '' : 's'}
@@ -141,6 +144,17 @@ export default function RoomsPanel(p: Props) {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                 <div><div style={tiny}>Width (left to right)</div><Num value={p.drawnSize.widthM} onChange={n => p.onResizeDrawn(p.selectedIdx, n, p.drawnSize!.depthM)} suffix="m" /></div>
                 <div><div style={tiny}>Depth (up and down)</div><Num value={p.drawnSize.depthM} onChange={n => p.onResizeDrawn(p.selectedIdx, p.drawnSize!.widthM, n)} suffix="m" /></div>
+              </div>
+            )}
+            {p.isDrawn(p.selectedIdx) && (
+              <div>
+                <div style={tiny}>Colour on the plan</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {ROOM_COLOURS.map(c => {
+                    const on = p.colourOf(p.selectedIdx).toLowerCase() === c.value
+                    return <button key={c.value} type="button" title={c.label} aria-label={c.label} aria-pressed={on} onClick={() => p.onColour(p.selectedIdx, c.value)} style={{ width: 24, height: 24, borderRadius: 6, cursor: 'pointer', padding: 0, background: c.value, border: on ? '3px solid var(--to-textb, #111)' : '1px solid var(--to-border)' }} />
+                  })}
+                </div>
               </div>
             )}
             {p.isDrawn(p.selectedIdx) && <div style={{ fontSize: 10.5, color: 'var(--to-muted)', lineHeight: 1.4 }}>Drag the room on the plan to move it, or a white corner to reshape it. Delete removes it.</div>}
