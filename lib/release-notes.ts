@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T23:00:00+00:00',
+    title: 'Take-off: select several things at once',
+    detail: 'With the Select tool, Shift-click adds or removes one thing, Shift-drag draws a box round several, and Shift double-click on a wall picks every wall joined to it. Ctrl+A or the new Select button picks everything, all walls, one phase or all of one type. The bar at the top moves them (drag or arrow keys), copies them, deletes them (it asks first, and Undo brings them back), or switches them between estimated and drawing only. Only what is showing on the plan is selected.',
+  },
+  {
     at: '2026-12-01T21:00:00+00:00',
     title: 'Take-off: symbols for kitchens, bathrooms and furniture',
     detail: 'A new Symbols tool puts kitchen units, appliances, bathroom fittings, sofas, tables, beds, wardrobes and desks on the plan at standard sizes. Near a wall a symbol sits against it, and units butt up to each other. Pick one to change its size, turn it, mirror it, copy it or delete it. Each is a drawing only until you tick Include in the price: kitchen items then count in the Kitchen Installation calculator and bathroom items in the Plumbing calculator. Furniture is never priced.',
