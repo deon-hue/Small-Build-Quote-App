@@ -503,7 +503,7 @@ export function calculateStairs(input: StairInput): StairResult {
   }
 
   if (input.stairs.some(anyClientSupply)) warnings.push('Where the client supplies the staircase or balustrade, we fit only: check the size, the rise and the delivery before work starts.')
-  if (input.stairs.some(s => s.existing)) warnings.push('Existing stairs: measure on site and check the strings, floor and posts will take the new balustrade (glass especially). Taking out the old balustrade is not in this price.')
+  if (input.stairs.some(s => s.existing)) warnings.push('Existing stairs: measure on site and check the strings, floor and posts will take the new balustrade (glass especially). Taking out the old balustrade is not in this price: add it under Demolition, Strip-Out by Room.')
   if (input.stairs.some(s => !s.existing)) warnings.push('The stairwell opening and its trimming are priced with the floor, and the top and bottom of the stair need 2.0m headroom (Part K).')
   return { lines, labour, stairs, totalRisers, totalBalLm: money(totalBalLm), totalHours: money(totalHours), warnings: input.stairs.length === 0 ? [] : warnings }
 }

@@ -13,7 +13,7 @@ import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import {
-  calculateStripOut, STRIP_ITEMS, STRIP_BY_ID, STRIP_GROUP_LABEL, STRIP_ROOM_TYPES, STRIP_ROOM_BY_ID, usualStripItems, SKIP_M3, SKIP_FILL,
+  calculateStripOut, itemWords, STRIP_ITEMS, STRIP_BY_ID, STRIP_GROUP_LABEL, STRIP_ROOM_TYPES, STRIP_ROOM_BY_ID, usualStripItems, SKIP_M3, SKIP_FILL,
   type StripRoom, type StripGroup, type StripResult,
 } from '@/lib/strip-out-units'
 import { describeStripOut, describeStripOutShort, type StripDescriptionInput } from '@/lib/strip-out-description'
@@ -160,7 +160,7 @@ export default function AssemblyStripOutDemo({ onClose, onSave, labourTrades = [
     rooms: rooms.map(rm => ({
       name: rm.name.trim() || 'Room',
       dustOff: gone(`dust|${rm.id}`), plumberOff: gone(`plumber|${rm.id}`), electricianOff: gone(`electrician|${rm.id}`),
-      items: STRIP_ITEMS.filter(it => (rm.items[it.id] ?? 0) > 0).map(it => it.unit === 'nr' ? `${rm.items[it.id]} ${it.name.toLowerCase().replace(/ \(.*\)$/, '')}` : `${rm.items[it.id]}${unitWord(it, rm.items[it.id])} of ${it.name.toLowerCase().replace(/ \(.*\)$/, '')}`),
+      items: STRIP_ITEMS.filter(it => (rm.items[it.id] ?? 0) > 0).map(it => it.unit === 'nr' ? `${rm.items[it.id]} ${itemWords(it.name)}` : `${rm.items[it.id]}${unitWord(it, rm.items[it.id])} of ${itemWords(it.name)}`),
       dust: rm.dust && !gone(`dust|${rm.id}`),
       disconnects: [...(rm.disconnectPlumber && !gone(`plumber|${rm.id}`) ? ['a plumber disconnects and caps off the water and waste'] : []), ...(rm.disconnectElectrician && !gone(`electrician|${rm.id}`) ? ['an electrician disconnects and makes safe'] : [])],
     })),
