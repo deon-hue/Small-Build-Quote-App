@@ -3,6 +3,7 @@
 // portal showed neither the main phase nor the room, the PDF only put the main phase in front of each sub-phase name and the online quote only the room. Pure, so it can be tested.
 
 import type { QuotePhase } from './types'
+import { clientPhaseName } from './client-items'
 
 export interface ClientPhaseRow {
   phase: QuotePhase
@@ -48,7 +49,8 @@ export function clientPhaseRows(phases: QuotePhase[]): ClientPhaseRow[] {
       byRoom.get(r)!.forEach((p, i) => {
         n++
         rows.push({
-          phase: p,
+          // the client's name for the sub-phase: without the builder's "(calculator)" or "(from take-off)" mark (the same phase otherwise: its id, lines and total are untouched)
+          phase: clientPhaseName(p.phase) === p.phase ? p : { ...p, phase: clientPhaseName(p.phase) },
           number: named ? `${mi + 1}.${n}` : String(rows.length + 1),
           mainNumber: named ? mi + 1 : undefined,
           mainHeading: named && first ? { name: k || NO_MAIN_PHASE_LABEL, number: mi + 1, phases: group } : undefined,

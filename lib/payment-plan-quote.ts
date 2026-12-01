@@ -4,6 +4,7 @@
 import type { QuotePhase } from './types'
 import { calcPhaseSell, phaseMarkup, VAT } from './utils'
 import { stripPhasePrefix } from './gantt-utils'
+import { clientPhaseName } from './client-items'
 import { planKeys, type PlanTask } from './payment-plan'
 
 export { planKeys }
@@ -28,7 +29,7 @@ export function planTasksFromQuote(phases: QuotePhase[], markup: number, vatOn: 
   return phases.map((p, i) => {
     const value = Math.round(calcPhaseSell(p, markup || 0) * mult * 100) / 100
     const materials = Math.min(value, Math.max(0, Math.round(phaseMaterialsSell(p, markup) * mult * 100) / 100))
-    return { key: keys[i], group: planGroup(p), name: p.phase || 'Work', value, materials, days: days[keys[i]] ?? 1 }
+    return { key: keys[i], group: planGroup(p), name: clientPhaseName(p.phase || '') || 'Work', value, materials, days: days[keys[i]] ?? 1 }
   })
 }
 
