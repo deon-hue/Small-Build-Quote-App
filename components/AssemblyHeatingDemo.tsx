@@ -3,8 +3,9 @@
 /**
  * Assembly Calculator — Heating plant (Plumbing & Heating → Heating Plant (by system)): so far a gas combi boiler, priced itemised.
  * The boiler by size, its flue, the Gas Safe engineer's fitting, controls, a magnetic filter, flushing the system, the pipework that moves with the boiler (gas, flow and return, condensate),
- * taking the old boiler away, and commissioning. Every part is its own line, editable in the breakdown. Radiators and towel rails are counted room by room in the Plumbing Installation calculator,
- * not here. Counts and prices only: the boiler size is the heating engineer's to confirm. The engine is lib/heating-units.ts.
+ * taking the old boiler away, and commissioning; and radiator work (radiators and heated towel rails: new, replaced on the same pipes, moved or taken off), with or without a new boiler.
+ * Every part is its own line, editable in the breakdown. Rooms being plumbed can count their new radiators in the Plumbing Installation calculator instead: never both.
+ * Counts and prices only: the boiler size is the heating engineer's to confirm. The engine is lib/heating-units.ts.
  */
 
 import React, { useMemo, useState } from 'react'
@@ -15,6 +16,7 @@ import { useCalcState } from '@/components/calc-state'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import {
   calculateHeating, HEAT_SOURCE_LABEL, BOILER_SIZES, FIT_LABEL, FLUE_LABEL, CONTROLS_LABEL, type FitMode, type FlueKind, type ControlsKind, type HeatingResult,
+  newRadiatorWork, RAD_KIND_LABEL, RAD_JOB_LABEL, RAD_FIT_RATE, RAD_PRICE, RAD_VALVES, RAD_ALTER, type HeatSource, type RadiatorWork, type RadKind, type RadJob,
 } from '@/lib/heating-units'
 import { describeHeating, describeHeatingShort, type HeatingDescriptionInput } from '@/lib/heating-description'
 import { switchedOff } from '@/lib/switched-off'
@@ -38,6 +40,12 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
   const [name, setName] = useCalcState(ID, 'name', 'Heating system')
   const [location, setLocation] = useCalcState(ID, 'location', '')
   const [qty, setQty] = useCalcState(ID, 'qty', 1)
+  const [source, setSource] = useCalcState<HeatSource>(ID, 'source', 'combi')
+  const boilerWork = source !== 'none'
+  const [radWork, setRadWork] = useCalcState<RadiatorWork[]>(ID, 'radiatorWork', [])   // starts empty: added only when the job has it
+  // with no new boiler, the filter and the system clean are their own ticks and start off (they start on with a new boiler)
+  const [filterOnly, setFilterOnly] = useCalcState(ID, 'filterOnly', false)
+  const [flushOnly, setFlushOnly] = useCalcState(ID, 'flushOnly', false)
   const [boilerKw, setBoilerKw] = useCalcState(ID, 'boilerKw', 28)
   const [boilerSupply, setBoilerSupply] = useCalcState<'us' | 'client'>(ID, 'boilerSupply', 'us')
   const [boilerProduct, setBoilerProduct] = useCalcState<{ id?: string; name: string; cost: number } | null>(ID, 'boilerProduct', null)
@@ -62,10 +70,13 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
   function toggleLayer(id: string) { setDisabledLayerIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n }) }
   const noSidesLayers = useMemo(() => new Set<string>(), [])
 
+  const filterNow = boilerWork ? magneticFilter : filterOnly
+  const flushNow = boilerWork ? flush : flushOnly
+
   const result = useMemo((): { ok: true; r: HeatingResult } | { ok: false; error: string } => {
-    try { return { ok: true, r: calculateHeating({ source: 'combi', boilerKw, fit, flue, coreDrill, plumeKit, controls, magneticFilter, flush, radiators, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm, boilerSupply, ...(boilerProduct ? { boilerProduct: { name: boilerProduct.name, cost: boilerProduct.cost } } : {}) }) } }
+    try { return { ok: true, r: calculateHeating({ source, boilerKw, fit, flue, coreDrill, plumeKit, controls, magneticFilter: filterNow, flush: flushNow, radiators, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm, boilerSupply, radiatorWork: radWork, ...(boilerProduct ? { boilerProduct: { name: boilerProduct.name, cost: boilerProduct.cost } } : {}) }) } }
     catch (e: any) { return { ok: false, error: e.message as string } }
-  }, [boilerKw, fit, flue, coreDrill, plumeKit, controls, magneticFilter, flush, radiators, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm, boilerSupply, boilerProduct])
+  }, [source, boilerKw, fit, flue, coreDrill, plumeKit, controls, filterNow, flushNow, radiators, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm, boilerSupply, boilerProduct, radWork])
   const r = result.ok ? result.r : null
 
   const layers: AssemblyLayerDef[] = useMemo(() => (r?.lines ?? []).map(l => ({
@@ -83,6 +94,21 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
     if (miscMaterialLines.some(m => m.id === id)) updateMisc(id, { unitCost: Math.max(0, unitCost) })
     else setRateOverrides(p => ({ ...p, [id]: Math.max(0, unitCost) }))
   }
+
+  // Radiator work. A rate typed in the breakdown for a job is dropped when what the job is changes, or when its price is typed here.
+  const dropRates = (ids: string[]) => setRateOverrides(p => { const n = { ...p }; ids.forEach(x => delete n[x]); return n })
+  const addRad = (job: RadJob) => setRadWork(p => [...p, newRadiatorWork(`r${Date.now().toString(36)}${p.length}`, job)])
+  const removeRad = (id: string) => setRadWork(p => p.filter(w => w.id !== id))
+  function updateRad(id: string, patch: Partial<RadiatorWork>) {
+    if (patch.job !== undefined || patch.kind !== undefined) dropRates([`radfit|${id}`, `rad|${id}`])
+    else if (patch.price !== undefined) dropRates([`rad|${id}`])
+    setRadWork(p => p.map(w => w.id !== id ? w : {
+      ...w, ...patch,
+      ...(patch.job !== undefined && patch.job !== w.job ? { valves: patch.job === 'swap' } : {}),
+      ...(patch.kind !== undefined && patch.kind !== w.kind ? { price: null } : {}),
+    }))
+  }
+  const radCount = radWork.reduce((s, w) => s + w.qty, 0)
 
   // Own labour (e.g. our own hands helping the engineer, making good) — starts empty: the Gas Safe engineer's work is in the fitting line
   const [labourLines, setLabourLines] = useCalcState<LabourLine[]>(ID, 'labourLines', [])
@@ -116,8 +142,13 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
   const off = {
     boiler: gone('boiler'), fit: gone('fit'), remove: gone('remove'), flue: gone('flue'), core: gone('core'), plume: gone('plume'), gasPipe: gone('gas-pipe'), heatingPipe: gone('heating-pipe'),
     condensate: gone('condensate'), condensatePump: gone('cond-pump'), filter: gone('filter'), cleaner: gone('flush') && !cleaningOff, cleaning: cleaningOff, controls: gone('controls'), commission: gone('commission'),
+    controlsFit: gone('controls-fit'), filterFit: gone('filter-fit'),
   }
-  const descInput: HeatingDescriptionInput | null = r ? { off, labourPriced: labourCostedLines.length > 0, boilerLabel: r.boilerLabel, boilerIsProduct: !!boilerProduct, clientSupplied: boilerSupply === 'client', fit, flue, coreDrill: coreDrill && flue === 'horizontal', plumeKit: plumeKit && flue !== 'existing', controls, magneticFilter, flush, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm } : null
+  const radWords = radWork.map(w => ({
+    kind: w.kind, job: w.job, qty: w.qty, room: w.room, supply: w.supply, valves: w.valves, alterPipes: w.alterPipes,
+    fitOff: gone(`radfit|${w.id}`), supplyOff: gone(`rad|${w.id}`), valvesOff: gone(`radval|${w.id}`), alterOff: gone(`radalt|${w.id}`),
+  }))
+  const descInput: HeatingDescriptionInput | null = r ? { off, source, radiators: radWords, labourPriced: labourCostedLines.length > 0, boilerLabel: r.boilerLabel, boilerIsProduct: !!boilerProduct, clientSupplied: boilerSupply === 'client', fit, flue, coreDrill: coreDrill && flue === 'horizontal', plumeKit: plumeKit && flue !== 'existing', controls, magneticFilter: filterNow, flush: flushNow, removeOld, commission, condensatePump, gasPipeLm, heatingPipeLm, condensateLm } : null
   const [descriptionOverride, setDescriptionOverride] = useCalcState<string | null>(ID, 'descriptionOverride', null)
   const [detailOverride, setDetailOverride] = useCalcState<string | null>(ID, 'detailOverride', null)
   const description = descriptionOverride ?? (descInput ? describeHeatingShort(descInput) : '')
@@ -182,25 +213,78 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16 }}>
         <div>
-          {r && <HeatingSketch flue={flue} fit={fit} filter={magneticFilter} controls={controls} kw={boilerKw} />}
+          {r && (boilerWork
+            ? <HeatingSketch flue={flue} fit={fit} filter={magneticFilter} controls={controls} kw={boilerKw} />
+            : <RadiatorSketch work={radWork} />)}
           {r && r.warnings.map((w, i) => (
             <div key={i} style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 4, padding: '4px 8px', marginTop: 6 }}>⚠ {w}</div>
           ))}
           {r && (
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8, lineHeight: 1.5 }}>
-              {r.boilerLabel}{size ? ` — suits ${size.suits}` : ''}. Radiators and towel rails are priced in the Plumbing Installation rooms, not here.
+              {boilerWork
+                ? <>{r.boilerLabel}{size ? ` — suits ${size.suits}` : ''}. Radiator work is added under Radiators and towel rails.</>
+                : <>Radiators and controls only: no boiler is priced.</>}
             </div>
           )}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <PropRow label="Heat source">
-            <select value="combi" onChange={() => {}} style={propInput}>
-              <option value="combi">{HEAT_SOURCE_LABEL.combi}</option>
+            <select value={source} onChange={e => setSource(e.target.value as HeatSource)} style={propInput}>
+              {(Object.keys(HEAT_SOURCE_LABEL) as HeatSource[]).map(k => <option key={k} value={k}>{HEAT_SOURCE_LABEL[k]}</option>)}
             </select>
           </PropRow>
           <div style={{ fontSize: 10, color: '#94a3b8', margin: '-4px 0 2px' }}>System boiler with a cylinder, and heat pumps, come next.</div>
 
+          <CollapsibleSection title={radCount > 0 ? `Radiators and towel rails (${radCount})` : 'Radiators and towel rails: add, replace, move'} borderColor="#bae6fd">
+            {radWork.map(w => {
+              const buys = w.job === 'new' || w.job === 'swap'
+              const fitRate = rateOverrides[`radfit|${w.id}`] ?? RAD_FIT_RATE[w.kind][w.job]
+              return (
+                <div key={w.id} style={{ border: '1px solid #bae6fd', borderRadius: 6, padding: 8, marginBottom: 8, background: '#fff', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <select aria-label="What is being done" value={w.job} onChange={e => updateRad(w.id, { job: e.target.value as RadJob })} style={{ ...propInput, flex: 1, minWidth: 0 }}>
+                      {(Object.keys(RAD_JOB_LABEL) as RadJob[]).map(k => <option key={k} value={k}>{RAD_JOB_LABEL[k]}</option>)}
+                    </select>
+                    <button type="button" onClick={() => removeRad(w.id)} title="Remove this radiator job" style={{ border: 'none', background: 'none', color: '#c0392b', cursor: 'pointer', fontSize: 14 }}>✕</button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <select aria-label="Radiator or towel rail" value={w.kind} onChange={e => updateRad(w.id, { kind: e.target.value as RadKind })} style={{ ...propInput, flex: 1, minWidth: 0 }}>
+                      {(Object.keys(RAD_KIND_LABEL) as RadKind[]).map(k => <option key={k} value={k}>{RAD_KIND_LABEL[k]}</option>)}
+                    </select>
+                    <span style={{ fontSize: 11, color: '#64748b' }}>How many</span>
+                    <NumInput type="number" min={0} step={1} aria-label="How many" value={w.qty} onChange={e => updateRad(w.id, { qty: Math.max(0, Math.round(+e.target.value || 0)) })} style={{ ...propInput, width: 56 }} />
+                  </div>
+                  <LocationInput value={w.room} onChange={v => updateRad(w.id, { room: v })} placeholder="Room (optional)" title="Which room these are in: named in the full description"
+                    style={{ fontSize: 12, width: '100%', padding: '4px 8px', border: '1px solid #e2e8f0', borderRadius: 5 }} />
+                  {buys && (
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <select aria-label="Who supplies it" value={w.supply} onChange={e => updateRad(w.id, { supply: e.target.value as 'us' | 'client' })} style={{ ...propInput, flex: 1, minWidth: 0 }}>
+                        <option value="us">We supply it</option>
+                        <option value="client">The client supplies it</option>
+                      </select>
+                      {w.supply === 'us' && (
+                        <>
+                          <span style={{ fontSize: 11, color: '#64748b' }}>£ each</span>
+                          <NumInput type="number" min={0} step={5} aria-label="Our price for one" value={rateOverrides[`rad|${w.id}`] ?? w.price ?? RAD_PRICE[w.kind]} onChange={e => updateRad(w.id, { price: Math.max(0, +e.target.value || 0) })} style={{ ...propInput, width: 72 }} />
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {(w.job === 'swap' || w.job === 'move') && check(`New valves (£${RAD_VALVES} each)`, w.valves, b => updateRad(w.id, { valves: b }), 'A thermostatic valve and lockshield')}
+                  {w.job === 'swap' && check(`Different size: alter the pipes (£${RAD_ALTER} each)`, w.alterPipes, b => updateRad(w.id, { alterPipes: b }), 'When the new one does not match the old pipe centres')}
+                  <div style={{ fontSize: 10, color: '#94a3b8' }}>Plumber £{fitRate} each (sample), changed in the breakdown below.</div>
+                </div>
+              )
+            })}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {([['new', '+ New one'], ['swap', '+ Replace one'], ['move', '+ Move one'], ['remove', '+ Take one off']] as [RadJob, string][]).map(([job, label]) => (
+                <button key={job} type="button" onClick={() => addRad(job)} style={{ fontSize: 12, padding: '5px 10px', borderRadius: 5, cursor: 'pointer', border: '1px solid #bae6fd', background: '#fff', color: '#0369a1', fontWeight: 600 }}>{label}</button>
+              ))}
+            </div>
+          </CollapsibleSection>
+
+          {boilerWork && <>
           <CollapsibleSection title="Boiler and fitting" borderColor="#bae6fd">
             <PropRow label="Boiler size">
               <select value={boilerKw} onChange={e => setBoilerKw(+e.target.value)} style={propInput}>
@@ -245,6 +329,7 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
             {flue === 'horizontal' && check('Core drill the wall and make good', coreDrill, setCoreDrill, 'For a new hole through the wall')}
             {flue !== 'existing' && check('Plume management kit', plumeKit, setPlumeKit, 'When the flue ends close to a window or boundary')}
           </CollapsibleSection>
+          </>}
 
           <CollapsibleSection title="Controls, filter and flushing" borderColor="#bae6fd">
             <PropRow label="Controls">
@@ -252,17 +337,18 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
                 {(Object.keys(CONTROLS_LABEL) as ControlsKind[]).map(k => <option key={k} value={k}>{CONTROLS_LABEL[k]}</option>)}
               </select>
             </PropRow>
-            {check('Magnetic system filter', magneticFilter, setMagneticFilter, 'Normally fitted with a new boiler')}
-            {check('Chemical clean of the system', flush, setFlush, 'Cleaner and inhibitor, with a charge for each radiator')}
-            {flush && <PropRow label="Radiators on the system (nr)">{numInput(radiators, n => setRadiators(Math.round(n)), 0, 1)}</PropRow>}
+            {check('Magnetic system filter', filterNow, boilerWork ? setMagneticFilter : setFilterOnly, boilerWork ? 'Normally fitted with a new boiler' : 'Supplied and fitted')}
+            {check('Chemical clean of the system', flushNow, boilerWork ? setFlush : setFlushOnly, 'Cleaner and inhibitor, with a charge for each radiator')}
+            {flushNow && <PropRow label="Radiators on the system (nr)">{numInput(radiators, n => setRadiators(Math.round(n)), 0, 1)}</PropRow>}
+            {flushNow && <div style={{ fontSize: 10, color: '#94a3b8' }}>For the cleaning charge only: every radiator and towel rail there will be after the work. It does not supply or fit any.</div>}
           </CollapsibleSection>
 
-          <CollapsibleSection title="Pipework moved with the boiler" borderColor="#bae6fd">
+          {boilerWork && <CollapsibleSection title="Pipework moved with the boiler" borderColor="#bae6fd">
             <PropRow label="Gas pipework (m)">{numInput(gasPipeLm, setGasPipeLm, 0, 0.5)}</PropRow>
             <PropRow label="Flow and return pipework (m)">{numInput(heatingPipeLm, setHeatingPipeLm, 0, 0.5)}</PropRow>
             <PropRow label="Condensate pipe (m)">{numInput(condensateLm, setCondensateLm, 0, 0.5)}</PropRow>
             {check('Condensate pump', condensatePump, setCondensatePump, 'When the condensate cannot run to a drain by gravity')}
-          </CollapsibleSection>
+          </CollapsibleSection>}
 
           <PropRow label={`Profit % (${profitPct}%)`}><input type="range" min={0} max={50} value={profitPct} onChange={e => setProfitPct(+e.target.value)} style={{ width: '100%' }} /></PropRow>
         </div>
@@ -283,6 +369,31 @@ export default function AssemblyHeatingDemo({ onClose, onSave, labourTrades = []
         )}
       </div>
     </div>
+  )
+}
+
+// ── With no new boiler: one radiator on its flow and return, and how many of each job there are ──
+function RadiatorSketch({ work }: { work: RadiatorWork[] }) {
+  const count = (job: RadJob) => work.filter(w => w.job === job).reduce((s, w) => s + w.qty, 0)
+  const jobs: [RadJob, string, string][] = [['new', 'new', '#15803d'], ['swap', 'replaced', '#0369a1'], ['move', 'moved', '#92400e'], ['remove', 'taken off', '#b91c1c']]
+  return (
+    <svg viewBox="0 0 430 200" style={{ width: '100%', height: 200, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 6 }}>
+      <line x1={20} y1={70} x2={90} y2={70} stroke="#dc2626" strokeWidth={2} />
+      <line x1={20} y1={130} x2={90} y2={130} stroke="#2563eb" strokeWidth={2} />
+      <text x={45} y={64} fontSize={8} fill="#dc2626" textAnchor="middle">flow</text>
+      <text x={45} y={145} fontSize={8} fill="#2563eb" textAnchor="middle">return</text>
+      <rect x={90} y={55} width={150} height={90} rx={4} fill="#f8fafc" stroke="#64748b" strokeWidth={2} />
+      {Array.from({ length: 9 }, (_, i) => <line key={i} x1={105 + i * 15} y1={62} x2={105 + i * 15} y2={138} stroke="#cbd5e1" strokeWidth={4} />)}
+      <circle cx={90} cy={70} r={5} fill="#fff" stroke="#0369a1" />
+      <circle cx={90} cy={130} r={5} fill="#fff" stroke="#0369a1" />
+      {jobs.map(([job, words, colour], i) => (
+        <g key={job} opacity={count(job) > 0 ? 1 : 0.3}>
+          <text x={290} y={66 + i * 26} fontSize={15} fontWeight={700} fill={colour} textAnchor="end">{count(job)}</text>
+          <text x={300} y={66 + i * 26} fontSize={11} fill={colour}>{words}</text>
+        </g>
+      ))}
+      <text x={215} y={185} fontSize={9} fill="#64748b" textAnchor="middle">Radiator work on the existing heating system</text>
+    </svg>
   )
 }
 
