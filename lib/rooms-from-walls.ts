@@ -421,6 +421,28 @@ export function labelIndexForRooms(rooms: { polygon: Pt[]; drawnId?: string; lab
   })
 }
 
+// ── The name written in a room ──────────────────────────────────────────────────────────────────────────────────
+export const ROOM_TEXT_MIN = 7, ROOM_TEXT_MAX = 14
+
+/**
+ * How big to write a room's name and area so they fit in it at this zoom: the size in SCREEN pixels, between ROOM_TEXT_MIN and ROOM_TEXT_MAX, and whether to turn the
+ * words on their side (a narrow, deep room). The words never disappear from a room that can be seen: null only when the room is a speck on the screen.
+ * `lines` are the name first, then the lines under it (written a little smaller).
+ */
+export function roomTextFit(lines: string[], polygon: Pt[], zoom: number): { size: number; turned: boolean; widthPx: number; heightPx: number } | null {
+  const xs = polygon.map(p => p.x), ys = polygon.map(p => p.y)
+  const w = (Math.max(...xs) - Math.min(...xs)) * zoom, h = (Math.max(...ys) - Math.min(...ys)) * zoom
+  if (!(Math.max(w, h) >= 14)) return null
+  // what the words take up for each pixel of text size
+  const wide = Math.max(1, ...lines.map((l, i) => l.length * (i === 0 ? 0.62 : 0.54)))
+  const high = 1.2 * Math.max(1, lines.length) + 0.1
+  const flat = Math.min((w - 6) / wide, (h - 4) / high)
+  const onSide = Math.min((h - 6) / wide, (w - 4) / high)
+  const turned = flat < 10 && onSide > flat * 1.25 && onSide > ROOM_TEXT_MIN * 0.8
+  const size = Math.round(Math.max(ROOM_TEXT_MIN, Math.min(ROOM_TEXT_MAX, turned ? onSide : flat)) * 10) / 10
+  return { size, turned, widthPx: wide * size, heightPx: high * size }
+}
+
 // ── A room drawn where the walls already make one ────────────────────────────────────────────────────────────────────
 /** About how much of the outline `a` lies inside the outline `b`, 0 to 1 */
 export function shareInside(a: Pt[], b: Pt[], n = 40): number {
