@@ -11,7 +11,7 @@ import { costFromBasics } from '@/components/assembly-basics-pricing'
 import type { PricedCalc } from '@/components/ai-drainage-pricing'
 import { calculateWallRemoval, WALL_KINDS } from '@/lib/wall-removal-units'
 import { describeWallRemoval, describeWallRemovalShort } from '@/lib/wall-removal-description'
-import { calculateStripOut, STRIP_ITEMS } from '@/lib/strip-out-units'
+import { calculateStripOut, itemWords, STRIP_ITEMS } from '@/lib/strip-out-units'
 import { describeStripOut, describeStripOutShort } from '@/lib/strip-out-description'
 import { calculateWaste, WASTE_KINDS, type WasteKind } from '@/lib/waste-units'
 import { describeWaste, describeWasteShort } from '@/lib/waste-description'
@@ -81,7 +81,7 @@ export function priceDemolitionCalcFromScope(o: { canonicalId: string; spec: unk
         const d = {
           rooms: ai.rooms.map(rm => ({
             name: rm.name.trim() || 'Room',
-            items: STRIP_ITEMS.filter(it => (rm.items[it.id] ?? 0) > 0).map(it => it.unit === 'nr' ? `${rm.items[it.id]} ${it.name.toLowerCase().replace(/ \(.*\)$/, '')}` : `${rm.items[it.id]}${unitWord(it, rm.items[it.id])} of ${it.name.toLowerCase().replace(/ \(.*\)$/, '')}`),
+            items: STRIP_ITEMS.filter(it => (rm.items[it.id] ?? 0) > 0).map(it => it.unit === 'nr' ? `${rm.items[it.id]} ${itemWords(it.name)}` : `${rm.items[it.id]}${unitWord(it, rm.items[it.id])} of ${itemWords(it.name)}`),
             dust: rm.dust,
             disconnects: [...(rm.disconnectPlumber ? ['a plumber disconnects and caps off the water and waste'] : []), ...(rm.disconnectElectrician ? ['an electrician disconnects and makes safe'] : [])],
           })),

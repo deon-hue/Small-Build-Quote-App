@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-02T15:00:00+00:00',
+    title: 'Taking out an old balustrade in Strip-Out by Room',
+    detail: 'Strip-Out by Room has a new item, "Old balustrade or handrail taken out", counted in metres. Use it where the stairs stay and only the balustrade is being replaced. A staircase taken out already includes its balustrade, so do not count both. The hours and waste are samples to check against your own jobs. Also fixed: the strip-out wording no longer says "take out 1 window taken out".',
+  },
+  {
     at: '2026-12-02T12:00:00+00:00',
     title: 'A balustrade on its own, for stairs that are there already',
     detail: 'In the Staircase & Balustrade calculator, press "+ Balustrade only (existing stairs)", or tick "The stairs are there already" on a staircase. No staircase is priced: only the balustrade, handrails and any boarding. Type the measured length up the stair, and how many new newel posts you want (0 keeps the old ones). The quote wording says it is fitted to the existing stairs. Taking out the old balustrade is not priced.',

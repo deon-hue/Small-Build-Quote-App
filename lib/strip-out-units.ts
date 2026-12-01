@@ -1,5 +1,5 @@
 // Strip-out priced room by room (Demolition → Strip-Out by Room). Each room has a kind, a floor area and a ceiling height, and a list of what comes out: floor coverings, the ceiling, wall linings and tiles,
-// skirtings, doors, kitchen units and worktops, sanitaryware and radiators. A new room comes with the usual set for its kind, worked out from its size (a kitchen has units, tiles and a radiator; a bathroom a bath, basin
+// skirtings, doors, an old balustrade or handrail where the stairs stay, kitchen units and worktops, sanitaryware and radiators. A new room comes with the usual set for its kind, worked out from its size (a kitchen has units, tiles and a radiator; a bathroom a bath, basin
 // and WC), and every count can be changed. Each item takes a labourer so many hours and makes so much loose waste, which fills skips. Services to disconnect (a plumber, an electrician) and dust protection are
 // optional per room; an asbestos survey is an optional extra for older buildings. Counts and prices only. Self-contained (no cross-file runtime imports), so it can be hand-tested with plain Node; the screen
 // costs the lines it returns through the shared costLayer with each layer's fixedQty set from the quantity. All rates and hours are samples to be checked against real jobs.
@@ -41,6 +41,7 @@ export const STRIP_ITEMS: StripItemType[] = [
   { id: 'door-ext', name: 'External door taken out (with its frame)', unit: 'nr', hours: 1.2, wasteM3: 0.25, group: 'joinery' },
   { id: 'door-patio', name: 'Patio, French or bi-fold doors taken out', unit: 'nr', hours: 2.5, wasteM3: 0.6, group: 'joinery', note: 'Large glazed units are heavy: two people, and a way to carry them out.' },
   { id: 'stairs', name: 'Staircase taken out (with its balustrade)', unit: 'nr', hours: 4, wasteM3: 1.2, group: 'joinery', note: 'Check what the stairs are holding up, and the stairwell opening before it is taken out.' },
+  { id: 'balustrade', name: 'Old balustrade or handrail taken out', unit: 'lm', hours: 0.5, wasteM3: 0.06, group: 'joinery', note: 'Use this where the stairs stay. A staircase taken out already includes its balustrade, so do not count both. Glass is heavy: two people.' },
   { id: 'furniture', name: 'Fitted wardrobe or furniture taken out', unit: 'lm', hours: 1.2, wasteM3: 0.5, group: 'joinery' },
   { id: 'fireplace', name: 'Fireplace and surround', unit: 'nr', hours: 2, wasteM3: 0.4, group: 'joinery' },
   { id: 'kitchen-units', name: 'Kitchen units', unit: 'lm', hours: 0.9, wasteM3: 0.35, group: 'kitchen' },
@@ -52,6 +53,8 @@ export const STRIP_ITEMS: StripItemType[] = [
   { id: 'shower', name: 'Shower enclosure and tray', unit: 'nr', hours: 1.2, wasteM3: 0.4, group: 'sanitary' },
   { id: 'radiator', name: 'Radiator (drained down and taken off)', unit: 'nr', hours: 0.8, wasteM3: 0.1, group: 'sanitary' },
 ]
+/** an item's name as it reads after "take out": lower case, without a trailing bracket or a closing "taken out" ("take out 1 window", not "take out 1 window taken out") */
+export const itemWords = (name: string): string => name.toLowerCase().replace(/ \(.*\)$/, '').replace(/ taken (out|off)$/, '')
 export const STRIP_BY_ID: Record<string, StripItemType> = Object.fromEntries(STRIP_ITEMS.map(s => [s.id, s]))
 
 export interface StripRoomType { id: string; label: string; areaM2: number; wetRoom: boolean }
