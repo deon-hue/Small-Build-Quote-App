@@ -3,6 +3,7 @@
 // and takeoff/components/WallViewModal.tsx shows them. It prices nothing and changes nothing.
 
 import { LAYOUT_SYMBOL_BY_ID, type PlanSymbol } from './layout-symbols'
+import { isStair, stairGeometry, stairOpts } from './stair-symbols'
 
 export interface Pt { x: number; y: number }
 
@@ -214,6 +215,18 @@ export interface FaceItem {
   priced?: boolean
   /** how far out from the wall it stands (its nearest part) */
   outMm: number
+  /** a staircase: drawn from its own steps, whichever way round it stands */
+  stair?: boolean
+}
+
+/** Where a point of a symbol (mm from its middle, before it is turned) is on a face: how far along the wall, and how far out from it, mm */
+export function faceProjector(f: Face, s: { x: number; y: number; rot: number; mirrored?: boolean }, mpp: number): (x: number, y: number) => { u: number; out: number } {
+  const d = unit(sub(f.b, f.a)), r = (s.rot * Math.PI) / 180, c = Math.cos(r), n = Math.sin(r), perMm = 1 / (mpp * 1000)
+  return (x, y) => {
+    const lx = s.mirrored ? -x : x
+    const p = { x: s.x + (lx * c - y * n) * perMm - f.a.x, y: s.y + (lx * n + y * c) * perMm - f.a.y }
+    return { u: dot(p, d) * mpp * 1000, out: dot(p, f.n) * mpp * 1000 }
+  }
 }
 
 /** The symbols standing against a face: their backs to it, or (seen side-on) turned a quarter turn with their side against it */
@@ -229,6 +242,16 @@ export function itemsOnFace(f: Face, symbols: PlanSymbol[], mpp: number, wallHei
     const back = { x: Math.sin(r), y: -Math.cos(r) }
     const centre = { x: mm(dot(sub(s, f.a), d)), y: mm(dot(sub(s, f.a), f.n)) }   // along the wall, and out from it
     const facing = -dot(back, f.n)   // 1 = its back is to this wall
+    if (isStair(s.typeId)) {
+      // a staircase shows on a wall it touches, whichever way round it is
+      const at = faceProjector(f, s, mpp)
+      const pts = stairGeometry(s.typeId, s.widthMm, s.depthMm, s.stair).steps.flatMap(q => q.poly.map(p => at(p.x, p.y)))
+      if (!pts.length) continue
+      const gap = Math.min(...pts.map(p => p.out)), from = Math.min(...pts.map(p => p.u)), to = Math.max(...pts.map(p => p.u))
+      if (gap > 200 || gap < -150 || to <= 40 || from >= L - 40) continue
+      out.push({ id: s.id, typeId: s.typeId, view: 'front', stair: true, fromMm: Math.round(Math.max(0, from)), toMm: Math.round(Math.min(L, to)), bottomMm: 0, topMm: Math.min(wallHeightMm, stairOpts(s.stair).riseMm), outMm: Math.round(Math.max(0, gap)) })
+      continue
+    }
     const bottom = t.fromFloorMm ?? 0
     const top = Math.min(wallHeightMm, bottom + t.heightMm)
     if (top <= bottom) continue

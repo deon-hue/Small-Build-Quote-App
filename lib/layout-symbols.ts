@@ -7,11 +7,12 @@ import type { SymShape, SymRole, PlumbSymbol } from './plumb-symbols'
 import type { UnitKey, ApplianceKey } from './kitchen-fit-units'
 import type { PlanKitchen } from './kitchen-runs'
 import type { PlumbPoint } from './plumb-points'
+import { isStair, stairShapes, type StairOpts } from './stair-symbols'
 
-export type SymbolCategory = 'kitchen' | 'appliance' | 'bathroom' | 'living' | 'bedroom' | 'office'
+export type SymbolCategory = 'kitchen' | 'appliance' | 'bathroom' | 'living' | 'bedroom' | 'office' | 'stairs'
 export const SYMBOL_CATEGORIES: { id: SymbolCategory; label: string }[] = [
   { id: 'kitchen', label: 'Kitchen units' }, { id: 'appliance', label: 'Appliances and utility' }, { id: 'bathroom', label: 'Bathroom' },
-  { id: 'living', label: 'Living and dining' }, { id: 'bedroom', label: 'Bedroom' }, { id: 'office', label: 'Study' },
+  { id: 'living', label: 'Living and dining' }, { id: 'bedroom', label: 'Bedroom' }, { id: 'office', label: 'Study' }, { id: 'stairs', label: 'Stairs' },
 ]
 
 export interface SymbolSize { w: number; d: number; name?: string }
@@ -89,6 +90,13 @@ export const LAYOUT_SYMBOLS: LayoutSymbolType[] = [
   { id: 'f-bedside', label: 'Bedside table', category: 'bedroom', sizes: [S(450, 450)], heightMm: 550 },
   { id: 'f-wardrobe', label: 'Wardrobe', category: 'bedroom', sizes: widths(600, 600, 1000, 1500, 2000, 2500), start: 2, heightMm: 2200 },
   { id: 'f-chest', label: 'Chest of drawers', category: 'bedroom', sizes: [S(800, 450), S(1200, 450)], heightMm: 800 },
+  // ── stairs (drawn by lib/stair-symbols.ts; heightMm is the usual floor to floor) ──
+  { id: 'st-straight', label: 'Straight stairs', category: 'stairs', sizes: [S(2700, 860), S(2800, 900), S(3000, 1000), S(3400, 1000)], heightMm: 2600, mirror: true },
+  { id: 'st-quarter', label: 'Quarter turn, landing', category: 'stairs', sizes: [S(2000, 1800), S(2200, 2000), S(2400, 2100)], start: 1, heightMm: 2600, mirror: true },
+  { id: 'st-quarter-winder', label: 'Quarter turn, winders', category: 'stairs', sizes: [S(1900, 1700), S(2000, 1800), S(2300, 1900)], start: 1, heightMm: 2600, mirror: true },
+  { id: 'st-half', label: 'Half turn, landing', category: 'stairs', sizes: [S(2200, 1820), S(2400, 2000), S(2600, 2100)], heightMm: 2600, mirror: true },
+  { id: 'st-half-winder', label: 'Half turn, winders', category: 'stairs', sizes: [S(1600, 1820), S(1800, 1900), S(2000, 2000)], heightMm: 2600, mirror: true },
+  { id: 'st-spiral', label: 'Spiral stairs', category: 'stairs', sizes: [S(1400, 1400), S(1600, 1600), S(1800, 1800), S(2000, 2000)], start: 1, heightMm: 2600, mirror: true },
   // ── study ──
   { id: 'f-desk', label: 'Desk', category: 'office', sizes: [S(1200, 600), S(1400, 700), S(1600, 800)], heightMm: 750 },
   { id: 'f-office-chair', label: 'Desk chair', category: 'office', sizes: [S(600, 600)], heightMm: 1000 },
@@ -112,6 +120,8 @@ export interface PlanSymbol {
   /** degrees clockwise; 0 = its back is to the top of the plan */
   rot: number
   mirrored?: boolean
+  /** a staircase's own settings: steps, floor to floor, flight width, handrail (lib/stair-symbols.ts) */
+  stair?: Partial<StairOpts>
   /** counted in a calculator; off = a drawing only */
   priced?: boolean
   /** the room it stands in (kept in step with the rooms on the plan) */
@@ -128,7 +138,8 @@ const path = (d: string, role: SymRole): SymShape => ({ k: 'path', d, role })
 const n = (v: number) => +v.toFixed(2)
 
 /** The shapes of a symbol at a size, in units of 10mm */
-export function layoutShapes(typeId: string, widthMm: number, depthMm: number): PlumbSymbol {
+export function layoutShapes(typeId: string, widthMm: number, depthMm: number, stair?: Partial<StairOpts>): PlumbSymbol {
+  if (isStair(typeId)) return stairShapes(typeId, widthMm, depthMm, stair)
   const w = widthMm / 10, h = depthMm / 10
   const x = -w / 2, y = -h / 2, m = Math.min(w, h)
   const out = (shapes: SymShape[], bw = w, bh = h): PlumbSymbol => ({ w: bw, h: bh, shapes })

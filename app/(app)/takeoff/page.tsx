@@ -29,6 +29,7 @@ import WallViewModal, { type WallViewEntry } from './components/WallViewModal'
 import { roomFaces, wallNames, makeFace, faceAlong, faceLengthPx, itemsOnFace, openingsOnFace, sideWord, MIN_FACE_M, type FaceOpeningIn } from '@/lib/wall-elevation'
 import { inBox, connectedWalls, moveSelection, deleteSelection, copySelection, setEstimatedSelection, describeSelection, isWallPhase as isWallPhaseName, sameShift, type Selectable } from '@/lib/takeoff-select'
 import { LAYOUT_SYMBOL_BY_ID, layoutShapes, snapSymbol, besideOf, startSize, symbolPlumbPoints, addSymbolKitchens, type PlanSymbol, type SymbolCategory, type SymbolSize } from '@/lib/layout-symbols'
+import { isStair } from '@/lib/stair-symbols'
 import AssemblyItemPanel from './components/AssemblyWindow'
 import TakeoffPrintDialog, { DEFAULT_PRINT_OPTIONS, type PrintOptions, type PrintBuilt } from './components/TakeoffPrintDialog'
 import { drawingsBox, readView, rasterise, type PrintRegion } from '@/lib/takeoff-print-capture'
@@ -2800,6 +2801,33 @@ export default function TakeoffPage() {
     window.addEventListener('mouseup', up)
   }
 
+  /** Dragging a staircase's handle makes it longer or wider: the other end (or side) stays where it is */
+  function startStairResize(e: React.MouseEvent, id: string, side: 'length' | 'width') {
+    e.stopPropagation()
+    e.preventDefault()
+    const s = symbolsShowing.find(q => q.id === id)
+    const mpp = project.calibration.mpp
+    if (!s || !(mpp > 0)) return
+    const rect = svgRef.current!.getBoundingClientRect()
+    const pan = panOffset, z = zoom
+    const a = (s.rot * Math.PI) / 180
+    // the way the dragged edge faces on the plan
+    const dir = side === 'length' ? { x: Math.cos(a) * (s.mirrored ? -1 : 1), y: Math.sin(a) * (s.mirrored ? -1 : 1) } : { x: -Math.sin(a), y: Math.cos(a) }
+    const px = (mm: number) => mm / 1000 / mpp
+    const half = px(side === 'length' ? s.widthMm : s.depthMm) / 2
+    const fixed = { x: s.x - dir.x * half, y: s.y - dir.y * half }
+    const move = (ev: MouseEvent) => {
+      const at = { x: (ev.clientX - rect.left - pan.x) / z, y: (ev.clientY - rect.top - pan.y) / z }
+      const mm = Math.round((((at.x - fixed.x) * dir.x + (at.y - fixed.y) * dir.y) * mpp * 1000) / 10) * 10
+      const size = Math.min(6000, Math.max(600, mm))
+      if (s.typeId === 'st-spiral') { patchSymbol(id, { widthMm: size, depthMm: size, x: fixed.x + dir.x * px(size) / 2, y: fixed.y + dir.y * px(size) / 2 }); return }
+      patchSymbol(id, { ...(side === 'length' ? { widthMm: size } : { depthMm: size }), x: fixed.x + dir.x * px(size) / 2, y: fixed.y + dir.y * px(size) / 2 })
+    }
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); hasPannedRef.current = true; setTimeout(() => { hasPannedRef.current = false }, 0) }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
   function renderSymbolsPanel() {
     const plumbOwn = (project.items.find(it => it.plumbSummary)?.plumbPoints?.length ?? 0) > 0
     const kitchenOwn = !!kitchenItem && ((kitchenItem.kitchenRuns?.length ?? 0) + (kitchenItem.kitchenPoints?.length ?? 0)) > 0
@@ -2830,7 +2858,7 @@ export default function TakeoffPage() {
     const draw = (s: PlanSymbol, ghost: boolean) => {
       const t = LAYOUT_SYMBOL_BY_ID[s.typeId]
       if (!t) return null
-      const sym = layoutShapes(s.typeId, s.widthMm, s.depthMm)
+      const sym = layoutShapes(s.typeId, s.widthMm, s.depthMm, s.stair)
       const chosen = !ghost && s.id === selectedSymbolId
       const pad = 5 / zoom / per10
       return (
@@ -2844,6 +2872,12 @@ export default function TakeoffPage() {
             {sym.shapes.map((sh, i) => symShape(sh, i, s.priced ? '#15803d' : undefined))}
           </g>
           {chosen && <rect x={-sym.w / 2 - pad} y={-sym.h / 2 - pad} width={sym.w + pad * 2} height={sym.h + pad * 2} fill="none" stroke={SEL_COLOUR} strokeWidth={1.8} strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
+          {/* a picked staircase can be stretched: drag a round handle on its end or its side */}
+          {chosen && live && isStair(s.typeId) && (['length', 'width'] as const).map(side => (
+            <circle key={side} data-print-hide="1" data-stair-handle={side} cx={side === 'length' ? sym.w / 2 : 0} cy={side === 'length' ? 0 : sym.h / 2} r={(coarse ? 11 : 6) / zoom / per10}
+              fill="#ffffff" stroke={SEL_COLOUR} strokeWidth={2} vectorEffect="non-scaling-stroke" style={{ cursor: 'nwse-resize' }}
+              onMouseDown={ev => startStairResize(ev, s.id, side)} onClick={eat} />
+          ))}
         </g>
       )
     }
