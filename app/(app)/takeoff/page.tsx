@@ -34,7 +34,7 @@ import ElectricalPointsPanel, { pointColour, pointName } from './components/Elec
 import OpeningsPanel, { type OpeningsCard } from './components/OpeningsPanel'
 import StructOpeningsPanel from './components/StructOpeningsPanel'
 import RoomsPanel from './components/RoomsPanel'
-import { detectRooms, shapeColour, nextRoomColour, madeByWalls, roomsAroundDrawn, pointClearOf, roomFromPolygon, splitDrawnRoom, sortRooms, roomIndexAt, pointInPolygon, isAxisRect, rectFromCorners, moveOutline, resizeRectOutline, labelAfterEdit, type DrawnRoomShape, describeRooms, labelIndexForRooms, ROOM_KIND_BY_ID, type DetectedRoom, type PlanRoomInfo, type RoomLabel, type RoomWithOpenings } from '@/lib/rooms-from-walls'
+import { detectRooms, roomTextFit, shapeColour, nextRoomColour, madeByWalls, roomsAroundDrawn, pointClearOf, roomFromPolygon, splitDrawnRoom, sortRooms, roomIndexAt, pointInPolygon, isAxisRect, rectFromCorners, moveOutline, resizeRectOutline, labelAfterEdit, type DrawnRoomShape, describeRooms, labelIndexForRooms, ROOM_KIND_BY_ID, type DetectedRoom, type PlanRoomInfo, type RoomLabel, type RoomWithOpenings } from '@/lib/rooms-from-walls'
 import { followWalls, reanchorLabels, newUnnamedRooms, type FollowWall } from '@/lib/room-follow'
 import RoomNameCard from './components/RoomNameCard'
 import { type ElectricsSavedState } from '@/lib/electrics-units'
@@ -3483,7 +3483,6 @@ export default function TakeoffPage() {
   /** the rooms shaded on the plan, each with its name and floor area (clickable with the Rooms tool) */
   function renderRooms() {
     if (!roomData || !shadeRooms || roomData.sheetId !== viewKey(project)) return null
-    const mpp = project.calibration.mpp
     return (
       <g style={{ pointerEvents: 'none' }}>
         {roomEdgesOf(project).map(e => (
@@ -3495,14 +3494,15 @@ export default function TakeoffPage() {
           // a drawn room has its own colour (and an outline, painted over the walls); a room the walls make is green, or blue when it is a wet room
           const colour = r.drawnId ? shapeColour(roomShapesOf(project), r.drawnId) : kind?.wet ? '#0ea5e9' : '#22c55e'
           const picked = i === selectedRoomIdx
-          const screenW = (r.widthM / mpp) * zoom
+          const fit = roomWords(r, info)
           return (
             <g key={'rm-' + i}>
               <polygon points={r.polygon.map(q => q.x + ',' + q.y).join(' ')} fill={colour} fillOpacity={r.drawnId ? (picked ? 0.42 : 0.28) : picked ? 0.3 : 0.14} stroke={picked && !r.drawnId ? '#1565c0' : 'none'} strokeWidth={2.5 / zoom} strokeDasharray={picked ? `${6 / zoom} ${3 / zoom}` : undefined} />
-              {screenW > 50 && (
-                <text x={r.labelAt.x} y={r.labelAt.y} textAnchor="middle" fontSize={12 / zoom} fontWeight={700} fill={r.drawnId ? '#111827' : '#14532d'} stroke="#fff" strokeWidth={3 / zoom} paintOrder="stroke">
-                  <tspan x={r.labelAt.x} dy={-3 / zoom}>{info.name}</tspan>
-                  <tspan x={r.labelAt.x} dy={14 / zoom} fontSize={11 / zoom} fontWeight={600}>{info.areaM2.toFixed(1)} m²</tspan>
+              {fit && (
+                <text data-testid="room-name" x={r.labelAt.x} y={r.labelAt.y} textAnchor="middle" fontSize={fit.size / zoom} fontWeight={700} fill={r.drawnId ? '#111827' : '#14532d'} stroke="#fff" strokeWidth={fit.size / 4 / zoom} paintOrder="stroke"
+                  transform={fit.turned ? `rotate(-90 ${r.labelAt.x} ${r.labelAt.y})` : undefined}>
+                  <tspan x={r.labelAt.x} dy={(-0.25 * fit.size) / zoom}>{info.name}</tspan>
+                  <tspan x={r.labelAt.x} dy={(1.17 * fit.size) / zoom} fontSize={(0.9 * fit.size) / zoom} fontWeight={600}>{info.areaM2.toFixed(1)} m²</tspan>
                 </text>
               )}
             </g>
@@ -3510,6 +3510,15 @@ export default function TakeoffPage() {
         })}
       </g>
     )
+  }
+
+  /** the length x width written under a room's name (View menu, Room sizes) */
+  function roomSizeText(r: DetectedRoom): string {
+    return `${fmtDim(r.lengthM).replace(/ (mm|cm|m)$/, '')} × ${fmtDim(r.widthM)}${r.areaM2 < 0.97 * r.lengthM * r.widthM ? ' overall' : ''}`
+  }
+  /** how big a room's words are written at this zoom, so the name, area and (when shown) its size fit in it */
+  function roomWords(r: DetectedRoom, info: { name: string; areaM2: number }) {
+    return roomTextFit([info.name, info.areaM2.toFixed(1) + ' m²', ...(viewRoomSize ? [roomSizeText(r)] : [])], r.polygon, zoom)
   }
 
   /** The outline of each drawn room, in its colour, over the walls so it is not hidden along them */
@@ -3536,14 +3545,15 @@ export default function TakeoffPage() {
   /** with the Select or Rooms tool, a room's name on the plan can be clicked to name it */
   function renderRoomNameHits() {
     if (!roomData || !shadeRooms || roomData.sheetId !== viewKey(project) || (tool !== 'select' && tool !== 'room')) return null
-    const mpp = project.calibration.mpp
     return (
       <g data-print-hide="1">
         {roomData.rooms.map((r, i) => {
-          if (!((r.widthM / mpp) * zoom > 50)) return null
-          const w = Math.max(64, (roomInfos[i]?.name.length ?? 6) * 7.5 + 14) / zoom
+          const fit = roomInfos[i] ? roomWords(r, roomInfos[i]) : null
+          if (!fit) return null
+          const w = (fit.widthPx + 10) / zoom, top = (1.3 * fit.size + 3) / zoom
           return (
-            <rect key={'rn-' + i} data-testid="room-name-hit" x={r.labelAt.x - w / 2} y={r.labelAt.y - 16 / zoom} width={w} height={32 / zoom} rx={4 / zoom} fill="rgba(0,0,0,0.001)" style={{ cursor: 'pointer' }}
+            <rect key={'rn-' + i} data-testid="room-name-hit" x={r.labelAt.x - w / 2} y={r.labelAt.y - top} width={w} height={top + (fit.heightPx - 1.3 * fit.size + 4) / zoom} rx={4 / zoom} fill="rgba(0,0,0,0.001)" style={{ cursor: 'pointer' }}
+              transform={fit.turned ? `rotate(-90 ${r.labelAt.x} ${r.labelAt.y})` : undefined}
               onMouseDown={ev => { ev.stopPropagation() }}
               onClick={ev => { ev.stopPropagation(); setNameCard({ x: r.labelAt.x, y: r.labelAt.y, auto: false }); if (tool === 'room') setSelectedRoomPt(r.labelAt) }}>
               <title>Click to name this room</title>
@@ -3663,11 +3673,12 @@ export default function TakeoffPage() {
             dim('i', i + '-' + k, a, b, (-(b.y - a.y) / l) * sgn, ((b.x - a.x) / l) * sgn, 11 / zoom, '#15803d')
           }
         }
-        if (viewRoomSize && (r.widthM / mpp) * zoom > 50) {
-          const overall = r.areaM2 < 0.97 * r.lengthM * r.widthM
+        const words = viewRoomSize && roomInfos[i] ? roomWords(r, roomInfos[i]) : null
+        if (words) {
           parts.push(
-            <text key={'rs-' + i} x={r.labelAt.x} y={r.labelAt.y + 28 / zoom} textAnchor="middle" fontSize={11 / zoom} fontFamily="monospace" fontWeight={700} fill="#14532d" {...halo} style={{ pointerEvents: 'none' }}>
-              {fmtDim(r.lengthM).replace(/ (mm|cm|m)$/, '')} × {fmtDim(r.widthM)}{overall ? ' overall' : ''}
+            <text key={'rs-' + i} x={r.labelAt.x} y={r.labelAt.y + (2.2 * words.size) / zoom} textAnchor="middle" fontSize={(0.85 * words.size) / zoom} fontFamily="monospace" fontWeight={700} fill="#14532d" stroke="#fff" strokeWidth={words.size / 4 / zoom} paintOrder="stroke" style={{ pointerEvents: 'none' }}
+              transform={words.turned ? `rotate(-90 ${r.labelAt.x} ${r.labelAt.y})` : undefined}>
+              {roomSizeText(r)}
             </text>,
           )
         }

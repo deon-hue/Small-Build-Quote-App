@@ -1,5 +1,5 @@
 // A room drawn inside a space the walls make is a room of its own. Run with: npx tsx __tests__/drawn-rooms.test.ts
-import { detectRooms, madeByWalls, shareInside, roomsAroundDrawn, pointClearOf, pointInPolygon, roomFromPolygon, roomIndexAt, labelIndexForRooms, sortRooms, shapeColour, nextRoomColour, ROOM_COLOURS } from '../lib/rooms-from-walls'
+import { detectRooms, madeByWalls, shareInside, roomsAroundDrawn, pointClearOf, pointInPolygon, roomFromPolygon, roomIndexAt, labelIndexForRooms, sortRooms, shapeColour, nextRoomColour, ROOM_COLOURS, roomTextFit, ROOM_TEXT_MIN, ROOM_TEXT_MAX } from '../lib/rooms-from-walls'
 import { reanchorLabels } from '../lib/room-follow'
 import type { RoomLabel } from '../lib/rooms-from-walls'
 
@@ -110,6 +110,20 @@ const drawnName = [{ id: 'kit', name: 'Kitchen', x: 300, y: 400 } as RoomLabel]
 const moved = reanchorLabels(drawnName, whole, around, () => true)
 check('a drawn room\'s name stays', moved, null)
 check('without that it would be moved', !!reanchorLabels(drawnName, whole, around), true)
+
+// ── the name in a room, at any zoom (100 plan pixels to the metre) ──
+const big = rect(0, 0, 500, 400), tinyRoom = rect(0, 0, 120, 90), narrow = rect(0, 0, 100, 400)
+const words = ['Bathroom', '5.4 m²']
+check('a big room: the biggest writing', roomTextFit(words, big, 1)!.size, ROOM_TEXT_MAX)
+check('zoomed out the writing gets smaller', roomTextFit(words, big, 0.15)!.size < ROOM_TEXT_MAX, true)
+check('zoomed in it grows back', roomTextFit(words, tinyRoom, 0.5)!.size < roomTextFit(words, tinyRoom, 1.5)!.size, true)
+check('a small room still has its name', [roomTextFit(words, tinyRoom, 0.3)!.size, roomTextFit(words, tinyRoom, 0.3)!.turned], [ROOM_TEXT_MIN, false])
+const fits = roomTextFit(words, tinyRoom, 0.8)!
+check('and it fits when there is room', [fits.size > ROOM_TEXT_MIN, fits.widthPx <= 96, fits.heightPx <= 72], [true, true, true])
+check('a narrow deep room: written on its side', roomTextFit(words, narrow, 0.5)!.turned, true)
+check('the same room zoomed right in: flat again', roomTextFit(words, narrow, 3)!.turned, false)
+check('a speck on the screen has none', roomTextFit(words, tinyRoom, 0.05), null)
+check('three lines need more height', roomTextFit([...words, '3.00 × 1.80 m'], tinyRoom, 0.6)!.size <= roomTextFit(words, tinyRoom, 0.6)!.size, true)
 
 // ── colours ──
 const none = [{ id: 'a' }, { id: 'b' }]
