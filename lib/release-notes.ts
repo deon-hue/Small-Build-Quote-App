@@ -12,7 +12,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   {
     at: '2026-12-01T16:00:00+00:00',
     title: 'Take-off: names show in small rooms too',
-    detail: 'A room's name and floor area no longer disappear when the room is small on the screen. The writing now sizes itself to the room as you zoom in and out, and turns on its side in a narrow, deep room.',
+    detail: 'A room\'s name and floor area no longer disappear when the room is small on the screen. The writing now sizes itself to the room as you zoom in and out, and turns on its side in a narrow, deep room.',
   },
   {
     at: '2026-12-01T14:00:00+00:00',
