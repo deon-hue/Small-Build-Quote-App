@@ -350,6 +350,8 @@ export interface ElectricsSavedState {
   /** the whole-house items that have followed the plan, and those typed over (which stop following it) */
   planHouse?: string[]
   houseTyped?: string[]
+  /** rooms the estimator took off the calculator that the plan has points for: they are not made again when the plan changes (lower case names) */
+  droppedRooms?: string[]
 }
 
 /** The kind of room a name looks like ("Bedroom 2" -> bedroom), for a room that comes from the plan. */
@@ -376,7 +378,7 @@ export function guessRoomType(name: string): string {
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 export function mergePlanRooms(
-  rooms: ElectricsRoom[], plan: PlanRoom[], makeRoom: (name: string, typeId: string) => ElectricsRoom,
+  rooms: ElectricsRoom[], plan: PlanRoom[], makeRoom: (name: string, typeId: string) => ElectricsRoom, ignore: string[] = [],
 ): ElectricsRoom[] {
   const next = rooms.map(r => ({ ...r, points: { ...r.points }, fittings: r.fittings.map(f => ({ ...f })), planKeys: [...(r.planKeys ?? [])], typed: [...(r.typed ?? [])] }))
   for (const pr of plan) {
@@ -384,6 +386,8 @@ export function mergePlanRooms(
     let room = next.find(r => r.planName !== undefined && sameName(r.planName, name))
       ?? next.find(r => r.planName === undefined && sameName(r.name, name))
     if (!room) {
+      // a room the estimator took off the calculator stays off while the plan still has points in it
+      if (ignore.some(x => sameName(x, name))) continue
       const made = makeRoom(name, guessRoomType(name))
       room = { ...made, points: {}, fittings: [], planKeys: [], typed: [] }
       next.push(room)
