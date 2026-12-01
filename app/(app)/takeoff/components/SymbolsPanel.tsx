@@ -8,6 +8,7 @@
 import React, { useEffect, useState } from 'react'
 import { LAYOUT_SYMBOLS, LAYOUT_SYMBOL_BY_ID, SYMBOL_CATEGORIES, sizeLabel, startSize, clampSize, layoutShapes, type LayoutSymbolType, type PlanSymbol, type SymbolCategory, type SymbolSize } from '@/lib/layout-symbols'
 import type { SymShape } from '@/lib/plumb-symbols'
+import { isStair, stairOpts, stairGeometry, STAIR_RAILS, MIN_RISERS, MAX_RISERS, type StairOpts, type StairRail } from '@/lib/stair-symbols'
 
 interface Props {
   category: SymbolCategory
@@ -50,6 +51,40 @@ function Mm({ value, onChange, title }: { value: number; onChange: (n: number) =
   useEffect(() => { setText(String(value)) }, [value])
   const commit = () => { const n = parseFloat(text); if (Number.isFinite(n) && n > 0) { const c = clampSize(n); setText(String(c)); if (c !== value) onChange(c) } else setText(String(value)) }
   return <input aria-label={title} value={text} inputMode="numeric" onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit() }} style={input} />
+}
+
+/** a whole number box that only changes the stair once a sensible number has been typed */
+function Num({ value, min, max, onChange, title }: { value: number; min: number; max: number; onChange: (n: number) => void; title: string }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => { setText(String(value)) }, [value])
+  const commit = () => { const n = Math.round(parseFloat(text)); if (Number.isFinite(n) && n >= min && n <= max) { if (n !== value) onChange(n) } else setText(String(value)) }
+  return <input aria-label={title} value={text} inputMode="numeric" onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit() }} style={input} />
+}
+
+/** how a staircase looks: its steps, height, width of flight, handrail and which way is up */
+function StairFields({ s, onChange }: { s: PlanSymbol; onChange: (patch: Partial<PlanSymbol>) => void }) {
+  const o = stairOpts(s.stair)
+  const g = stairGeometry(s.typeId, s.widthMm, s.depthMm, s.stair)
+  const set = (patch: Partial<StairOpts>) => onChange({ stair: { ...s.stair, ...patch } })
+  const turns = s.typeId !== 'st-straight' && s.typeId !== 'st-spiral'
+  const steep = s.typeId !== 'st-spiral' && (g.riserMm > 220 || g.goingMm < 220)
+  const tick: React.CSSProperties = { display: 'flex', gap: 7, alignItems: 'center', fontSize: 12, color: 'var(--to-text)', cursor: 'pointer', marginTop: 6 }
+  return (
+    <div style={{ marginBottom: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+        <div><div style={note}>Number of steps up</div><Num title="Number of steps" value={o.risers} min={MIN_RISERS} max={MAX_RISERS} onChange={risers => set({ risers })} /></div>
+        <div><div style={note}>Floor to floor (mm)</div><Num title="Floor to floor in mm" value={o.riseMm} min={400} max={6000} onChange={riseMm => set({ riseMm })} /></div>
+        {turns && <div><div style={note}>Width of the flights (mm)</div><Num title="Width of the flights in mm" value={o.flightMm} min={400} max={2000} onChange={flightMm => set({ flightMm })} /></div>}
+        <div><div style={note}>Handrail</div><select aria-label="Handrail" value={o.rail} onChange={e => set({ rail: e.target.value as StairRail })} style={input}>{STAIR_RAILS.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></div>
+      </div>
+      {s.typeId !== 'st-spiral' && <label style={tick}><input type="checkbox" style={{ width: 'auto' }} checked={o.open} onChange={e => set({ open: e.target.checked })} /> Open treads (see-through)</label>}
+      <label style={tick}><input type="checkbox" style={{ width: 'auto' }} checked={o.down} onChange={e => set({ down: e.target.checked })} /> Up goes the other way</label>
+      <div style={{ ...note, marginTop: 6 }}>
+        Each step rises about {Math.round(g.riserMm)} mm and goes about {Math.round(g.goingMm)} mm.
+        {steep && <span style={{ color: '#d97706' }}> Steeper than building regulations usually allow in a home: add steps or make it longer.</span>}
+      </div>
+    </div>
+  )
 }
 
 function Preview({ t, paint }: { t: LayoutSymbolType; paint: Props['paint'] }) {
@@ -97,9 +132,11 @@ export default function SymbolsPanel(p: Props) {
           <div style={label}>Selected: {selType.label}{sel.room ? ' · ' + sel.room : ''}</div>
           <SizeSelect t={selType} w={sel.widthMm} d={sel.depthMm} onPick={s => p.onChange(sel.id, { widthMm: s.w, depthMm: s.d })} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, margin: '6px 0' }}>
-            <div><div style={note}>Width (mm)</div><Mm title="Width in mm" value={sel.widthMm} onChange={n => p.onChange(sel.id, { widthMm: n })} /></div>
-            <div><div style={note}>Depth, front to back (mm)</div><Mm title="Depth in mm" value={sel.depthMm} onChange={n => p.onChange(sel.id, { depthMm: n })} /></div>
+            <div><div style={note}>{isStair(sel.typeId) ? (sel.typeId === 'st-spiral' ? 'Across (mm)' : sel.typeId === 'st-straight' ? 'Length (mm)' : 'Overall length (mm)') : 'Width (mm)'}</div><Mm title="Width in mm" value={sel.widthMm} onChange={n => p.onChange(sel.id, sel.typeId === 'st-spiral' ? { widthMm: n, depthMm: n } : { widthMm: n })} /></div>
+            {sel.typeId !== 'st-spiral' && <div><div style={note}>{isStair(sel.typeId) ? (sel.typeId === 'st-straight' ? 'Width (mm)' : 'Overall width (mm)') : 'Depth, front to back (mm)'}</div><Mm title="Depth in mm" value={sel.depthMm} onChange={n => p.onChange(sel.id, { depthMm: n })} /></div>}
           </div>
+          {isStair(sel.typeId) && <StairFields s={sel} onChange={patch => p.onChange(sel.id, patch)} />}
+          {isStair(sel.typeId) && <div style={{ ...note, marginBottom: 6 }}>You can also drag the round handles on the plan to stretch it.</div>}
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
             <button type="button" style={small} onClick={() => p.onTurn(sel.id, -90)} title="Turn a quarter turn anticlockwise">⟲ 90°</button>
             <button type="button" style={small} onClick={() => p.onTurn(sel.id, 90)} title="Turn a quarter turn clockwise (R)">⟳ 90°</button>
@@ -120,7 +157,7 @@ export default function SymbolsPanel(p: Props) {
                   {sel.typeId === 'b-bath-free' ? ' It counts as a bath: add the freestanding extra in the calculator.' : ''}
                 </div>
               </>
-            ) : <div style={note}>Drawing only: this is not something the app prices.</div>}
+            ) : <div style={note}>{isStair(sel.typeId) ? 'Drawing only. To price a staircase use the Staircase & Balustrade calculator in Joinery & Fixtures.' : 'Drawing only: this is not something the app prices.'}</div>}
             <button type="button" onClick={() => p.onSelect(null)} style={{ ...small, marginTop: 8 }}>Done</button>
           </div>
         </div>

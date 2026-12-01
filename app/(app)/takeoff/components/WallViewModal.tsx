@@ -8,8 +8,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { itemsOnFace, openingsOnFace, worktopRuns, dimensionStops, faceLengthPx, WORKTOP_TOP_MM, WORKTOP_MM, WINDOW_SILL_MM, type Face, type FaceOpeningIn, type FaceOpening, type FaceItem, type Pt } from '@/lib/wall-elevation'
-import { elevationArt, ART, type Art } from '@/lib/wall-elevation-art'
+import { itemsOnFace, openingsOnFace, worktopRuns, dimensionStops, faceLengthPx, faceProjector, WORKTOP_TOP_MM, WORKTOP_MM, WINDOW_SILL_MM, type Face, type FaceOpeningIn, type FaceOpening, type FaceItem, type Pt } from '@/lib/wall-elevation'
+import { elevationArt, stairArt, ART, type Art } from '@/lib/wall-elevation-art'
 import { LAYOUT_SYMBOL_BY_ID, type PlanSymbol } from '@/lib/layout-symbols'
 
 export interface WallViewEntry {
@@ -236,6 +236,15 @@ export default function WallViewModal({ entries, startKey, loading, symbols, ope
   const runs = worktopRuns(items)
   const marks = Array.from(new Set([0, ...(runs.length ? [WORKTOP_TOP_MM] : []), ...items.filter(i => i.typeId.startsWith('k-wall')).map(i => i.bottomMm), ...holes.filter(o => o.isWindow).flatMap(o => [o.bottomMm, o.topMm]), H])).sort((a, b) => a - b).filter((m, i, all) => i === 0 || m - all[i - 1] > 60 || m === H)
   const drawItem = (i: FaceItem) => {
+    const sym = i.stair && entry ? symbols.find(q => q.id === i.id) : undefined
+    if (sym && entry) {
+      // a staircase goes up through the ceiling: it is cut off at the top and sides of the wall
+      return (
+        <g key={i.id} data-wall-item={i.typeId} data-wall-view={i.view} clipPath="url(#wv-wall)">
+          {stairArt(sym.typeId, sym.widthMm, sym.depthMm, sym.stair, faceProjector(entry.face, sym, mpp), H).map((a, k) => paint(a, k, sw))}
+        </g>
+      )
+    }
     const w = i.toMm - i.fromMm, h = i.topMm - i.bottomMm
     const flip = i.view === 'side' ? i.backAt === 'right' : !!i.mirrored
     return (
@@ -275,6 +284,7 @@ export default function WallViewModal({ entries, startKey, loading, symbols, ope
               <div style={{ border: '1px solid #cbd5e1', borderRadius: 8, background: '#fff', padding: 4 }}>
                 <svg ref={svgRef} data-testid="wall-view-picture" viewBox={`${-left} ${-top} ${L + left + right} ${H + top + bottom}`} style={{ width: '100%', maxHeight: '60vh', display: 'block' }} fontFamily="Arial, Helvetica, sans-serif">
                   <rect x={-left} y={-top} width={L + left + right} height={H + top + bottom} fill="#ffffff" />
+                  <clipPath id="wv-wall"><rect x={0} y={0} width={L} height={H} /></clipPath>
                   {entry.outside === 'brick' && (
                     <defs>
                       <pattern id="wv-brick" width={450} height={150} patternUnits="userSpaceOnUse" patternTransform={`translate(0 ${H % 150})`}>

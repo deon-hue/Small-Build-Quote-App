@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T23:45:00+00:00',
+    title: 'Take-off: staircase symbols',
+    detail: 'The Symbols list has a new Stairs group: straight, quarter turn with a landing or winders, half turn with a landing or winders, and spiral. Pick a placed staircase to change its length and width, number of steps, floor to floor height, width of the flights, handrail (timber spindles, glass, metal rods or none), open treads and which way is up, or drag the round handles to stretch it. It shows in the Wall view too. Stairs are drawings only; the Staircase calculator prices them.',
+  },
+  {
     at: '2026-12-01T23:30:00+00:00',
     title: 'Take-off: wall view',
     detail: 'The new ▥ Wall view button shows one wall straight on, as you would stand in front of it: its length and height, its doors and windows and the symbols against it, with measurements. Walk round with the arrows: each side of every room, walls that are not in a room, and the outside of the house. It also opens from a wall, a symbol or a room. Save or copy the picture, with measurements and names on or off. Window sills start at 900mm and can be changed in the view. It is a simple picture to show the layout, and it changes no prices.',
