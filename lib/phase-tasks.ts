@@ -989,6 +989,15 @@ const joinerySubphases: PhaseSubphase[] = [
     ukWarning: 'Fit skirting after the floor finish is down (or allow for a gap and scotia), and leave a small gap to a timber floor for expansion. Fix with adhesive and pins into the wall, or into studs, and fill and caulk before painting.',
     tasks: [],  // priced by the Skirtings, Architraves & Trim calculator (rooms: skirting profile and length, corners, architraves, dado, picture rail, scotia)
   },
+  // Flooring priced room by room (assembly calculator): laminate, engineered and solid wood, LVT, vinyl and carpet, new or sanding the boards that are there. In Joinery & Fixtures, not Decoration. Listed after the task sub-phases so a new line in Take-off still starts on a task.
+  {
+    id: 'join-flooring-rooms',
+    phase: 'Joinery & Fixtures',
+    name: 'Flooring (by room)',
+    markupPct: 20,
+    ukWarning: 'Wood and engineered boards must acclimatise in the room before they are laid, and a new screed must be dry (about 75% relative humidity) before wood, laminate or vinyl goes down. Leave an expansion gap of about 10 to 15mm round a floating or glued floor, covered by the skirting or scotia, and never fix a floating floor to the base. Check the maker\'s guidance over underfloor heating.',
+    tasks: [],  // priced by the Flooring calculator (rooms: the kind of floor, how it is fitted, layout, what is under it, preparation, underlay, adhesive, door bars; or sanding and refinishing the boards there)
+  },
   // Staircases and balustrades priced one staircase at a time (assembly calculator), beside the task-based Staircase & Balustrade above. Listed last so a new line in Take-off still starts on a task.
   {
     id: 'join-stairs-calc',

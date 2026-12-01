@@ -12,7 +12,7 @@ import Plumbing from '../components/AssemblyPlumbingDemo'
 let ok = 0, bad = 0
 const t = (n: string, c: boolean, x?: unknown) => { c ? ok++ : (bad++, console.log('FAIL', n, x ?? '')) }
 
-const FILES = ['Electrics', 'Plumbing', 'Decoration', 'PlasterRooms', 'StripOut', 'TileFloor', 'TileWall', 'TilePrep', 'TileUfh', 'Trim', 'KitchenFit', 'Stairs', 'Furniture', 'SecondFix', 'WindowsDoors', 'Ufh', 'Render', 'WallInsulation', 'DrainItems', 'StructuralOpenings', 'Steelwork', 'RenderHackoff', 'Pipework', 'Drainage', 'Services']
+const FILES = ['Electrics', 'Plumbing', 'Decoration', 'PlasterRooms', 'StripOut', 'TileFloor', 'TileWall', 'TilePrep', 'TileUfh', 'Trim', 'KitchenFit', 'Stairs', 'Furniture', 'SecondFix', 'WindowsDoors', 'Ufh', 'Render', 'WallInsulation', 'DrainItems', 'StructuralOpenings', 'Steelwork', 'Flooring', 'RenderHackoff', 'Pipework', 'Drainage', 'Services']
 for (const f of FILES) {
   const src = readFileSync(`components/Assembly${f}Demo.tsx`, 'utf8')
   t(`${f}: uses the labelled Remove button`, /<RemoveButton /.test(src))

@@ -47,6 +47,7 @@ import AssemblyTilePrepDemo from '@/components/AssemblyTilePrepDemo'
 import AssemblyTileUfhDemo from '@/components/AssemblyTileUfhDemo'
 import AssemblyWindowsDoorsDemo from '@/components/AssemblyWindowsDoorsDemo'
 import AssemblyTrimDemo from '@/components/AssemblyTrimDemo'
+import AssemblyFlooringDemo from '@/components/AssemblyFlooringDemo'
 import AssemblyStairsDemo from '@/components/AssemblyStairsDemo'
 import AssemblyKitchenFitDemo from '@/components/AssemblyKitchenFitDemo'
 import AssemblyFurnitureDemo from '@/components/AssemblyFurnitureDemo'
@@ -82,7 +83,7 @@ import type { PlanRoomInfo } from '@/lib/rooms-from-walls'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import type { CalcSize } from '@/lib/calc-size'
 
-export type AssemblyIcon = 'stud-wall' | 'metal-stud-wall' | 'block-wall' | 'cavity-wall' | 'timber-frame-wall' | 'dwarf-wall' | 'sleeper-wall' | 'flat-roof' | 'parapet-wall' | 'roof-covering' | 'gutters' | 'rooflights' | 'fascia-soffit' | 'strip-foundation' | 'raft-foundation' | 'pad-foundation' | 'piled-foundation' | 'underpinning' | 'electrics' | 'decoration' | 'plaster-rooms' | 'render' | 'render-hackoff' | 'wall-insulation' | 'screed-floor' | 'floor-overlay' | 'concrete-slab' | 'block-beam' | 'timber-floor' | 'insulated-concrete' | 'plumbing' | 'heating' | 'ufh' | 'pipework' | 'drainage' | 'drain-chambers' | 'soakaway' | 'services' | 'wall-removal' | 'strip-out' | 'waste-skips' | 'external-demo' | 'tile-floor' | 'tile-wall' | 'tile-prep' | 'tile-ufh' | 'windows-doors' | 'skirting' | 'stairs' | 'kitchen-fit' | 'furniture' | 'second-fix' | 'struct-opening' | 'steel-member'
+export type AssemblyIcon = 'stud-wall' | 'metal-stud-wall' | 'block-wall' | 'cavity-wall' | 'timber-frame-wall' | 'dwarf-wall' | 'sleeper-wall' | 'flat-roof' | 'parapet-wall' | 'roof-covering' | 'gutters' | 'rooflights' | 'fascia-soffit' | 'strip-foundation' | 'raft-foundation' | 'pad-foundation' | 'piled-foundation' | 'underpinning' | 'electrics' | 'decoration' | 'plaster-rooms' | 'render' | 'render-hackoff' | 'wall-insulation' | 'screed-floor' | 'floor-overlay' | 'concrete-slab' | 'block-beam' | 'timber-floor' | 'insulated-concrete' | 'plumbing' | 'heating' | 'ufh' | 'pipework' | 'drainage' | 'drain-chambers' | 'soakaway' | 'services' | 'wall-removal' | 'strip-out' | 'waste-skips' | 'external-demo' | 'tile-floor' | 'tile-wall' | 'tile-prep' | 'tile-ufh' | 'windows-doors' | 'skirting' | 'flooring' | 'stairs' | 'kitchen-fit' | 'furniture' | 'second-fix' | 'struct-opening' | 'steel-member'
 
 /** Fired when a calculator's "Save & Price" is used from inside a real quote — absent in
  * the Back Office preview context, which has no quote to save into. */
@@ -216,6 +217,7 @@ const RAW_BUILT_ASSEMBLIES: Record<string, BuiltAssemblyEntry> = {
   'join-kitchen-fit': { icon: 'kitchen-fit', render: opts => <AssemblyKitchenFitDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} kitchenPlan={opts?.kitchenPlan} /> },
   'join-stairs-calc': { icon: 'stairs', render: opts => <AssemblyStairsDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'join-skirting-rooms': { icon: 'skirting', render: opts => <AssemblyTrimDemo planRooms={opts?.planRooms} onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalAreaM2={opts?.externalAreaM2} externalPerimeterM={opts?.externalPerimeterM} externalName={opts?.externalName} /> },
+  'join-flooring-rooms': { icon: 'flooring', render: opts => <AssemblyFlooringDemo planRooms={opts?.planRooms} onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalAreaM2={opts?.externalAreaM2} externalPerimeterM={opts?.externalPerimeterM} externalName={opts?.externalName} /> },
   'tile-floor-rooms': { icon: 'tile-floor', render: opts => <AssemblyTileFloorDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} planRooms={opts?.planRooms} externalAreaM2={opts?.externalAreaM2} externalPerimeterM={opts?.externalPerimeterM} externalName={opts?.externalName} /> },
   'tile-wall-rooms': { icon: 'tile-wall', render: opts => <AssemblyTileWallDemo planRooms={opts?.planRooms} onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalAreaM2={opts?.externalAreaM2} externalPerimeterM={opts?.externalPerimeterM} externalName={opts?.externalName} externalLengthMm={opts?.externalLengthMm} /> },
   'tile-prep-rooms': { icon: 'tile-prep', render: opts => <AssemblyTilePrepDemo planRooms={opts?.planRooms} onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalAreaM2={opts?.externalAreaM2} externalPerimeterM={opts?.externalPerimeterM} externalLengthMm={opts?.externalLengthMm} externalName={opts?.externalName} drawnFor={opts?.prepScope} /> },
@@ -427,6 +429,14 @@ export function AssemblyIconGlyph({ icon, size = 24 }: { icon: AssemblyIcon; siz
           <path d="M3 21h18" stroke="#78716c" strokeWidth="1.5" strokeLinecap="round" />
           <path d="M3 15.5h18v5.5H3z" fill="#fef3c7" stroke="#a16207" strokeWidth="1.4" strokeLinejoin="round" />
           <path d="M3 17.3h18" stroke="#a16207" strokeWidth="1" />
+        </svg>
+      )
+    case 'flooring':
+      // Floorboards: planks laid end to end in staggered rows, with the joints between them.
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="3" y="4" width="18" height="16" rx="1" fill="#fef3c7" stroke="#a16207" strokeWidth="1.4" />
+          <path d="M3 9.3h18M3 14.7h18M11 4v5.3M16 9.3v5.4M8 14.7V20" stroke="#a16207" strokeWidth="1.1" />
         </svg>
       )
     case 'tile-floor':

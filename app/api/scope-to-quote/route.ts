@@ -37,7 +37,7 @@ const CALC_OBJECT_ASK_IDS = new Set([
   'ew-solid-brick-victorian',
   'fs-screeded-floor', 'fs-floor-overlay', 'fs-concrete-slab', 'fs-insulated-concrete', 'fs-block-beam', 'fs-suspended-timber',
   'roof-structure', 'roof-covering', 'roof-rainwater', 'roof-fascia-soffit', 'roof-flat',
-  'join-skirting-rooms', 'join-stairs-calc', 'join-kitchen-fit', 'join-furniture-calc', 'join-secondfix-calc', 'wd-windows', 'wd-doors',
+  'join-skirting-rooms', 'join-flooring-rooms', 'join-stairs-calc', 'join-kitchen-fit', 'join-furniture-calc', 'join-secondfix-calc', 'wd-windows', 'wd-doors',
   'ew-timber-frame-brick', 'sf-openings-calc',
 ])
 import { ESTIMATOR_PHASE_DEFAULTS } from '@/lib/estimatorDefaults'

@@ -11,7 +11,7 @@
 
 import type { RoofOpeningKind } from './assembly-calc'
 
-export type LabourTradeKind = 'carpenter' | 'roofer' | 'bricklayer' | 'renderer' | 'plumber' | 'labourer' | 'fitter' | 'painter' | 'tiler'
+export type LabourTradeKind = 'carpenter' | 'roofer' | 'bricklayer' | 'renderer' | 'plumber' | 'labourer' | 'fitter' | 'painter' | 'tiler' | 'floorer'
 
 export const LABOUR_TRADE_LABEL: Record<LabourTradeKind, string> = {
   carpenter:  'Carpenter',
@@ -23,6 +23,7 @@ export const LABOUR_TRADE_LABEL: Record<LabourTradeKind, string> = {
   fitter:     'Window and door fitter',
   painter:    'Painter and decorator',
   tiler:      'Tiler',
+  floorer:    'Flooring fitter',
 }
 
 /** Hours per unit — rough estimates, one operative. */
@@ -207,6 +208,8 @@ const TRADE_PATTERN: Record<LabourTradeKind, RegExp | RegExp[]> = {
   fitter:     [/(window|door).*(window|door|fitter)|glaz/i, /window|rooflight/i, /^(?!.*(kitchen|gutter|bathroom)).*fitter/i],
   painter:    /paint|decorat/i,
   tiler:      /tiler|tiling|\btile/i,
+  // a flooring fitter, else a carpenter or joiner (who lays most wood floors)
+  floorer:    [/floor/i, /carpent|joiner/i],
 }
 
 /** The Back Office trade that suits a kind of work, judged by its name; undefined when none does. */
@@ -825,6 +828,14 @@ export function suggestTrimLabour(tasks: { key: string; trade: 'carpenter'; task
   return tasks
     .filter(t => t.hours > 0)
     .map(t => ({ key: 'trim-' + t.key, trade: t.trade as LabourTradeKind, task: t.task, hours: t.hours, basis: t.basis }))
+}
+
+/** The labour for the Flooring (by room) calculator (Joinery & Fixtures → Flooring (by room)): a flooring fitter's time in each room (the floor, its preparation, or sanding and finishing the boards) and a labourer to carry boards,
+ * rolls and bags, as the calculator's own engine works them out (the hours and the working come from its table and are passed in). Rough estimates, as everywhere here. */
+export function suggestFlooringLabour(tasks: { key: string; trade: 'floorer' | 'labourer'; task: string; hours: number; basis: string }[]): LabourSuggestion[] {
+  return tasks
+    .filter(t => t.hours > 0)
+    .map(t => ({ key: 'flooring-' + t.key, trade: t.trade as LabourTradeKind, task: t.task, hours: t.hours, basis: t.basis }))
 }
 
 /** The labour for the Staircase & Balustrade calculator (Joinery & Fixtures → Staircase & Balustrade (by staircase)): a carpenter's time to fit or build each staircase, the balustrade and handrail, and a labourer to help carry

@@ -65,6 +65,7 @@ export const BUILT_ASSEMBLY_CANONICAL_IDS = new Set<string>([
   'wd-windows',
   'wd-doors',
   'join-skirting-rooms',
+  'join-flooring-rooms',
   'join-stairs-calc',
   'join-kitchen-fit',
   'join-furniture-calc',
