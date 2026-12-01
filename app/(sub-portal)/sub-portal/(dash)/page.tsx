@@ -8,6 +8,8 @@ import { SubNextDaysCard } from '@/components/SubScheduleView'
 import SubHomeTiles, { type SubTileKey } from '@/components/SubHomeTiles'
 import { useSubLook } from '@/contexts/SubLookContext'
 import SubInstallGuide from '@/components/SubInstallGuide'
+import SubWeekEarnings from '@/components/SubWeekEarnings'
+import { portalHours } from '@/lib/sub-pay'
 import { expandSchedule } from '@/lib/task-days'
 
 const fmt = (n: number) => `£${(n || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -83,7 +85,7 @@ function ErrorScreen({ error, subName, reload }: { error: string; subName: strin
 
 export default function SubPortalDashboard() {
   const router = useRouter()
-  const { contracts, timeEntries, paymentStages, subName, schedule, companyCalendarStatus, loading, error, reload } = useSubPortal()
+  const { contracts, timeEntries, paymentStages, subRates, subName, schedule, companyCalendarStatus, loading, error, reload } = useSubPortal()
   const { look } = useSubLook()
   // the Roof cutting list tile is only for a subcontractor the office has switched it on for
   const [roofOn, setRoofOn] = useState(false)
@@ -108,7 +110,7 @@ export default function SubPortalDashboard() {
 
   const hoursThisMonth = timeEntries
     .filter(e => e.entry_date.startsWith(thisMonth) && e.status !== 'rejected')
-    .reduce((s, e) => s + (e.units || 0), 0)
+    .reduce((s, e) => s + portalHours(e), 0)
 
   // For rate subs (no payment stages), sum from admin time log amounts instead.
   // status='paid' = cash handed over; 'approved' = billed but not yet received by sub.
@@ -151,6 +153,9 @@ export default function SubPortalDashboard() {
 
       {/* The big tiles: each opens its own page (Add my time is the one they use most) */}
       <SubHomeTiles style={look.style} showRoof={roofOn} calendarLabel={companyCalendarStatus === 'off' ? 'Calendar' : 'Company calendar'} onSelect={k => router.push(TILE_ROUTES[k])} />
+
+      {/* What they are due for the time put in this week */}
+      <div style={{ marginTop: 20 }}><SubWeekEarnings entries={timeEntries} rates={subRates} contracts={contracts} /></div>
 
       {/* The days they are booked on site */}
       <div style={{ marginTop: 20 }}>

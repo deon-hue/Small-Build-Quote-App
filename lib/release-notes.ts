@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T12:00:00+00:00',
+    title: 'Subcontractors are paid for the time they work',
+    detail: 'A timesheet from the portal is now priced from its start and finish times, less the break, rounded up to the next half hour, not as a whole day. A day rate counts over an 8 hour day (8 hours is exactly the day rate, longer is paid too). When you approve it you see the sum and can pay a different amount or the full day. Their portal shows the money for each day and a "This week" total, with what is still waiting for your approval. The full day and half day buttons are gone: they put in their times, for one job or two.',
+  },
+  {
     at: '2026-12-01T09:00:00+00:00',
     title: 'Take-off: draw a room inside a bigger space',
     detail: 'Drawing a room over part of a shaded area (a garage that has not closed off, or the kitchen end of an open plan) now makes a room of its own. What is left of the space stays a separate room and keeps its name. Before, the whole shaded area took the new name.',

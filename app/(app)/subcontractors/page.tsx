@@ -13,6 +13,8 @@ import type { PaymentMethod } from '@/lib/types'
 import { jobDisplayTitle } from '@/lib/utils'
 import { ukToday } from '@/lib/uk-today'
 import { downloadSubInvoice, isInvoiceDay } from '@/lib/sub-invoice-client'
+import { payForEntry, hoursOfEntry, contractPay, hoursWords, type PayRates } from '@/lib/sub-pay'
+import SubPendingPay from '@/components/SubPendingPay'
 import './touch.css'
 
 const STAGE_PAYMENT_METHODS: Record<PaymentMethod, string> = {
@@ -151,6 +153,7 @@ export default function SubcontractorsPage() {
   // Timesheet approval
   const [approvingEntry, setApprovingEntry] = useState<string | null>(null)
   const [entryNotes, setEntryNotes] = useState<Record<string, string>>({})  // entryId → notes input
+  const [payEdits, setPayEdits] = useState<Record<string, string>>({})      // entryId → an amount typed over the one worked out from the times
   const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set())        // entries with notes input open
 
   // Filters
@@ -262,10 +265,13 @@ export default function SubcontractorsPage() {
     try {
       const { data: { user } } = await sb.auth.getUser()
       if (!user) return
-      await sb.from('sub_time_entries').update({ status: 'approved', admin_notes: null }).eq('id', entry.id)
+      // a subcontractor's time on a day-rate contract arrives as hours: it is stored as days (hours over a full day) so the money is for the time worked
+      const asDays = contract.rate_type === 'daily' && entry.submitted_by === 'subcontractor' ? contractPay(entry, contract) : null
+      const units = asDays ? asDays.units : Number(entry.units)
+      await sb.from('sub_time_entries').update({ status: 'approved', admin_notes: null, ...(asDays ? { units } : {}) }).eq('id', entry.id)
       // Create job cost if contract has a job
       if (contract.job_id) {
-        const amount = Number(entry.units) * (contract.rate_amount ?? 0)
+        const amount = Math.round(units * (contract.rate_amount ?? 0) * 100) / 100
         await insertJobCost(sb, user.id, {
           jobId: contract.job_id,
           source: 'timesheet',
@@ -296,16 +302,24 @@ export default function SubcontractorsPage() {
       const { data: { user } } = await sb.auth.getUser()
       if (!user) return
       if (!entry.contact_id) { setError('This timesheet has no subcontractor attached, so it cannot be added to a weekly timesheet.'); return }
-      const rateType: AdminTimeLog['rate_type'] = entry.rate_type === 'hourly' ? 'hourly' : entry.rate_type === 'half_day' ? 'half_day' : 'day'
-      const rate = Number(entry.rate_amount) || 0
-      const amount = rateType === 'hourly' ? Number(entry.units) * rate : rate
+      // paid for the time worked (lib/sub-pay.ts), unless an amount has been typed over it
+      const saved = ratesOf(entry.contact_id)
+      const calc = payForEntry(entry, saved)
+      const typed = (payEdits[entry.id] ?? '').trim()
+      const amount = typed === '' ? calc?.amount ?? 0 : Math.round(Number(typed) * 100) / 100
+      if (!Number.isFinite(amount) || amount < 0) { setError('Type the amount to pay as a number.'); return }
+      const changed = !calc || Math.abs(amount - calc.amount) > 0.004
+      const fullDay = !!saved.dayRate && Math.abs(amount - saved.dayRate) < 0.005
+      const rateType: AdminTimeLog['rate_type'] = !changed ? calc!.rateType : fullDay ? 'day' : 'custom'
+      const rate = !changed ? calc!.rateAmount : amount
+      const hours = hoursOfEntry(entry)
       const ws = getWeekStart(entry.entry_date)
       const { error: insErr } = await sb.from('sub_admin_time_logs').insert({
         user_id: user.id, contact_id: entry.contact_id, job_id: entry.job_id || null,
         entry_date: entry.entry_date, week_start: ws,
         start_time: entry.start_time || null, finish_time: entry.finish_time || null,
-        total_hours: rateType === 'hourly' ? Number(entry.units) || null : null,
-        rate_type: rateType, rate_amount: rate, amount, amount_overridden: false,
+        total_hours: hours,
+        rate_type: rateType, rate_amount: rate, amount, amount_overridden: changed && !!calc,
         notes: entry.notes || '', entry_type: 'payable', status: 'pending', portal_entry_id: entry.id,
       })
       if (insErr) {
@@ -316,8 +330,8 @@ export default function SubcontractorsPage() {
       }
       await sb.from('sub_time_entries').update({ status: 'approved', admin_notes: null }).eq('id', entry.id)
       setApprovedNote(
-        `Approved. It is now in ${contactName(entry.contact_id)}'s weekly timesheet for the week of ${fmtWeekRange(ws)} (scroll down to Weekly timesheets), waiting to be approved and paid with the rest of that week.` +
-        (rate > 0 ? '' : ' There is no rate saved for them, so it is at £0 — open Log Time for that week to set the amount.')
+        `Approved at ${fmt(amount)}${hours ? ` for ${hoursWords(hours)}` : ''}. It is now in ${contactName(entry.contact_id)}'s weekly timesheet for the week of ${fmtWeekRange(ws)} (scroll down to Weekly timesheets), waiting to be approved and paid with the rest of that week.` +
+        (amount > 0 ? '' : ' It is at £0: open Log Time for that week to set the amount.')
       )
       await load()
     } finally {
@@ -367,6 +381,11 @@ export default function SubcontractorsPage() {
 
   // Derived helpers
   const contactName = (id: string | null) => id ? (clients.find(c => c.id === id)?.name ?? '—') : '—'
+  // the rates saved on the person's contact card
+  const ratesOf = (id: string | null): PayRates => {
+    const c = clients.find(x => x.id === id)
+    return { dayRate: c?.subDayRate, hourlyRate: c?.subHourlyRate, halfDayRate: c?.subHalfDayRate }
+  }
   // Direct Labour: the costs go in the Labour category.
   const isPaye = (id: string | null) => !!clients.find(c => c.id === id)?.isPaye
   // Paid through payroll: never made into a bill, never sent to Xero (Cash / PAYE buttons instead). Direct Labour who invoice, for example a full-time worker on CIS, are NOT on payroll. See lib/payroll.ts.
@@ -397,9 +416,11 @@ export default function SubcontractorsPage() {
   const contractEntries = (cid: string) => timeEntries.filter(e => e.sub_contract_id === cid)
   const contractStages = (cid: string) => stages.filter(s => s.sub_contract_id === cid)
 
+  // what a contract entry is worth: one still waiting from a subcontractor on a day-rate contract holds hours, so it is worked out from the time
+  const entryWorth = (e: TimeEntry, c: Contract) => (e.status !== 'approved' && c.rate_type === 'daily' && e.submitted_by === 'subcontractor' ? contractPay(e, c)?.amount : undefined) ?? Number(e.units) * (c.rate_amount ?? 0)
   const rateTotal = (c: Contract) => {
     const entries = contractEntries(c.id)
-    return entries.reduce((sum, e) => sum + (Number(e.units) * (c.rate_amount ?? 0)), 0)
+    return entries.reduce((sum, e) => sum + entryWorth(e, c), 0)
   }
   const stagePaid = (cid: string) => contractStages(cid).filter(s => s.paid_date).reduce((sum, s) => sum + Number(s.amount), 0)
   const stageTotal = (cid: string) => contractStages(cid).reduce((sum, s) => sum + Number(s.amount), 0)
@@ -705,22 +726,26 @@ export default function SubcontractorsPage() {
     const ws = weekStart
     for (const row of weekRows) {
       const rate = Number(row.rateAmount) || 0
-      const amount = row.rateType === 'hourly' ? rate * (Number(row.hours) || 0) : rate
+      // a day left as it was keeps its saved money and hours (an approved timesheet, or an amount typed over, is not worked out again)
+      const was = row.existingId ? timeLogs.find(l => l.id === row.existingId) : undefined
+      const same = !!was && was.rate_type === row.rateType && Number(was.rate_amount) === rate && (row.rateType !== 'hourly' || Number(was.total_hours) === Number(row.hours))
+      const amount = same ? Number(was!.amount) : row.rateType === 'hourly' ? rate * (Number(row.hours) || 0) : rate
+      const totalHours = row.rateType === 'hourly' ? (Number(row.hours) || null) : same ? was!.total_hours : null
       if (row.active) {
         let logId = row.existingId
         if (row.existingId) {
           await sb.from('sub_admin_time_logs').update({
             job_id: row.jobId || null, week_start: ws,
             rate_type: row.rateType, rate_amount: rate,
-            total_hours: row.rateType === 'hourly' ? (Number(row.hours) || null) : null,
-            amount, amount_overridden: false, notes: row.notes.trim(),
+            total_hours: totalHours,
+            amount, amount_overridden: same ? was!.amount_overridden : false, notes: row.notes.trim(),
           }).eq('id', row.existingId)
         } else {
           const { data: ins } = await sb.from('sub_admin_time_logs').insert({
             user_id: user.id, contact_id: weekSub,
             job_id: row.jobId || null, entry_date: row.date, week_start: ws,
             rate_type: row.rateType, rate_amount: rate,
-            total_hours: row.rateType === 'hourly' ? (Number(row.hours) || null) : null,
+            total_hours: totalHours,
             amount, amount_overridden: false, notes: row.notes.trim(),
             entry_type: 'payable', status: 'pending',
           }).select('id').single()
@@ -816,7 +841,7 @@ export default function SubcontractorsPage() {
         const dow = new Date(log.entry_date + 'T12:00:00').getDay()
         const dayLabel = DAY_LABELS[dow === 0 ? 6 : dow - 1]
         const dateLabel = new Date(log.entry_date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-        const rateLabel: Record<AdminTimeLog['rate_type'], string> = { day: 'Day rate', half_day: 'Half day', hourly: `${log.total_hours ?? '?'}h`, custom: 'Custom' }
+        const rateLabel: Record<AdminTimeLog['rate_type'], string> = { day: 'Day rate', half_day: 'Half day', hourly: `${log.total_hours ?? '?'}h`, custom: 'Agreed amount' }
         return { id: ++li, desc: `${dayLabel} ${dateLabel}${log.notes ? ` — ${log.notes}` : ''} (${rateLabel[log.rate_type]} @ ${fmt(log.rate_amount)})`, category: 'labour' as const, amount: Number(log.amount) }
       })
       const total = billableLogs.reduce((s, l) => s + Number(l.amount), 0)
@@ -1228,28 +1253,27 @@ export default function SubcontractorsPage() {
               {direct.map(e => {
                 const subLabel = contactName(e.contact_id)
                 const jName = jobName(e.job_id)
-                const amount = e.rate_type === 'daily' || e.rate_type === 'half_day'
-                  ? Number(e.rate_amount) ?? 0
-                  : Number(e.units) * (Number(e.rate_amount) ?? 0)
+                const calc = payForEntry(e, ratesOf(e.contact_id))
                 return (
                   <div key={e.id} style={{ background: '#fff', border: '1px solid #fde68a', borderRadius: 8, padding: '10px 12px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 700, fontSize: 12, color: '#374151' }}>{subLabel}</span>
                       <span style={{ fontSize: 11, color: '#6b7280' }}>→ {jName}</span>
                       <span style={{ fontSize: 12, color: '#111827', fontWeight: 600 }}>{e.entry_date}</span>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{e.units} {e.rate_type === 'hourly' ? 'hrs' : e.rate_type === 'half_day' ? 'half day' : 'day'}</span>
-                      {amount > 0 && <span style={{ fontSize: 12, color: '#1d4ed8', fontWeight: 600 }}>{fmt(amount)}</span>}
-                      {e.rate_amount && <span style={{ fontSize: 11, color: '#9ca3af' }}>@ £{e.rate_amount}/{e.rate_type}</span>}
-                      {e.start_time && e.finish_time && <span style={{ fontSize: 11, color: '#9ca3af' }}>{e.start_time.slice(0,5)}–{e.finish_time.slice(0,5)}{e.break_mins > 0 ? ` (${e.break_mins}min break)` : ''}</span>}
+                      {e.start_time && e.finish_time
+                        ? <span style={{ fontSize: 12, color: '#374151' }}>{e.start_time.slice(0,5)}–{e.finish_time.slice(0,5)}{e.break_mins > 0 ? ` (${e.break_mins}min break)` : ' (no break)'}</span>
+                        : <span style={{ fontSize: 11, color: '#9a3412' }}>no start and finish times</span>}
                     </div>
                     {e.notes && <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 6 }}>{e.notes}</div>}
+                    <SubPendingPay hours={hoursOfEntry(e)} calc={calc} rates={ratesOf(e.contact_id)} typed={payEdits[e.id]}
+                      onType={v => setPayEdits(p => { const n = { ...p }; if (v === undefined) delete n[e.id]; else n[e.id] = v; return n })} />
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                       <button
                         disabled={approvingEntry === e.id}
                         onClick={() => approveDirectEntry(e)}
                         style={{ fontSize: 11, padding: '3px 10px', background: '#dcfce7', color: '#16a34a', border: '1px solid #86efac', borderRadius: 5, cursor: 'pointer', fontWeight: 600, opacity: approvingEntry === e.id ? 0.5 : 1 }}
                       >
-                        {approvingEntry === e.id ? '…' : '✓ Approve'}
+                        {approvingEntry === e.id ? '…' : `✓ Approve ${fmt((payEdits[e.id] ?? '').trim() === '' ? calc?.amount ?? 0 : Number(payEdits[e.id]) || 0)}`}
                       </button>
                       <button
                         onClick={() => toggleNotes(e.id)}
@@ -1373,8 +1397,8 @@ export default function SubcontractorsPage() {
                               <div key={e.id} style={{ background: '#fff', border: '1px solid #fde68a', borderRadius: 6, padding: '8px 10px' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                                   <span style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>{e.entry_date}</span>
-                                  <span style={{ fontSize: 12, color: '#111827', fontWeight: 700 }}>{e.units} {rateLabel}</span>
-                                  <span style={{ fontSize: 12, color: '#111827' }}>= {fmt(Number(e.units) * (c.rate_amount ?? 0))}</span>
+                                  <span style={{ fontSize: 12, color: '#111827', fontWeight: 700 }}>{c.rate_type === 'daily' && e.submitted_by === 'subcontractor' ? hoursWords(contractPay(e, c)?.hours ?? 0) : `${e.units} ${rateLabel}`}</span>
+                                  <span style={{ fontSize: 12, color: '#111827' }}>= {fmt(entryWorth(e, c))}</span>
                                   {e.start_time && e.finish_time && (
                                     <span style={{ fontSize: 11, color: '#9ca3af' }}>{e.start_time.slice(0,5)}–{e.finish_time.slice(0,5)}{e.break_mins > 0 ? ` (${e.break_mins}min break)` : ''}</span>
                                   )}
@@ -1447,7 +1471,7 @@ export default function SubcontractorsPage() {
                             <tr key={e.id} style={{ borderBottom: '1px solid #f3f4f6', background: e.status === 'rejected' ? '#fff5f5' : 'transparent' }}>
                               <td style={{ padding: '5px 8px' }}>{e.entry_date}</td>
                               <td style={{ padding: '5px 8px', textAlign: 'right' }}>{e.units} {rateLabel}</td>
-                              <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 500 }}>{fmt(Number(e.units) * (c.rate_amount ?? 0))}</td>
+                              <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 500 }}>{fmt(entryWorth(e, c))}</td>
                               <td style={{ padding: '5px 8px', color: '#6b7280' }}>
                                 {e.notes}
                                 {e.admin_notes && <div style={{ fontSize: 10, color: '#9a3412', marginTop: 2 }}>💬 {e.admin_notes}</div>}

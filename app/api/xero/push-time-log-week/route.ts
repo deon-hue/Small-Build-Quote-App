@@ -63,7 +63,9 @@ export async function POST(req: NextRequest) {
         ? `${totalHours}h @ £${rateAmount}/hr`
         : rateType === 'half_day'
           ? `Half day @ £${rateAmount}`
-          : `Day rate @ £${rateAmount}`
+          : rateType === 'custom'
+            ? `Agreed amount £${rateAmount}`
+            : `Day rate @ £${rateAmount}`
       const notes = (log.notes as string) || ''
       const dateLabel = new Date(entryDate + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
       return {

@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     const lineDesc = [
       log.notes || 'Sub time',
       `— ${log.entry_date}`,
-      `(${log.rate_type === 'hourly' && log.total_hours ? `${log.total_hours}h @ £${log.rate_amount}/${rateLabel.hourly}` : `£${log.rate_amount}/${rateLabel[log.rate_type] || log.rate_type}`})`,
+      `(${log.rate_type === 'hourly' && log.total_hours ? `${log.total_hours}h @ £${log.rate_amount}/${rateLabel.hourly}` : log.rate_type === 'custom' ? `agreed amount £${log.rate_amount}` : `£${log.rate_amount}/${rateLabel[log.rate_type] || log.rate_type}`})`,
     ].join(' ')
 
     const xeroPayload = {

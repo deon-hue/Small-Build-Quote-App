@@ -7,8 +7,11 @@ import { useDictatedText } from '@/components/useDictatedText'
 import Link from 'next/link'
 import { useSubPortal } from '@/contexts/SubPortalContext'
 import type { SubTimeEntry } from '@/contexts/SubPortalContext'
-import { buildDayBodies, canPickDayType, halfDayRateOf, type DayType } from '@/lib/sub-day-type'
+import { buildDayBodies, type DayType } from '@/lib/sub-day-type'
+import SubWeekEarnings from '@/components/SubWeekEarnings'
+import { paidHours, payForHours, contractPay, hourlyFigure, hasRate, hoursWords, portalMoney, portalHours, weekEarnings, FULL_DAY_HOURS } from '@/lib/sub-pay'
 
+const gbp = (n: number) => `£${n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 const fmtDay  = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const todayISO = () => new Date().toISOString().slice(0, 10)
@@ -21,11 +24,12 @@ function getWeekStart(dateStr: string): string {
 }
 
 function rateLabel(e: SubTimeEntry): string {
+  // a day the office has priced says how; a day still waiting shows its hours (its money is worked out from them)
+  if (e.source !== 'admin') return ''
+  if (e.rate_type === 'custom') return 'Agreed amount'
   const typeStr = e.rate_type === 'day' ? 'Day rate' : e.rate_type === 'half_day' ? 'Half day' : e.rate_type === 'hourly' ? 'Hourly' : e.rate_type ?? ''
   const amtStr  = e.rate_amount ? ` · £${Number(e.rate_amount).toFixed(2)}${e.rate_type === 'hourly' ? '/hr' : ''}` : ''
-  if (e.source === 'admin') return typeStr + amtStr
-  if (e.rate_type && e.rate_amount) return typeStr + amtStr
-  return e.units > 0 ? `${e.units}h` : ''
+  return typeStr + amtStr
 }
 
 function weekStatusPriority(status: string): number {
@@ -45,14 +49,6 @@ const STATUS_STYLE: Record<string, { bg: string; text: string }> = {
   rejected:  { bg: '#fee2e2', text: '#991b1b' },
   paid:      { bg: '#dbeafe', text: '#1e40af' },
   pending:   { bg: '#f1f5f9', text: '#64748b' },
-}
-
-/** Hours worked from a start time, a finish time and a break in minutes (to the nearest quarter hour). null when the times don't make sense yet. */
-function hoursBetween(start: string, finish: string, breakMins: number): number | null {
-  const m = (t: string) => { const x = /^(\d{1,2}):(\d{2})/.exec(t); return x ? Number(x[1]) * 60 + Number(x[2]) : NaN }
-  const mins = m(finish) - m(start) - (Number.isFinite(breakMins) ? breakMins : 0)
-  if (!Number.isFinite(mins) || mins <= 0) return null
-  return Math.round((mins / 60) * 4) / 4
 }
 
 const BLANK_ENTRY: ParsedEntry = { date: '', startTime: null, finishTime: null, breakMins: 30, totalHours: 0, description: '', contractId: null, jobId: null }
@@ -79,7 +75,6 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
 
   // Form fields (pre-filled by AI, editable by sub)
   const [formDate, setFormDate] = useState(todayISO())
-  const [formHours, setFormHours] = useState('')
   const [formStart, setFormStart] = useState('')
   const [formFinish, setFormFinish] = useState('')
   const [formBreak, setFormBreak] = useState('30')
@@ -89,8 +84,9 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
   // Secondary: specific contract (optional)
   const [formContractId, setFormContractId] = useState('')
 
-  // full day / half day / split day (morning at one job, afternoon at another); see lib/sub-day-type.ts
-  const [dayType, setDayType] = useState<DayType>('full')
+  // one job, or a split day (morning at one job, afternoon at another); see lib/sub-day-type.ts
+  const [dayType, setDayType] = useState<DayType>('one')
+  const [formBreak2, setFormBreak2] = useState('0')
   const [formJobId2, setFormJobId2] = useState('')
   const [formDesc2, setFormDesc2] = useState('')
   const [formStart2, setFormStart2] = useState('')
@@ -98,10 +94,6 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [submitted, setSubmitted] = useState(false)
-
-  // Derive default rate for the selected job (from subRates)
-  const defaultRateType = subRates.dayRate ? 'daily' : subRates.hourlyRate ? 'hourly' : subRates.halfDayRate ? 'half_day' : 'daily'
-  const defaultRateAmount = subRates.dayRate ?? subRates.hourlyRate ?? subRates.halfDayRate ?? 0
 
   // Find contracts matching the selected job
   const jobContracts = formJobId ? contracts.filter(c => c.job_id === formJobId) : []
@@ -134,29 +126,17 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
       const p = data.parsed!
       setParsed(p)
       setFormDate(p.date || todayISO())
-      setFormHours(String(p.totalHours ?? ''))
       setFormStart(p.startTime ?? '')
       setFormFinish(p.finishTime ?? '')
       setFormBreak(String(p.breakMins ?? 0))
       setFormDesc(p.description ?? '')
       if (p.jobId) setFormJobId(p.jobId)
       if (p.contractId) setFormContractId(p.contractId)
-      if (/half[\s-]?day/i.test(aiText) && canPickDayType(subRates)) setDayType('half')
     } catch {
       setParseError('Network error — please try again.')
     } finally {
       setParsing(false)
     }
-  }
-
-  // Changing a time or the break works out the hours for you (they can still type over it)
-  function setTimes(next: { start?: string; finish?: string; brk?: string }) {
-    const s = next.start ?? formStart, f = next.finish ?? formFinish, b = next.brk ?? formBreak
-    if (next.start !== undefined) setFormStart(next.start)
-    if (next.finish !== undefined) setFormFinish(next.finish)
-    if (next.brk !== undefined) setFormBreak(next.brk)
-    const h = s && f ? hoursBetween(s, f, Number(b) || 0) : null
-    if (h != null) setFormHours(String(h))
   }
 
   // Talk instead of typing, for the "Describe your day" box and the "What did you work on?" line
@@ -168,25 +148,27 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
   function clearForm() {
     aiDict.stop(); descDict.stop(); aiDict.reset(); descDict.reset()
     setParsed(BLANK_ENTRY); setAiText('')
-    setFormDate(todayISO()); setFormHours(''); setFormStart(''); setFormFinish('')
+    setFormDate(todayISO()); setFormStart(''); setFormFinish(''); setFormBreak2('0')
     setFormBreak('30'); setFormDesc(''); setFormJobId(''); setFormContractId('')
-    setDayType('full'); setFormJobId2(''); setFormDesc2(''); setFormStart2(''); setFormFinish2('')
+    setDayType('one'); setFormJobId2(''); setFormDesc2(''); setFormStart2(''); setFormFinish2('')
     setSubmitError(''); setSubmitted(false)
   }
 
   async function submitTimesheet() {
-    if (!formDate || (!formHours && (formContractId || dayType === 'full' || !canPickDayType(subRates)))) { setSubmitError('Please fill in date and hours.'); return }
+    if (!formDate) { setSubmitError('Please fill in the date.'); return }
     if (!formJobId && !formContractId) { setSubmitError('Please select a project or job.'); return }
 
     // a contract has its own rate, so the day choices only apply to a plain job
     const bodies: object[] = []
     if (formContractId) {
-      bodies.push({ date: formDate, units: Number(formHours), description: formDesc, startTime: formStart || null, finishTime: formFinish || null, breakMins: Number(formBreak) || 0, contractId: formContractId })
+      const hours = paidHours(formStart, formFinish, Number(formBreak) || 0)
+      if (hours === null) { setSubmitError('Please put in the start and finish times (the finish after the start). You are paid for the time you work.'); return }
+      bodies.push({ date: formDate, units: hours, description: formDesc, startTime: formStart, finishTime: formFinish, breakMins: Number(formBreak) || 0, contractId: formContractId })
     } else {
       try {
         bodies.push(...buildDayBodies({
-          dayType, date: formDate, rates: subRates, jobId: formJobId, description: formDesc, hours: Number(formHours) || 0,
-          startTime: formStart, finishTime: formFinish, breakMins: Number(formBreak) || 0, secondJobId: formJobId2, secondDescription: formDesc2, secondStartTime: formStart2, secondFinishTime: formFinish2,
+          dayType, date: formDate, rates: subRates, jobId: formJobId, description: formDesc,
+          startTime: formStart, finishTime: formFinish, breakMins: Number(formBreak) || 0, secondJobId: formJobId2, secondDescription: formDesc2, secondStartTime: formStart2, secondFinishTime: formFinish2, secondBreakMins: Number(formBreak2) || 0,
         }))
       } catch (e) { setSubmitError(e instanceof Error ? e.message : 'Please check the form.'); return }
     }
@@ -205,8 +187,8 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
           if (n === 1) {
             // the morning job was sent, the afternoon one was not: leave the form ready to send just the second half
             reload()
-            setFormJobId(formJobId2); setFormDesc(formDesc2); setFormStart(formStart2); setFormFinish(formFinish2); setDayType('half'); setFormJobId2(''); setFormDesc2(''); setFormStart2(''); setFormFinish2('')
-            setSubmitError('Your first job was sent, but the second one failed: ' + (data.error || 'Submit failed') + ' The form now has just the second job as a half day, so press Submit again.')
+            setFormJobId(formJobId2); setFormDesc(formDesc2); setFormStart(formStart2); setFormFinish(formFinish2); setFormBreak(formBreak2); setDayType('one'); setFormJobId2(''); setFormDesc2(''); setFormStart2(''); setFormFinish2(''); setFormBreak2('0')
+            setSubmitError('Your first job was sent, but the second one failed: ' + (data.error || 'Submit failed') + ' The form now has just the second job, so press Submit again.')
           } else setSubmitError(data.error || 'Submit failed')
           return
         }
@@ -218,8 +200,8 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
     } catch {
       if (sent > 0) {
         reload()
-        setFormJobId(formJobId2); setFormDesc(formDesc2); setFormStart(formStart2); setFormFinish(formFinish2); setDayType('half'); setFormJobId2(''); setFormDesc2(''); setFormStart2(''); setFormFinish2('')
-        setSubmitError('Your first job was sent, but the connection dropped before the second one. The form now has just the second job as a half day, so press Submit again.')
+        setFormJobId(formJobId2); setFormDesc(formDesc2); setFormStart(formStart2); setFormFinish(formFinish2); setFormBreak(formBreak2); setDayType('one'); setFormJobId2(''); setFormDesc2(''); setFormStart2(''); setFormFinish2(''); setFormBreak2('0')
+        setSubmitError('Your first job was sent, but the connection dropped before the second one. The form now has just the second job, so press Submit again.')
       } else setSubmitError('Network error — please try again.')
     } finally {
       setSubmitting(false)
@@ -247,10 +229,17 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
   if (loading) return <div className="portal-loading">Loading timesheets…</div>
 
   const hasJobs = jobs.length > 0
-  // the full / half / split choice is for people paid by the day or half day, on a plain job (a contract has its own rate)
-  const canPick = hasJobs && !formContractId && canPickDayType(subRates)
-  const dt: DayType = canPick ? dayType : 'full'
-  const halfPay = halfDayRateOf(subRates)
+  // a split day (two jobs) is for a plain job: a contract has its own rate
+  const canPick = hasJobs && !formContractId
+  const dt: DayType = canPick ? dayType : 'one'
+
+  // what the times in the form come to: the hours paid, and the money before the office approves it
+  const dayHours = [paidHours(formStart, formFinish, Number(formBreak) || 0), ...(dt === 'split' ? [paidHours(formStart2, formFinish2, Number(formBreak2) || 0)] : [])]
+  const formContract = formContractId ? contractById[formContractId] : null
+  const hoursSoFar = dayHours.reduce<number>((s, h) => s + (h ?? 0), 0)
+  const moneySoFar = dayHours.reduce<number>((s, h) => s + (h === null ? 0 : formContract
+    ? contractPay({ units: h }, formContract)?.amount ?? 0
+    : payForHours(h, subRates)?.amount ?? 0), 0)
   const dayBtn = (on: boolean): React.CSSProperties => ({ flex: 1, padding: '10px 6px', minHeight: 42, borderRadius: 8, border: '1px solid ' + (on ? '#7ab533' : '#e2e8f0'), background: on ? '#f1f8e6' : '#fff', color: on ? '#3f6212' : '#475569', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' })
 
   return (
@@ -258,7 +247,7 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
       <h1 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{mode === 'add' ? 'Add my time' : 'Timesheets'}</h1>
       <p style={{ fontSize: 14, color: '#64748b', marginBottom: 20 }}>
         {mode === 'add'
-          ? 'Add the day you worked: the job, the start and finish times and your lunch. The hours are worked out for you, and your office reviews it once you submit.'
+          ? 'Add the day you worked: the job, the start and finish times and your lunch. You are paid for that time, rounded up to the half hour, once your office approves it.'
           : 'The days you have recorded, by week, and whether each has been approved or paid.'}
       </p>
 
@@ -368,22 +357,19 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
                   <div style={{ gridColumn: '1 / -1' }}>
                     <FieldGroup label="Your day">
                       <div style={{ display: 'flex', gap: 8 }}>
-                        <button type="button" style={dayBtn(dt === 'full')} onClick={() => setDayType('full')}>Full day</button>
-                        <button type="button" style={dayBtn(dt === 'half')} onClick={() => setDayType('half')}>Half day</button>
-                        <button type="button" style={dayBtn(dt === 'split')} onClick={() => setDayType('split')}>Split day</button>
+                        <button type="button" style={dayBtn(dt === 'one')} onClick={() => setDayType('one')}>One job</button>
+                        <button type="button" style={dayBtn(dt === 'split')} onClick={() => setDayType('split')}>Two jobs (split day)</button>
                       </div>
-                      {dt === 'split' && <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Two jobs on the same day, for example the morning at one and the afternoon at another. Each is paid as a half day. Put in the times of each half if you can.</div>}
+                      {dt === 'split' && <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Two jobs on the same day, for example the morning at one and the afternoon at another. Put in the times for each: each is paid for its own time.</div>}
                     </FieldGroup>
                   </div>
                 )}
 
                 {/* Rate display (read-only, from contact record) */}
-                {!formContractId && defaultRateAmount > 0 && (
+                {!formContractId && hasRate(subRates) && (
                   <div style={{ gridColumn: '1 / -1' }}>
                     <div style={{ fontSize: 12, color: '#64748b', background: '#f1f5f9', borderRadius: 7, padding: '7px 10px', border: '1px solid #e2e8f0' }}>
-                      {dt === 'half' && <>💷 Rate: <strong>£{halfPay} for the half day</strong></>}
-                      {dt === 'split' && <>💷 Rate: <strong>£{halfPay} for each half day</strong></>}
-                      {dt === 'full' && <>💷 Rate: <strong>£{defaultRateAmount} {defaultRateType === 'hourly' ? 'per hour' : defaultRateType === 'half_day' ? 'half day' : 'per day'}</strong></>}
+                      💷 Your rate: <strong>{subRates.dayRate ? `£${subRates.dayRate} a day (${gbp(hourlyFigure(subRates))} an hour, ${FULL_DAY_HOURS} hours is a full day)` : subRates.hourlyRate ? `£${subRates.hourlyRate} an hour` : `£${subRates.halfDayRate} a half day (${gbp(hourlyFigure(subRates))} an hour)`}</strong>. You are paid for the time you work.
                     </div>
                   </div>
                 )}
@@ -392,23 +378,19 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
                   <input type="date" style={inp} value={formDate} onChange={e => setFormDate(e.target.value)} />
                 </FieldGroup>
 
-                {dt === 'full' && (
-                  <FieldGroup label="Total hours *">
-                    <NumInput type="number" inputMode="decimal" min={0.25} step={0.25} style={inp} value={formHours} onChange={e => setFormHours(e.target.value)} placeholder="worked out for you" />
-                  </FieldGroup>
-                )}
-
                 {dt !== 'split' && (<>
-                  <FieldGroup label="Start time">
-                    <input type="time" style={inp} value={formStart} onChange={e => setTimes({ start: e.target.value })} />
+                  <div style={{ gridColumn: '1 / -1' }} />
+
+                  <FieldGroup label="Start time *">
+                    <input type="time" style={inp} value={formStart} onChange={e => setFormStart(e.target.value)} />
                   </FieldGroup>
 
-                  <FieldGroup label="Finish time">
-                    <input type="time" style={inp} value={formFinish} onChange={e => setTimes({ finish: e.target.value })} />
+                  <FieldGroup label="Finish time *">
+                    <input type="time" style={inp} value={formFinish} onChange={e => setFormFinish(e.target.value)} />
                   </FieldGroup>
 
                   <FieldGroup label="Lunch / break (mins)">
-                    <NumInput type="number" inputMode="numeric" min={0} step={5} style={inp} value={formBreak} onChange={e => setTimes({ brk: e.target.value })} />
+                    <NumInput type="number" inputMode="numeric" min={0} step={5} style={inp} value={formBreak} onChange={e => setFormBreak(e.target.value)} />
                   </FieldGroup>
                 </>)}
 
@@ -423,11 +405,14 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
 
                 {/* Split day: when each half was, if they want to say */}
                 {dt === 'split' && (<>
-                  <FieldGroup label="First job: start time">
+                  <FieldGroup label="First job: start time *">
                     <input type="time" style={inp} value={formStart} onChange={e => setFormStart(e.target.value)} />
                   </FieldGroup>
-                  <FieldGroup label="First job: finish time">
+                  <FieldGroup label="First job: finish time *">
                     <input type="time" style={inp} value={formFinish} onChange={e => setFormFinish(e.target.value)} />
+                  </FieldGroup>
+                  <FieldGroup label="First job: lunch / break (mins)">
+                    <NumInput type="number" inputMode="numeric" min={0} step={5} style={inp} value={formBreak} onChange={e => setFormBreak(e.target.value)} />
                   </FieldGroup>
                 </>)}
 
@@ -450,13 +435,24 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
                       <input style={inp} value={formDesc2} onChange={e => setFormDesc2(e.target.value)} placeholder="What did you work on?" />
                     </FieldGroup>
                   </div>
-                  <FieldGroup label="Second job: start time">
+                  <FieldGroup label="Second job: start time *">
                     <input type="time" style={inp} value={formStart2} onChange={e => setFormStart2(e.target.value)} />
                   </FieldGroup>
-                  <FieldGroup label="Second job: finish time">
+                  <FieldGroup label="Second job: finish time *">
                     <input type="time" style={inp} value={formFinish2} onChange={e => setFormFinish2(e.target.value)} />
                   </FieldGroup>
+                  <FieldGroup label="Second job: lunch / break (mins)">
+                    <NumInput type="number" inputMode="numeric" min={0} step={5} style={inp} value={formBreak2} onChange={e => setFormBreak2(e.target.value)} />
+                  </FieldGroup>
                 </>)}
+
+                {/* what the times come to */}
+                {hoursSoFar > 0 && (
+                  <div style={{ gridColumn: '1 / -1', background: '#f1f8e6', border: '1px solid #cfe6a8', borderRadius: 8, padding: '10px 12px', fontSize: 14, color: '#3f6212' }}>
+                    <strong>{hoursWords(hoursSoFar)}{moneySoFar > 0 ? `: ${gbp(moneySoFar)}` : ''}</strong>
+                    <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>Your time, less the break, rounded up to the next half hour.{moneySoFar > 0 ? ' Your office approves it.' : ''}{dt === 'split' && dayHours.some(h => h === null) ? ' Add the times for both jobs.' : ''}</div>
+                  </div>
+                )}
               </div>
 
               {submitError && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 8 }}>⚠ {submitError}</div>}
@@ -488,6 +484,7 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
       {/* ── History (its own page, opened from the Timesheets tile) ── */}
       {mode === 'history' && (<>
       <Link href="/sub-portal/add-time" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '14px', marginBottom: 18, background: '#7ab533', color: '#fff', borderRadius: 12, fontSize: 17, fontWeight: 700, textDecoration: 'none' }}>＋ Add my time</Link>
+      <div style={{ marginBottom: 18 }}><SubWeekEarnings entries={timeEntries} rates={subRates} contracts={contracts} /></div>
 
       {timeEntries.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '40px 0', color: '#94a3b8' }}>
@@ -501,11 +498,7 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
             const sorted = [...entries].sort((a, b) => a.entry_date.localeCompare(b.entry_date))
             const topStatus = sorted.reduce((best, e) => weekStatusPriority(effectiveStatus(e)) > weekStatusPriority(best) ? effectiveStatus(e) : best, effectiveStatus(sorted[0]))
             const sc = STATUS_STYLE[topStatus] ?? { bg: '#f1f5f9', text: '#64748b' }
-            const totalAmount = entries.filter(e => e.source === 'admin' && e.amount != null).reduce((s, e) => s + Number(e.amount), 0)
-            // a half day has no hours (its units is "1 half day"), so it is left out of the hours total
-            const totalHours  = entries.filter(e => e.source !== 'admin' && e.rate_type !== 'half_day').reduce((s, e) => s + Number(e.units), 0)
-            const hasAmount   = entries.some(e => e.source === 'admin' && e.amount != null)
-            const hasHours    = entries.some(e => e.source !== 'admin' && e.rate_type !== 'half_day')
+            const pay = weekEarnings(entries, subRates, contracts)
 
             return (
               <div key={ws} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
@@ -521,8 +514,9 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                     <div style={{ textAlign: 'right' }}>
-                      {hasAmount && <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>£{totalAmount.toFixed(2)}</div>}
-                      {hasHours  && <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>{totalHours}h</div>}
+                      {pay.hasMoney && <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>{gbp(pay.total)}</div>}
+                      {pay.hours > 0 && <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>{pay.hours}h</div>}
+                      {pay.waiting > 0 && <div style={{ fontSize: 11, color: '#854d0e' }}>{gbp(pay.waiting)} to approve</div>}
                     </div>
                     <span style={{ fontSize: 14, color: '#94a3b8' }}>{isOpen ? '▲' : '▼'}</span>
                   </div>
@@ -536,6 +530,8 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
                       const jobEntry = !e.sub_contract_id && e.job_id ? jobs.find(j => j.id === e.job_id) : null
                       const ds = STATUS_STYLE[effectiveStatus(e)] ?? { bg: '#f1f5f9', text: '#64748b' }
                       const payLabel = rateLabel(e)
+                      const money = portalMoney(e, subRates, contracts)
+                      const hrs = portalHours(e)
                       return (
                         <div key={e.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, padding: '12px 16px', borderBottom: '1px solid #f8fafc' }}>
                           <div style={{ flex: 1, minWidth: 0 }}>
@@ -573,7 +569,8 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
                             )}
                           </div>
                           <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: '#0f172a', flexShrink: 0, textAlign: 'right' }}>
-                            {e.source === 'admin' && e.amount != null ? `£${Number(e.amount).toFixed(2)}` : e.rate_type === 'half_day' ? '½ day' : `${e.units}h`}
+                            {money ? gbp(money.amount) : `${hrs}h`}
+                            {money && <div style={{ fontSize: 11, fontWeight: 600, color: money.waiting ? '#854d0e' : '#64748b', fontFamily: 'inherit' }}>{hrs > 0 ? `${hrs}h` : ''}{money.waiting ? ' · to approve' : ''}</div>}
                           </div>
                         </div>
                       )

@@ -11,6 +11,8 @@ import SubNotesView, { type SubNote } from '@/components/SubNotesView'
 import { signedNotePhotoUrl } from '@/lib/job-note-photos'
 import type { CompanyCalendarRow } from '@/lib/sub-calendar'
 import { expandSchedule, type ScheduleRow } from '@/lib/task-days'
+import SubWeekEarnings from '@/components/SubWeekEarnings'
+import { weekEarnings, portalMoney, portalHours, type PayRates } from '@/lib/sub-pay'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyRecord = Record<string, any>
@@ -34,12 +36,12 @@ function effectiveStatus(e: TimeEntry): string {
   return e.status
 }
 function rateLabel(e: TimeEntry): string {
+  if (e.source !== 'admin') return ''
   const rt = e.rate_type
+  if (rt === 'custom') return 'Agreed amount'
   const typeStr = rt === 'day' ? 'Day rate' : rt === 'half_day' ? 'Half day' : rt === 'hourly' ? 'Hourly' : rt ?? ''
   const amtStr  = e.rate_amount ? ` · £${Number(e.rate_amount).toFixed(2)}${rt === 'hourly' ? '/hr' : ''}` : ''
-  if (e.source === 'admin') return typeStr + amtStr
-  if (rt && e.rate_amount) return typeStr + amtStr
-  return e.units > 0 ? `${e.units}h` : ''
+  return typeStr + amtStr
 }
 
 const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
@@ -80,6 +82,7 @@ function SubPortalPreviewInner() {
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([])
   const [contracts, setContracts] = useState<Contract[]>([])
   const [paymentStages, setPaymentStages] = useState<PaymentStage[]>([])
+  const [subRates, setSubRates] = useState<PayRates>({})
   const [jobs, setJobs] = useState<Job[]>([])
   const [tab, setTab] = useState<'schedule' | 'calendar' | 'timesheets' | 'addtime' | 'notes' | 'payments' | null>(null)
   const [subNotes, setSubNotes] = useState<SubNote[]>([])
@@ -105,6 +108,7 @@ function SubPortalPreviewInner() {
       setTimeEntries((d.timeEntries ?? []) as TimeEntry[])
       setPaymentStages((d.paymentStages ?? []) as PaymentStage[])
       setJobs((d.jobs ?? []) as Job[])
+      setSubRates((d.subRates ?? {}) as PayRates)
       // the days this subcontractor is booked on site (same function the real portal's data comes from, for the builder to see)
       try {
         const { data: sch } = await supabase.rpc('get_sub_task_schedule_for_admin', { p_contact_id: contactId })
@@ -171,7 +175,7 @@ function SubPortalPreviewInner() {
     .filter(e => e.source === 'admin' && e.amount != null && e.status !== 'paid' && e.payment_method == null && e.status !== 'rejected')
     .reduce((s, e) => s + Number(e.amount), 0)
   const thisMonth = new Date().toISOString().slice(0, 7)
-  const hoursThisMonth = timeEntries.filter(e => e.entry_date.startsWith(thisMonth) && e.status !== 'rejected').reduce((s, e) => s + (Number(e.units) || 0), 0)
+  const hoursThisMonth = timeEntries.filter(e => e.entry_date.startsWith(thisMonth) && e.status !== 'rejected').reduce((s, e) => s + portalHours(e), 0)
   const totalPaid = paymentStages.length > 0 ? paidFromStages : paidFromEntries
   const totalOutstanding = paymentStages.length > 0 ? outstandingFromStages : outstandingFromEntries
 
@@ -197,6 +201,8 @@ function SubPortalPreviewInner() {
         <SubHomeTiles style="soft" calendarLabel={companyCalendar ? 'Company calendar' : 'Calendar'}
           onSelect={k => k === 'invoices' ? alert('Invoices are made from the subcontractor\'s own login, so this preview does not show them.') : setTab(k === 'time' ? 'addtime' : k === 'timesheets' ? 'timesheets' : k === 'schedule' ? 'schedule' : k === 'calendar' ? 'calendar' : k === 'notes' ? 'notes' : 'payments')} />
       </div>
+
+      <div style={{ marginBottom: 20 }}><SubWeekEarnings entries={timeEntries} rates={subRates} contracts={contracts} /></div>
 
       <SubNextDaysCard days={expandSchedule(schedule, new Date())} onSeeAll={() => setTab('schedule')} />
 
@@ -251,10 +257,7 @@ function SubPortalPreviewInner() {
                 const sorted = [...entries].sort((a, b) => a.entry_date.localeCompare(b.entry_date))
                 const topStatus = sorted.reduce((best, e) => weekStatusPriority(effectiveStatus(e)) > weekStatusPriority(best) ? effectiveStatus(e) : best, effectiveStatus(sorted[0]))
                 const sc = STATUS_STYLE[topStatus] ?? { bg: '#f1f5f9', color: '#64748b' }
-                const totalAmount = entries.filter(e => e.source === 'admin' && e.amount != null).reduce((s, e) => s + Number(e.amount), 0)
-                const totalHours  = entries.filter(e => e.source !== 'admin').reduce((s, e) => s + Number(e.units), 0)
-                const hasAmount   = entries.some(e => e.source === 'admin' && e.amount != null)
-                const hasHours    = entries.some(e => e.source !== 'admin')
+                const pay = weekEarnings(entries, subRates, contracts)
                 return (
                   <div key={ws} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
                     <button onClick={() => toggleWeek(ws)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', background: 'none', border: 'none', cursor: 'pointer', gap: 10, textAlign: 'left' }}>
@@ -265,8 +268,9 @@ function SubPortalPreviewInner() {
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                         <div style={{ textAlign: 'right' }}>
-                          {hasAmount && <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>{fmt(totalAmount)}</div>}
-                          {hasHours  && <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>{totalHours}h</div>}
+                          {pay.hasMoney && <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: '#0f172a' }}>{fmt(pay.total)}</div>}
+                          {pay.hours > 0 && <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>{pay.hours}h</div>}
+                          {pay.waiting > 0 && <div style={{ fontSize: 11, color: '#854d0e' }}>{fmt(pay.waiting)} to approve</div>}
                         </div>
                         <span style={{ fontSize: 14, color: '#94a3b8' }}>{isOpen ? '▲' : '▼'}</span>
                       </div>
@@ -293,7 +297,7 @@ function SubPortalPreviewInner() {
                                 {e.admin_notes && <div style={{ marginTop: 4, fontSize: 11, padding: '4px 8px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 5, color: '#92400e' }}>💬 {e.admin_notes}</div>}
                               </div>
                               <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: '#0f172a', flexShrink: 0 }}>
-                                {e.source === 'admin' && e.amount != null ? fmt(Number(e.amount)) : `${e.units}h`}
+                                {(() => { const m = portalMoney(e, subRates, contracts); return m ? fmt(m.amount) : `${portalHours(e)}h` })()}
                               </div>
                             </div>
                           )
@@ -348,13 +352,13 @@ function AddTimeExample() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
         <div style={{ gridColumn: '1 / -1' }}><label style={lab}>Job / Project</label><div style={box}>— select job —</div></div>
         <div><label style={lab}>Date</label><div style={box}>Today</div></div>
-        <div><label style={lab}>Total hours</label><div style={box}>worked out for them</div></div>
+        <div><label style={lab}>Your day</label><div style={box}>One job / Two jobs</div></div>
         <div><label style={lab}>Start time</label><div style={box}>08:00</div></div>
         <div><label style={lab}>Finish time</label><div style={box}>17:00</div></div>
         <div><label style={lab}>Lunch / break (mins)</label><div style={box}>30</div></div>
         <div><label style={lab}>Description of work</label><div style={box}>What did you work on?</div></div>
       </div>
-      <div style={{ fontSize: 12, color: '#64748b', marginTop: 10 }}>When they submit, it appears in the yellow <strong>Portal Timesheets Pending Review</strong> box on your Subcontractors page.</div>
+      <div style={{ fontSize: 12, color: '#64748b', marginTop: 10 }}>Under the times they see the hours (less the break, rounded up to the half hour) and what those come to at their rate. When they submit, it appears in the yellow <strong>Portal Timesheets Pending Review</strong> box on your Subcontractors page.</div>
     </div>
   )
 }
