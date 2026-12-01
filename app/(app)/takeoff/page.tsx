@@ -24,6 +24,8 @@ import type { BOLabourTrade, BOPhase, BOSubPhase, BOTask } from '@/lib/back-offi
 import { BUILT_ASSEMBLY_CANON_IDS, type AssemblyRenderOpts } from '@/lib/built-assemblies'
 import { priceCalculatorHeadless } from '@/components/ai-headless-pricing'
 import { WALL_MAKEUP_TO_SUBPHASE_CANONICAL } from '@/lib/built-assembly-ids'
+import SymbolsPanel from './components/SymbolsPanel'
+import { LAYOUT_SYMBOL_BY_ID, layoutShapes, snapSymbol, besideOf, startSize, symbolPlumbPoints, addSymbolKitchens, type PlanSymbol, type SymbolCategory, type SymbolSize } from '@/lib/layout-symbols'
 import AssemblyItemPanel from './components/AssemblyWindow'
 import TakeoffPrintDialog, { DEFAULT_PRINT_OPTIONS, type PrintOptions, type PrintBuilt } from './components/TakeoffPrintDialog'
 import { drawingsBox, readView, rasterise, type PrintRegion } from '@/lib/takeoff-print-capture'
@@ -67,6 +69,7 @@ const WD_ITEM_ID = 'wd-summary'
 const DRAIN_ITEM_ID = 'drain-summary'
 // The one Take-off item that holds every kitchen drawn on the plan (its runs and appliances) and the Kitchen Installation calculator's saved price.
 const KITCHEN_ITEM_ID = 'kitchen-summary'
+const SYMBOL_ITEM_ID = 'layout-symbols'
 /** the Windows and the Doors calculators each keep their saved price on an item of their own (the placed openings stay on the one above) */
 const WD_WINDOWS_ID = 'wd-windows-summary'
 const WD_DOORS_ID = 'wd-doors-summary'
@@ -204,6 +207,7 @@ const TOOL_DISPLAY: Record<DrawingTool, string> = {
   rect:    'Rectangle (Area)',
   polygon: 'Polygon (Area)',
   floor:   'Floor Area',
+  symbol:  'Place Symbol',
   click:   'Click to Place Item',
   electric: 'Place Electrical Point',
   plumb: 'Place Plumbing Fitting',
@@ -846,6 +850,14 @@ export default function TakeoffPage() {
   const [kitchenKind, setKitchenKind] = useState<KitchenItemKind>('sink')
   const [kitchenCurrentId, setKitchenCurrentId] = useState<string | null>(null)
   const [selectedKitchenId, setSelectedKitchenId] = useState<string | null>(null)
+  // the symbol library: what the next click places, the one picked, and where the pointer is (for the ghost)
+  const [selectedSymbolId, setSelectedSymbolId] = useState<string | null>(null)
+  const [symbolCategory, setSymbolCategory] = useState<SymbolCategory>('kitchen')
+  const [symbolTypeId, setSymbolTypeId] = useState('k-base')
+  const [symbolSize, setSymbolSize] = useState<SymbolSize>(() => startSize(LAYOUT_SYMBOL_BY_ID['k-base']))
+  const [symbolPlacing, setSymbolPlacing] = useState(false)
+  const [symbolHover, setSymbolHover] = useState<TakeoffPoint | null>(null)
+  const [viewSymbols, setViewSymbols] = useState(true)
   // heating pipe runs: the Line tool in 'draw a pipe run' mode, and the run that is selected
   const [pipeDraw, setPipeDraw] = useState(false)
   const [selectedPlumbPipeId, setSelectedPlumbPipeId] = useState<string | null>(null)
@@ -1143,6 +1155,7 @@ export default function TakeoffPage() {
         if (typeof r.halo === 'boolean') setViewHalo(r.halo)
         if (typeof r.tags === 'boolean') setViewTags(r.tags)
         if (typeof r.rooms === 'boolean') setViewRooms(r.rooms)
+        if (typeof r.symbols === 'boolean') setViewSymbols(r.symbols)
         if (typeof r.askNames === 'boolean') setAskNames(r.askNames)
         if (typeof r.ghost === 'boolean') setViewGhost(r.ghost)
         if (typeof r.dimOut === 'boolean') setViewDimOut(r.dimOut)
@@ -1161,7 +1174,7 @@ export default function TakeoffPage() {
     } catch {}
     setViewPrefsReady(true)
   }, [])
-  useEffect(() => { if (!viewPrefsReady) return; try { localStorage.setItem('sbc_takeoff_view', JSON.stringify({ halo: viewHalo, tags: viewTags, fade: viewFade, rooms: viewRooms, askNames, ghost: viewGhost, panel: panelOpen, dimOut: viewDimOut, dimIn: viewDimIn, roomSize: viewRoomSize, dimUnit: viewDimUnit, splitWalls, gridSnap, gridStep, guides: viewGuides, guideSnap: guideSnapOn, drawAlign })) } catch {} }, [viewHalo, viewTags, viewFade, viewRooms, viewGhost, panelOpen, viewDimOut, viewDimIn, viewRoomSize, viewDimUnit, splitWalls, gridSnap, gridStep, viewGuides, guideSnapOn, drawAlign, askNames, viewPrefsReady])
+  useEffect(() => { if (!viewPrefsReady) return; try { localStorage.setItem('sbc_takeoff_view', JSON.stringify({ halo: viewHalo, tags: viewTags, fade: viewFade, rooms: viewRooms, askNames, ghost: viewGhost, panel: panelOpen, dimOut: viewDimOut, dimIn: viewDimIn, roomSize: viewRoomSize, dimUnit: viewDimUnit, splitWalls, gridSnap, gridStep, guides: viewGuides, guideSnap: guideSnapOn, drawAlign, symbols: viewSymbols })) } catch {} }, [viewSymbols, viewHalo, viewTags, viewFade, viewRooms, viewGhost, panelOpen, viewDimOut, viewDimIn, viewRoomSize, viewDimUnit, splitWalls, gridSnap, gridStep, viewGuides, guideSnapOn, drawAlign, askNames, viewPrefsReady])
   const lastSaveError = useRef('')
   const idMigration = useRef<string | null>(null)
   const oldPictureFolders = useRef<string[]>([])
@@ -1863,6 +1876,7 @@ export default function TakeoffPage() {
 
   // ── Mouse handlers ─────────────────────────────────────────────────────────
   function handleMouseMove(e: React.MouseEvent<SVGSVGElement>) {
+    if (tool === 'symbol' && symbolPlacing) setSymbolHover(svgCoords(e))
     // a name tag being dragged out of the way (the offset is kept on its drawing)
     if (tagDragRef.current) {
       const pt = svgCoords(e)
@@ -2100,6 +2114,10 @@ export default function TakeoffPage() {
     if (tool === 'drain') {
       if (activePhase !== 'Drainage & Services') { showToast('🕳 Choose the Drainage & Services phase to place chambers and gullies'); return }
       placeDrainPoint(svgCoords(e))
+      return
+    }
+    if (tool === 'symbol') {
+      placeSymbol(svgCoords(e))
       return
     }
     if (tool === 'kitchen') {
@@ -2529,7 +2547,7 @@ export default function TakeoffPage() {
     if (tool !== 'select') return
     e.stopPropagation()
     setSelectedElectricPointId(pt.id)
-    setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+    setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setSelectedId(null)   // one thing is picked at a time: the Delete key must not remove a wall that was picked before
     setSelectedOpeningId(null)
     setPanelMode('properties')
@@ -2593,7 +2611,7 @@ export default function TakeoffPage() {
     if (tool !== 'select') return
     e.stopPropagation()
     setSelectedPlumbPointId(pt.id)
-    setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+    setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setSelectedElectricPointId(null)
     setSelectedId(null)
     setSelectedOpeningId(null)
@@ -2664,7 +2682,7 @@ export default function TakeoffPage() {
     if (tool !== 'select') return
     e.stopPropagation()
     setSelectedDrainPointId(pt.id)
-    setSelectedPlumbPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedElectricPointId(null)
+    setSelectedPlumbPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null); setSelectedElectricPointId(null)
     setSelectedId(null)
     setSelectedOpeningId(null)
     setPanelMode('properties')
@@ -2680,6 +2698,155 @@ export default function TakeoffPage() {
     window.addEventListener('mouseup', up)
   }
 
+  // ── The symbol library: kitchen units, appliances, bathroom fittings and furniture placed on the plan (lib/layout-symbols.ts) ──
+  const symbolItem = project.items.find(it => it.symbolSummary)
+  const planSymbols: PlanSymbol[] = symbolItem?.planSymbols ?? []
+  const symbolsShowing = planSymbols.filter(q => onActiveSheet(q, project) && onActiveLevel(q, project))
+  const selectedSymbol = symbolsShowing.find(q => q.id === selectedSymbolId) ?? null
+  const symbolPlumb = symbolPlumbPoints(planSymbols)
+  const symbolKitchenCount = planSymbols.filter(q => q.priced && LAYOUT_SYMBOL_BY_ID[q.typeId]?.price?.to === 'kitchen').length
+
+  /** Changes the symbols (one change, one undo). A priced one needs its calculator's item to exist, so that it is listed, priced and sent. */
+  function changeSymbols(fn: (list: PlanSymbol[]) => PlanSymbol[]) {
+    setProject(p => {
+      const had = p.items.find(it => it.symbolSummary)
+      const next = fn(had?.planSymbols ?? [])
+      const holder: TakeoffItem = had ?? { id: SYMBOL_ITEM_ID, name: 'Plan symbols', phase: 'Joinery & Fixtures', qty: 1, unit: 'item', symbolSummary: true }
+      let items = had ? p.items.map(it => (it.symbolSummary ? { ...it, planSymbols: next } : it)) : [...p.items, { ...holder, planSymbols: next }]
+      const to = new Set(next.filter(q => q.priced).map(q => LAYOUT_SYMBOL_BY_ID[q.typeId]?.price?.to))
+      if (to.has('plumbing') && !items.some(it => it.plumbSummary)) items = [...items, newPlumbItem()]
+      if (to.has('kitchen') && !items.some(it => it.kitchenSummary)) items = [...items, newKitchenSummaryItem()]
+      return { ...p, items }
+    })
+  }
+  const patchSymbol = (id: string, patch: Partial<PlanSymbol>) => changeSymbols(list => list.map(q => (q.id === id ? { ...q, ...patch } : q)))
+
+  /** the name of the room a point is in, when that room has been given one */
+  function symbolRoomAt(at: TakeoffPoint): string | undefined {
+    const ri = roomData && roomData.sheetId === viewKey(project) ? roomIndexAt(roomData.rooms, at) : -1
+    const name = ri >= 0 ? roomInfos[ri]?.name : undefined
+    return name && !/^Room \d+$/.test(name) ? name : undefined
+  }
+
+  /** where a symbol of this size goes when put at a point: against a wall or beside its neighbour when Snap is on */
+  function placeFor(at: TakeoffPoint, typeId: string, widthMm: number, depthMm: number, rot: number, skipId?: string) {
+    const mpp = project.calibration.mpp
+    if (!snapOn || !(mpp > 0)) return { x: at.x, y: at.y, rot }
+    const px = (mm: number) => mm / 1000 / mpp
+    const others = symbolsShowing.filter(q => q.id !== skipId).map(q => ({ x: q.x, y: q.y, rot: q.rot, widthPx: px(q.widthMm), depthPx: px(q.depthMm), overhead: !!LAYOUT_SYMBOL_BY_ID[q.typeId]?.overhead }))
+    return snapSymbol(at, { widthPx: px(widthMm), depthPx: px(depthMm) }, rot, symbolFaces, others, Math.max(px(200), 10 / zoom), !!LAYOUT_SYMBOL_BY_ID[typeId]?.overhead)
+  }
+
+  function selectSymbol(id: string | null) {
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+    setSelectedId(null); setSelectedOpeningId(null); setEditingElement(null); setEditingItem(null)
+    if (id) setPanelMode('properties')
+    setSelectedSymbolId(id)
+  }
+
+  function placeSymbol(raw: TakeoffPoint) {
+    if (!(project.calibration.mpp > 0)) { showToast('Set the scale of the plan first, so symbols are drawn to size'); return }
+    if (!symbolPlacing) { selectSymbol(null); showToast('Pick a symbol in the panel, then click the plan'); return }
+    const at = placeFor(raw, symbolTypeId, symbolSize.w, symbolSize.d, 0)
+    const id = uid()
+    const room = symbolRoomAt(at)
+    changeSymbols(list => [...list, { id, typeId: symbolTypeId, x: at.x, y: at.y, widthMm: symbolSize.w, depthMm: symbolSize.d, rot: at.rot, ...(room ? { room } : {}), ...onThisView() }])
+    setViewSymbols(true)
+    selectSymbol(id)
+  }
+
+  function deleteSymbol(id: string) {
+    changeSymbols(list => list.filter(q => q.id !== id))
+    setSelectedSymbolId(null)
+  }
+  const turnSymbol = (id: string, deg: number) => changeSymbols(list => list.map(q => (q.id === id ? { ...q, rot: (((q.rot + deg) % 360) + 360) % 360 } : q)))
+  function copySymbol(id: string) {
+    const s = planSymbols.find(q => q.id === id)
+    if (!s || !(project.calibration.mpp > 0)) return
+    const to = besideOf(s, s.widthMm / 1000 / project.calibration.mpp)
+    const copy = { ...s, id: uid(), x: to.x, y: to.y }
+    changeSymbols(list => [...list, copy])
+    selectSymbol(copy.id)
+  }
+
+  function startSymbolDrag(e: React.MouseEvent, id: string) {
+    if (tool !== 'select' && tool !== 'symbol') return
+    e.stopPropagation()
+    selectSymbol(id)
+    const s = symbolsShowing.find(q => q.id === id)
+    if (!s) return
+    const rect = svgRef.current!.getBoundingClientRect()
+    const pan = panOffset, z = zoom
+    const at = (ev: { clientX: number; clientY: number }) => ({ x: (ev.clientX - rect.left - pan.x) / z, y: (ev.clientY - rect.top - pan.y) / z })
+    const start = at(e)
+    const move = (ev: MouseEvent) => {
+      const now = at(ev), dx = now.x - start.x, dy = now.y - start.y
+      if (Math.hypot(dx, dy) * z < 3) return   // a click is not a move
+      const to = placeFor({ x: s.x + dx, y: s.y + dy }, s.typeId, s.widthMm, s.depthMm, s.rot, s.id)
+      const room = symbolRoomAt(to)
+      patchSymbol(id, { x: to.x, y: to.y, rot: to.rot, room })
+    }
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); hasPannedRef.current = true; setTimeout(() => { hasPannedRef.current = false }, 0) }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  function renderSymbolsPanel() {
+    const plumbOwn = (project.items.find(it => it.plumbSummary)?.plumbPoints?.length ?? 0) > 0
+    const kitchenOwn = !!kitchenItem && ((kitchenItem.kitchenRuns?.length ?? 0) + (kitchenItem.kitchenPoints?.length ?? 0)) > 0
+    return (
+      <SymbolsPanel
+        category={symbolCategory} onCategory={setSymbolCategory}
+        typeId={symbolTypeId} nextSize={symbolSize} onNextSize={setSymbolSize}
+        onType={id => { setSymbolTypeId(id); setSymbolSize(startSize(LAYOUT_SYMBOL_BY_ID[id])); setSelectedSymbolId(null) }}
+        placing={tool === 'symbol' && symbolPlacing}
+        onPlacing={on => { setSymbolPlacing(on); if (on) { setDrawPoints([]); setIsDrawing(false); setTool('symbol') } else setSymbolHover(null) }}
+        showing={symbolsShowing} selected={selectedSymbol} onSelect={selectSymbol}
+        onChange={patchSymbol} onTurn={turnSymbol} onCopy={copySymbol} onDelete={deleteSymbol}
+        paint={(sh, k) => symShape(sh, k)}
+        doubleKitchen={symbolKitchenCount > 0 && kitchenOwn} doubleBathroom={symbolPlumb.length > 0 && plumbOwn}
+        shown={viewSymbols} onShow={() => setViewSymbols(true)}
+      />
+    )
+  }
+
+  /** The symbols on the plan, drawn to size. Drag one in Select mode (or with the symbol tool); a priced one is outlined green, wall units and hoods are dashed so what is under them shows. */
+  function renderSymbols() {
+    const mpp = project.calibration.mpp
+    if (!viewSymbols || !(mpp > 0)) return null
+    const live = tool === 'select' || tool === 'symbol'
+    const per10 = 0.01 / mpp   // plan pixels for 10mm
+    const eat = (ev: React.MouseEvent) => { if (live) ev.stopPropagation() }
+    const draw = (s: PlanSymbol, ghost: boolean) => {
+      const t = LAYOUT_SYMBOL_BY_ID[s.typeId]
+      if (!t) return null
+      const sym = layoutShapes(s.typeId, s.widthMm, s.depthMm)
+      const chosen = !ghost && s.id === selectedSymbolId
+      const pad = 5 / zoom / per10
+      return (
+        <g key={s.id} {...(ghost ? { 'data-print-hide': '1' } : { 'data-symbol-on-plan': s.typeId })} opacity={ghost ? 0.5 : 1}
+          transform={`translate(${s.x} ${s.y}) rotate(${s.rot}) scale(${s.mirrored ? -per10 : per10} ${per10})`}
+          style={{ cursor: live && !ghost ? 'move' : 'inherit', pointerEvents: live && !ghost ? undefined : 'none' }}
+          onMouseDown={ghost ? undefined : ev => startSymbolDrag(ev, s.id)} onClick={ghost ? undefined : eat}>
+          <title>{t.label + ' ' + s.widthMm + ' × ' + s.depthMm + 'mm' + (s.priced ? ' (priced)' : '')}</title>
+          <rect x={-sym.w / 2} y={-sym.h / 2} width={sym.w} height={sym.h} fill="rgba(0,0,0,0.001)" />
+          <g strokeDasharray={t.overhead ? '6 4' : undefined} fillOpacity={t.overhead ? 0.35 : 1}>
+            {sym.shapes.map((sh, i) => symShape(sh, i, s.priced ? '#15803d' : undefined))}
+          </g>
+          {chosen && <rect x={-sym.w / 2 - pad} y={-sym.h / 2 - pad} width={sym.w + pad * 2} height={sym.h + pad * 2} fill="none" stroke={SEL_COLOUR} strokeWidth={1.8} strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
+        </g>
+      )
+    }
+    // what is fixed high up is drawn over what stands on the floor
+    const order = [...symbolsShowing].sort((a, b) => Number(!!LAYOUT_SYMBOL_BY_ID[a.typeId]?.overhead) - Number(!!LAYOUT_SYMBOL_BY_ID[b.typeId]?.overhead))
+    let ghost: PlanSymbol | null = null
+    if (tool === 'symbol' && symbolPlacing && symbolHover) {
+      const at = placeFor(symbolHover, symbolTypeId, symbolSize.w, symbolSize.d, 0)
+      ghost = { id: 'ghost', typeId: symbolTypeId, x: at.x, y: at.y, rot: at.rot, widthMm: symbolSize.w, depthMm: symbolSize.d }
+    }
+    return <g>{order.map(s => draw(s, false))}{ghost && draw(ghost, true)}</g>
+  }
+
   // ── Kitchens drawn on the plan (Joinery & Fixtures) ──────────────────────────────────────────────────────
   // Base and wall runs drawn as lines along the walls, and the tall units, sink, hob and appliances clicked into place, all on one "Kitchen installation" item (created the first time one is needed). The counts
   // worked out from them (lib/kitchen-runs.ts) feed the Kitchen Installation calculator, which follows the plan until a value is typed over.
@@ -2691,7 +2858,7 @@ export default function TakeoffPage() {
   const kitchenPointsShowing = kitchenPoints.filter(q => onActiveSheet(q, project) && onActiveLevel(q, project))
   // every sheet has its own scale (the showing sheet's is the project's)
   const mppOfSheet = (sheetId?: string) => (sheetId && sheetId !== (sheetOf({ sheetId: activeSheetId }, project) ?? '') ? project.sheets?.find(s => s.id === sheetId)?.calibration.mpp : undefined) ?? project.calibration.mpp
-  const kitchenPlan = planKitchens(kitchenList, kitchenRuns, kitchenPoints, mppOfSheet)
+  const kitchenPlan = addSymbolKitchens(planKitchens(kitchenList, kitchenRuns, kitchenPoints, mppOfSheet), planSymbols)
   const kitchenKeyNow = kitchenPricedKey(kitchenPlan)
 
   function newKitchenSummaryItem(): TakeoffItem {
@@ -2722,6 +2889,7 @@ export default function TakeoffPage() {
   const onThisView = () => ({ ...(activeSheetId ? { sheetId: activeSheetId } : {}), ...(activeLevelId ? { levelId: activeLevelId } : {}) })
 
   function selectKitchenThing(id: string) {
+    setSelectedSymbolId(null)
     const kitchenId = kitchenRuns.find(r => r.id === id)?.kitchenId ?? kitchenPoints.find(q => q.id === id)?.kitchenId
     setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null)
     setSelectedId(null); setSelectedOpeningId(null); setPanelMode('properties'); setEditingItem(kitchenItem ?? null)
@@ -2760,7 +2928,7 @@ export default function TakeoffPage() {
 
   function deleteKitchenThing(id: string) {
     changeKitchenItem(it => ({ ...it, kitchenRuns: (it.kitchenRuns ?? []).filter(r => r.id !== id), kitchenPoints: (it.kitchenPoints ?? []).filter(q => q.id !== id) }))
-    setSelectedKitchenId(null)
+    setSelectedKitchenId(null); setSelectedSymbolId(null)
   }
 
   /** moves a run (every point of it, or one corner) or an appliance */
@@ -2838,12 +3006,12 @@ export default function TakeoffPage() {
     if (!(len * mpp > 0.05)) { showToast('That pipe run is too short'); return }
     const id = uid()
     changePlumbItem(it => ({ ...it, plumbPipes: [...(it.plumbPipes ?? []), { id, points: pts.map(p => ({ x: p.x, y: p.y })), ...(activeSheetId ? { sheetId: activeSheetId } : {}), ...(activeLevelId ? { levelId: activeLevelId } : {}) }] }))
-    setSelectedPlumbPipeId(id); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedKitchenId(null)
+    setSelectedPlumbPipeId(id); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     showToast(`Pipe run added (${(len * mpp).toFixed(2)} m). Draw the next run, or press Esc to stop.`)
   }
 
   function selectPlumbPipe(id: string) {
-    setSelectedPlumbPipeId(id); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedElectricPointId(null); setSelectedKitchenId(null)
+    setSelectedPlumbPipeId(id); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedElectricPointId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setSelectedId(null); setSelectedOpeningId(null); setPanelMode('properties'); setEditingItem(plumbItem ?? null)
   }
 
@@ -2899,7 +3067,8 @@ export default function TakeoffPage() {
   // The Windows and Doors items (the older combined one, the Windows one and the Doors one) are made the first time an opening is placed and hold what is on the plan: once every opening is deleted and nothing was priced,
   // there is nothing to list in the schedule or send to the quote (a priced one stays, so its price is not lost without the estimator seeing it).
   const wdItemEmpty = (it: TakeoffItem): boolean => {
-    if (it.kitchenSummary) return !it.assemblyResult && !it.kitchenRuns?.length && !it.kitchenPoints?.length
+    if (it.symbolSummary) return true   // it only holds the symbols: never listed, priced or sent
+    if (it.kitchenSummary) return !it.assemblyResult && !it.kitchenRuns?.length && !it.kitchenPoints?.length && symbolKitchenCount === 0
     if ((!it.wdSummary && !it.wdScopeSummary && !it.structSummary) || it.assemblyResult) return false
     if (it.structSummary) return livePlacedStruct.length === 0
     // the combined item with no price of its own only stores what is on the plan: the Windows and the Doors items are what is listed and sent
@@ -2923,7 +3092,7 @@ export default function TakeoffPage() {
   // ── Rooms made from the walls ─────────────────────────────────────────────
   // Every wall (joined where they meet, at real thickness) and the gap of every door and window is filled in on a fine grid; the enclosed empty space is a room (lib/rooms-from-walls.ts). Names are kept on the sheet.
   const shadeRooms = viewRooms || tool === 'room' || tool === 'plumb' || !!assemblyWindowItemId   // (a calculator being open needs them too)
-  const roomsOn = shadeRooms || viewDimIn || viewRoomSize || (plumbPoints.length > 0 && activePhase === 'Plumbing & Heating')                          // the rooms are also needed to write the inside lengths and room sizes
+  const roomsOn = shadeRooms || viewDimIn || viewRoomSize || tool === 'symbol' || planSymbols.some(q => q.priced) || (plumbPoints.length > 0 && activePhase === 'Plumbing & Heating')                          // the rooms are also needed to write the inside lengths and room sizes
   const roomLabels = roomLabelsOf(project)
   // the rooms are worked out a moment after the last change to the walls (not on every mouse move of a drag)
   const [roomTick, setRoomTick] = useState(0)
@@ -3187,7 +3356,7 @@ export default function TakeoffPage() {
     return { widthMm: w, outputW: out, requiredW: null, short: false, auto: !q.rad?.widthMm, label: radiatorLabel(t, hgt, w, out) }
   }
   const plumbSizes = new Map(plumbPoints.filter(q => q.typeId === 'radiator').map(q => [q.id, plumbSizeOf(q)] as const))
-  const plumbPlaced: PlacedRoom[] = placedRoomsFromPoints(plumbPoints, q => { const s = plumbSizeOf(q); return { widthMm: s.widthMm, watts: s.outputW, label: s.label } })
+  const plumbPlaced: PlacedRoom[] = placedRoomsFromPoints([...plumbPoints, ...symbolPlumb], q => { const s = plumbSizeOf(q); return { widthMm: s.widthMm, watts: s.outputW, label: s.label } })
   // Heating pipes: each floor's runs, with the radiators and boiler on it, are worked out together (every sheet has its own scale); the pipe sizes, lengths and fittings of all of them go to the calculator
   const plumbGroupKey = (x: { sheetId?: string; levelId?: string }) => (sheetOf(x, project) ?? '') + '|' + (levelOf(x, project) ?? '')
   const plumbNets = new Map<string, NetResult>()
@@ -3234,6 +3403,14 @@ export default function TakeoffPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plumbFixKey])
   const selectedRoomIdx = roomData && selectedRoomPt ? roomIndexAt(roomData.rooms, selectedRoomPt) : -1
+  // a symbol's room follows the rooms on the plan (a room named or renamed later)
+  const symbolFix: { id: string; room: string | undefined }[] = []
+  if (roomData && roomData.sheetId === viewKey(project)) for (const q of symbolsShowing) { const room = symbolRoomAt(q); if (room !== q.room) symbolFix.push({ id: q.id, room }) }
+  const symbolFixKey = JSON.stringify(symbolFix.map(f => [f.id, f.room ?? '']))
+  useEffect(() => {
+    if (symbolFix.length) changeSymbols(list => list.map(q => { const f = symbolFix.find(x => x.id === q.id); return f ? { ...q, room: f.room } : q }))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbolFixKey])
 
   // a name stays with its room: when a wall moves past the point it was written at, it goes to the room as it is now
   const labelRoomsRef = useRef<{ view: string; rooms: Map<string, DetectedRoom> } | null>(null)
@@ -3494,17 +3671,9 @@ export default function TakeoffPage() {
           // a drawn room has its own colour (and an outline, painted over the walls); a room the walls make is green, or blue when it is a wet room
           const colour = r.drawnId ? shapeColour(roomShapesOf(project), r.drawnId) : kind?.wet ? '#0ea5e9' : '#22c55e'
           const picked = i === selectedRoomIdx
-          const fit = roomWords(r, info)
           return (
             <g key={'rm-' + i}>
               <polygon points={r.polygon.map(q => q.x + ',' + q.y).join(' ')} fill={colour} fillOpacity={r.drawnId ? (picked ? 0.42 : 0.28) : picked ? 0.3 : 0.14} stroke={picked && !r.drawnId ? '#1565c0' : 'none'} strokeWidth={2.5 / zoom} strokeDasharray={picked ? `${6 / zoom} ${3 / zoom}` : undefined} />
-              {fit && (
-                <text data-testid="room-name" x={r.labelAt.x} y={r.labelAt.y} textAnchor="middle" fontSize={fit.size / zoom} fontWeight={700} fill={r.drawnId ? '#111827' : '#14532d'} stroke="#fff" strokeWidth={fit.size / 4 / zoom} paintOrder="stroke"
-                  transform={fit.turned ? `rotate(-90 ${r.labelAt.x} ${r.labelAt.y})` : undefined}>
-                  <tspan x={r.labelAt.x} dy={(-0.25 * fit.size) / zoom}>{info.name}</tspan>
-                  <tspan x={r.labelAt.x} dy={(1.17 * fit.size) / zoom} fontSize={(0.9 * fit.size) / zoom} fontWeight={600}>{info.areaM2.toFixed(1)} m²</tspan>
-                </text>
-              )}
             </g>
           )
         })}
@@ -3519,6 +3688,27 @@ export default function TakeoffPage() {
   /** how big a room's words are written at this zoom, so the name, area and (when shown) its size fit in it */
   function roomWords(r: DetectedRoom, info: { name: string; areaM2: number }) {
     return roomTextFit([info.name, info.areaM2.toFixed(1) + ' m²', ...(viewRoomSize ? [roomSizeText(r)] : [])], r.polygon, zoom)
+  }
+
+  /** Each room's name and floor area, sized to the room (painted over the walls and symbols) */
+  function renderRoomWords() {
+    if (!roomData || !shadeRooms || roomData.sheetId !== viewKey(project)) return null
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {roomData.rooms.map((r, i) => {
+          const info = roomInfos[i]
+          const fit = info ? roomWords(r, info) : null
+          if (!info || !fit) return null
+          return (
+            <text key={'rw-' + i} data-testid="room-name" x={r.labelAt.x} y={r.labelAt.y} textAnchor="middle" fontSize={fit.size / zoom} fontWeight={700} fill={r.drawnId ? '#111827' : '#14532d'} stroke="#fff" strokeWidth={fit.size / 4 / zoom} paintOrder="stroke"
+              transform={fit.turned ? `rotate(-90 ${r.labelAt.x} ${r.labelAt.y})` : undefined}>
+              <tspan x={r.labelAt.x} dy={(-0.25 * fit.size) / zoom}>{info.name}</tspan>
+              <tspan x={r.labelAt.x} dy={(1.17 * fit.size) / zoom} fontSize={(0.9 * fit.size) / zoom} fontWeight={600}>{info.areaM2.toFixed(1)} m²</tspan>
+            </text>
+          )
+        })}
+      </g>
+    )
   }
 
   /** The outline of each drawn room, in its colour, over the walls so it is not hidden along them */
@@ -4255,7 +4445,7 @@ export default function TakeoffPage() {
         roomSuggestions={roomNames}
         selectedPointId={selectedElectricPointId} onSelectPoint={setSelectedElectricPointId}
         onUpdatePoint={(id, patch) => changeElectricPoints(pts => pts.map(q => q.id === id ? { ...q, ...patch } : q))}
-        onDeletePoint={id => { changeElectricPoints(pts => pts.filter(q => q.id !== id)); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null) }}
+        onDeletePoint={id => { changeElectricPoints(pts => pts.filter(q => q.id !== id)); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null) }}
         saved={it?.assemblyResult}
         stale={stale}
         calculatorOpen={assemblyWindowItemId === ELECTRICS_ITEM_ID}
@@ -4301,7 +4491,7 @@ export default function TakeoffPage() {
         roomSuggestions={roomNames}
         selectedPointId={selectedPlumbPointId} onSelectPoint={setSelectedPlumbPointId}
         onUpdatePoint={(id, patch) => changePlumbPoints(pts => pts.map(q => q.id === id ? { ...q, ...patch } : q))}
-        onDeletePoint={id => { changePlumbPoints(pts => pts.filter(q => q.id !== id)); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null) }}
+        onDeletePoint={id => { changePlumbPoints(pts => pts.filter(q => q.id !== id)); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null) }}
         roomOf={q => q.roomName}
         sizes={plumbSizes}
         heatOf={q => {
@@ -4418,7 +4608,7 @@ export default function TakeoffPage() {
         placing={tool === 'kitchen'}
         onPlacing={on => { stop(); setKitchenDraw(false); if (on) setActivePhase('Joinery & Fixtures'); setTool(on ? 'kitchen' : 'select') }}
         kind={kitchenKind} onKind={setKitchenKind}
-        selectedId={selectedKitchenId} onSelect={id => { if (id) selectKitchenThing(id); else setSelectedKitchenId(null) }}
+        selectedId={selectedKitchenId} onSelect={id => { if (id) selectKitchenThing(id); else setSelectedKitchenId(null); setSelectedSymbolId(null) }}
         onFlip={id => changeKitchenItem(x => ({ ...x, kitchenRuns: (x.kitchenRuns ?? []).map(r => (r.id === id ? { ...r, flip: !r.flip } : r)) }))}
         onDelete={deleteKitchenThing}
         saved={it?.assemblyResult}
@@ -4574,7 +4764,7 @@ export default function TakeoffPage() {
     if (created.length > 0) {
       setProject(p => switchActiveSheet(addSheets(p, created), created[0].id))
       // the new sheet starts clean: nothing selected from the sheet we were on
-      setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setDrawPoints([]); setIsDrawing(false); setAssemblyWindowItemId(null)
+      setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null); setDrawPoints([]); setIsDrawing(false); setAssemblyWindowItemId(null)
     }
     if (!savedOnDevice) showToast('This browser cannot keep plans between visits (a private window?). They will be lost when you close the page.')
     else if (created.length > 1) showToast(created.length + ' sheets added. Set the scale of each before you draw on it.')
@@ -4652,7 +4842,7 @@ export default function TakeoffPage() {
     const target = project.sheets?.find(s => s.id === id)
     setProject(p => switchActiveSheet(p, id))
     if (!keepSelection) { setSelectedId(null); setEditingElement(null); setEditingItem(null) }
-    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setDrawPoints([])
     setIsDrawing(false)
     setMeasureDone(null)
@@ -4698,7 +4888,7 @@ export default function TakeoffPage() {
   /** Clears what belonged to the view being left (the selection, a half-drawn shape, an open calculator) when another level shows. */
   function clearViewState(keepSelection = false) {
     if (!keepSelection) { setSelectedId(null); setEditingElement(null); setEditingItem(null) }
-    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setSelectedOpeningId(null)
     setSelectedEdgeId(null)
     setSelectedRoomPt(null)
@@ -4821,7 +5011,7 @@ export default function TakeoffPage() {
     setEditingItem(null)
     setDrawPoints([])
     setIsDrawing(false)
-    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     showToast('Sheet removed. Recovery copy saved.')
   }
 
@@ -4961,7 +5151,7 @@ export default function TakeoffPage() {
     setResetInProgress(true)
     createRecoverySnapshot('clear')
     // Keep items that are NOT linked to any element (manually-added, pricing-only rows)
-    const unlinkedItems = project.items.filter(it => !it.elementId && !it.boilerSummary).map(it => it.electricsSummary ? { ...it, electricPoints: [] } : it.plumbSummary ? { ...it, plumbPoints: [], plumbPipes: [] } : it.drainSummary ? { ...it, drainPoints: [] } : it.kitchenSummary ? { ...it, kitchenRuns: [], kitchenPoints: [] } : it.wdSummary ? { ...it, placedOpenings: [] } : it)
+    const unlinkedItems = project.items.filter(it => !it.elementId && !it.boilerSummary).map(it => it.electricsSummary ? { ...it, electricPoints: [] } : it.plumbSummary ? { ...it, plumbPoints: [], plumbPipes: [] } : it.drainSummary ? { ...it, drainPoints: [] } : it.kitchenSummary ? { ...it, kitchenRuns: [], kitchenPoints: [] } : it.symbolSummary ? { ...it, planSymbols: [] } : it.wdSummary ? { ...it, placedOpenings: [] } : it)
     setProject(p => ({
       ...p,
       elements: [],
@@ -5096,7 +5286,7 @@ export default function TakeoffPage() {
     setEditingElement(null)
     setEditingItem(null)
     setPhaseDefaults(null)
-    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+    setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setAssemblyWindowItemId(null)
     setMeasureDone(null)
     setCalibDrawing(false)
@@ -5216,7 +5406,7 @@ export default function TakeoffPage() {
   // ── Export for quote import ────────────────────────────────────────────────
   function exportForQuote() {
     const { planImageUrl: _, ...rest } = project
-    const data = { version: 1, ...rest, items: project.items.filter(it => !it.notEstimated && (!wdItemEmpty(it) || (it.wdSummary && (it.placedOpenings?.length ?? 0) > 0))) }
+    const data = { version: 1, ...rest, items: project.items.filter(it => !it.notEstimated && (!wdItemEmpty(it) || it.symbolSummary || (it.wdSummary && (it.placedOpenings?.length ?? 0) > 0))) }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -5347,7 +5537,7 @@ export default function TakeoffPage() {
     // A wall with a calculator that hasn't been priced would go to the quote as a plain build-up
     // (e.g. the default cavity wall layers) rather than what it's labelled as — say so first.
     // the electrics and plumbing items hold what was placed on the plan: with nothing placed and nothing priced there is nothing to send
-    const sendItems = project.items.filter(it => !it.notEstimated && !wdItemEmpty(it) && !((it.plumbSummary && !it.assemblyResult && !it.plumbPoints?.length && !it.plumbPipes?.length) || (it.electricsSummary && !it.assemblyResult && !it.electricPoints?.length) || (it.boilerSummary && !it.assemblyResult) || (it.drainSummary && !it.assemblyResult && !it.drainPoints?.length)))
+    const sendItems = project.items.filter(it => !it.notEstimated && !wdItemEmpty(it) && !((it.plumbSummary && !it.assemblyResult && !it.plumbPoints?.length && !it.plumbPipes?.length && symbolPlumb.length === 0) || (it.electricsSummary && !it.assemblyResult && !it.electricPoints?.length) || (it.boilerSummary && !it.assemblyResult) || (it.drainSummary && !it.assemblyResult && !it.drainPoints?.length)))
     const canonOf = (it: TakeoffItem): string | undefined => { const e = resolveBuiltAssembly(it); return e ? Object.keys(BUILT_ASSEMBLY_CANON_IDS).find(k => BUILT_ASSEMBLY_CANON_IDS[k] === e) : undefined }
     // an item drawn as a calculator that was never Saved & Priced: one priced from the drawing alone is priced here by the calculator itself; the others (rooms and items typed in the calculator) go as a line with no price
     // priced from the plan alone: the drawn-size calculators, and the Windows and Doors ones from the openings placed on it
@@ -5786,7 +5976,7 @@ export default function TakeoffPage() {
   }
   function restoreDrawings(snap: { elements: DrawnElement[]; items: TakeoffItem[] }) {
     setProject(p => ({ ...p, elements: snap.elements, items: snap.items }))
-    setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+    setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setHistoryTick(t => t + 1)
   }
 
@@ -5809,6 +5999,10 @@ export default function TakeoffPage() {
     if (!(mpp > 0)) return false
     const d = mm / (mpp * 1000)
     const ux = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, uy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0
+    if (selectedSymbol) {
+      patchSymbol(selectedSymbol.id, { x: selectedSymbol.x + ux * d, y: selectedSymbol.y + uy * d })
+      return true
+    }
     if (selectedKitchenId && (kitchenRunsShowing.some(q => q.id === selectedKitchenId) || kitchenPointsShowing.some(q => q.id === selectedKitchenId))) {
       moveKitchenThing(selectedKitchenId, ux * d, uy * d)
       return true
@@ -5899,7 +6093,7 @@ export default function TakeoffPage() {
   }, [project.elements, project.items, historyKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // picking a drawing or a placed opening lets go of a picked electrical point (so Delete takes away only what is picked)
-  useEffect(() => { if (selectedId || selectedOpeningId) { setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null) } }, [selectedId, selectedOpeningId])
+  useEffect(() => { if (selectedId || selectedOpeningId) { setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null) } }, [selectedId, selectedOpeningId])
 
   // ── Keyboard shortcuts ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -5921,7 +6115,7 @@ export default function TakeoffPage() {
         const k = e.key.toLowerCase()
         if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoDrawing(); return }
         if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redoDrawing(); return }
-        if (k === 'd') { e.preventDefault(); duplicateSelected(); return }
+        if (k === 'd') { e.preventDefault(); if (selectedSymbol) copySymbol(selectedSymbol.id); else duplicateSelected(); return }
       }
       // Guides tool, offset: type the distance in millimetres, Enter places the guide on the side of the cursor, Backspace takes back a digit and then the line picked
       if (!inField && !e.ctrlKey && !e.metaKey && !e.altKey && tool === 'guide' && guideMode === 'offset' && guideBase) {
@@ -5935,6 +6129,7 @@ export default function TakeoffPage() {
         if (e.key === 'Backspace') { e.preventDefault(); if (typed) setTyped(t => t.slice(0, -1)); else undoDrawing(); return }
         if (e.key === 'Enter') { e.preventDefault(); if (typed) commitTyped(); else finishFromKeys(); return }
       }
+      if (!inField && !e.ctrlKey && !e.metaKey && selectedSymbol && (e.key === 'r' || e.key === 'R')) { turnSymbol(selectedSymbol.id, e.shiftKey ? -90 : 90); return }
       if (!inField && !e.ctrlKey && !e.metaKey && !isDrawing && selectedId && (e.key === 'r' || e.key === 'R')) { rotateSelected(90); return }
       if (!inField && !e.ctrlKey && !e.metaKey && !isDrawing && selectedId && (e.key === 'f' || e.key === 'F')) { flipSelectedWall(); return }
       // the arrow keys move what is picked: 10 mm a press, Shift 100 mm, Ctrl 1 mm
@@ -5943,7 +6138,11 @@ export default function TakeoffPage() {
         return
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !inField && !isDrawing) {
-        if (selectedKitchenId && (kitchenRunsShowing.some(q => q.id === selectedKitchenId) || kitchenPointsShowing.some(q => q.id === selectedKitchenId))) {
+        if (selectedSymbol) {
+          e.preventDefault()
+          deleteSymbol(selectedSymbol.id)
+          showToast('Symbol deleted')
+        } else if (selectedKitchenId && (kitchenRunsShowing.some(q => q.id === selectedKitchenId) || kitchenPointsShowing.some(q => q.id === selectedKitchenId))) {
           e.preventDefault()
           deleteKitchenThing(selectedKitchenId)
           showToast('Kitchen drawing deleted')
@@ -5952,7 +6151,7 @@ export default function TakeoffPage() {
           e.preventDefault()
           const gone = selectedElectricPointId
           changeElectricPoints(pts => pts.filter(q => q.id !== gone))
-          setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+          setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
           showToast('Electrical point deleted')
         } else if (selectedDrainPointId && drainPoints.some(q => q.id === selectedDrainPointId)) {
           e.preventDefault()
@@ -5964,13 +6163,13 @@ export default function TakeoffPage() {
           e.preventDefault()
           const gone = selectedPlumbPipeId
           changePlumbItem(x => ({ ...x, plumbPipes: (x.plumbPipes ?? []).filter(q => q.id !== gone) }))
-          setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+          setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
           showToast('Pipe run deleted')
         } else if (selectedPlumbPointId && plumbPoints.some(q => q.id === selectedPlumbPointId)) {
           e.preventDefault()
           const gone = selectedPlumbPointId
           changePlumbPoints(pts => pts.filter(q => q.id !== gone))
-          setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null)
+          setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
           showToast('Plumbing fitting deleted')
         } else if (selectedOpeningId) deleteOpening(selectedOpeningId)
         else if (tool === 'guide' && selectedGuideId) { e.preventDefault(); deleteGuide(selectedGuideId) }
@@ -5984,6 +6183,8 @@ export default function TakeoffPage() {
         // with the Guides tool Esc first lets go of the line picked, the half-placed guide or the distance typed, and only then goes back to Select
         if (!menuOpen && !inField && tool === 'guide' && (guideBase || guideTyped || isDrawing || selectedGuideId)) { setGuideBase(null); setGuideTyped(''); setSelectedGuideId(null); setDrawPoints([]); setIsDrawing(false); return }
         setSelectedOpeningId(null)
+        setSelectedSymbolId(null)
+        setSymbolHover(null)
         setDrawPoints([])
         setIsDrawing(false)
         setMeasureDone(null)
@@ -9288,6 +9489,7 @@ export default function TakeoffPage() {
   // ── Properties panel ───────────────────────────────────────────────────────
   function renderProperties() {
     const item = editingItem ?? phaseDefaults
+    if (tool === 'symbol' || selectedSymbol) return renderSymbolsPanel()
     if ((activePhase === 'Electrics' && tool === 'electric') || item?.electricsSummary) return renderElectricsPanel()
     if ((activePhase === 'Plumbing & Heating' && (tool === 'plumb' || pipeDraw)) || item?.plumbSummary || item?.boilerSummary) return renderPlumbingPanel()
     if ((activePhase === 'Drainage & Services' && tool === 'drain') || item?.drainSummary) return renderDrainPanel()
@@ -9693,6 +9895,7 @@ export default function TakeoffPage() {
     { t: 'plumb',    icon: '🚿', label: 'Place Plumbing Fitting',  pinned: true,  show: activePhase === 'Plumbing & Heating' },
     { t: 'drain',    icon: '🕳', label: 'Place Chamber / Manhole / Gully', pinned: true, show: activePhase === 'Drainage & Services' },
     { t: 'kitchen',  icon: '🍳', label: 'Kitchen runs and appliances', pinned: true, show: activePhase === 'Joinery & Fixtures' },
+    { t: 'symbol',   icon: '🛋', label: 'Symbols: kitchen, bathroom and furniture', pinned: true, show: true },
     { t: 'click',    icon: '💠', label: 'Click to Place Item',     pinned: false, show: true },
   ]
   // 'Close a room' sits with the wall tools: two clicks across an opening make the room, then it is back to Select
@@ -9716,6 +9919,7 @@ export default function TakeoffPage() {
     if (tool === 'room' && (t === 'rect' || t === 'polygon')) startRoomDraw(t); else if (tool === 'room' && t === 'line') startRoomDraw('edge'); else setTool(t)
     if (t === 'select') { setDrawPoints([]); setIsDrawing(false) }
     if (t === 'electric' || t === 'plumb' || t === 'drain' || t === 'kitchen') { setPanelMode('properties'); openSidePanel() }
+    if (t === 'symbol') { selectSymbol(null); setPanelMode('properties'); openSidePanel(); setDrawPoints([]); setIsDrawing(false) }
     if (t === 'opening' || t === 'room') { setPanelMode('properties'); openSidePanel(); setEditingItem(null); setEditingElement(null); setSelectedId(null) }
     if (t === 'join') { setJoinFirst(null); showToast('Join Corner: click one wall near the corner, then the other') }
   }
@@ -10093,6 +10297,9 @@ export default function TakeoffPage() {
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }} title="Shade the rooms the walls make, with their name and floor area">
                     <input type="checkbox" checked={viewRooms} onChange={e => setViewRooms(e.target.checked)} style={{ width: 'auto' }} /> Rooms
                   </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }} title="The kitchen, bathroom and furniture symbols placed on the plan">
+                    <input type="checkbox" checked={viewSymbols} onChange={e => setViewSymbols(e.target.checked)} style={{ width: 'auto' }} /> Symbols
+                  </label>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }} title="When the walls close a new room, a small card asks what it is called">
                     <input type="checkbox" checked={askNames} onChange={e => setAskNames(e.target.checked)} style={{ width: 'auto' }} /> Ask me to name new rooms
                   </label>
@@ -10205,6 +10412,12 @@ export default function TakeoffPage() {
     )
   }
 
+  // The wall faces a placed symbol sits flat against (worked out only while symbols are in use)
+  const symbolFaces = useMemo(() => {
+    if (planSymbols.length === 0 && tool !== 'symbol') return [] as [TakeoffPoint, TakeoffPoint][]
+    try { return [...insideFaces().segments, ...partitionFaces().segments] as [TakeoffPoint, TakeoffPoint][] } catch { return [] as [TakeoffPoint, TakeoffPoint][] }
+  }, [planSymbols.length > 0, tool === 'symbol', project.elements, project.items, project.calibration.mpp, project.activeSheetId, project.activeLevelId, hiddenPhases, boSubPhases, allWallMakeups]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // The wall faces and lines the plumbing and electrical symbols turn their backs to (worked out only while there are points on the plan)
   const symbolWallSides = useMemo(() => {
     if (plumbPoints.length + electricPoints.length + kitchenRuns.length === 0 && tool !== 'kitchen') return [] as [TakeoffPoint, TakeoffPoint][]
@@ -10312,6 +10525,14 @@ export default function TakeoffPage() {
                   <button type="button" onClick={() => sendKey('Enter')} style={{ background: '#16a34a', color: '#fff', borderColor: '#16a34a' }}>✓ Done</button>
                   <button type="button" onClick={() => sendKey('Backspace')}>↶ Back a point</button>
                   <button type="button" onClick={() => sendKey('Escape')}>✕ Cancel</button>
+                </>
+              )}
+              {!isDrawing && selectedSymbol && (
+                <>
+                  <button type="button" onClick={() => sendKey('Delete')} style={{ background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}>🗑 Delete</button>
+                  <button type="button" onClick={() => sendKey('r')}>⟳ Turn</button>
+                  <button type="button" onClick={() => sendKey('d', { ctrlKey: true })}>⧉ Copy</button>
+                  <button type="button" onClick={() => { setPanelMode('properties'); setTabPanel(true) }}>✏️ Details</button>
                 </>
               )}
               {!isDrawing && (selectedId || selectedOpeningId || selectedElectricPointId || selectedPlumbPointId || selectedPlumbPipeId) && (
@@ -10534,6 +10755,8 @@ export default function TakeoffPage() {
               {renderDimensions()}
               <g data-print-hide="1">{renderRoomEditors()}{renderJoinPick()}</g>
               {renderRoomNameHits()}
+              {renderSymbols()}
+              {renderRoomWords()}
               {viewTags && renderTags(elementsOnActiveSheet(project).filter(el => !hiddenPhases.has(el.phase)))}
 
               {/* Electrical points — a coloured dot with its letters; a star marks a special fitting. Drag one in Select mode to move it. */}
@@ -10886,6 +11109,7 @@ export default function TakeoffPage() {
             <span>Tool: <strong style={{ color: tool === 'floor' ? '#f39c12' : 'var(--to-text)' }}>{
               calibDrawing ? '📏 CALIBRATING' :
               (kitchenDraw && tool === 'line') ? `Drawing the kitchen ${RUN_LABEL[kitchenDraw].toUpperCase()}: click along the wall, once at each corner, double-click to finish` :
+              tool === 'symbol' ? (symbolPlacing ? `Place a ${LAYOUT_SYMBOL_BY_ID[symbolTypeId]?.label.toLowerCase()} (click the plan)` : 'Symbols: pick one in the panel') :
               tool === 'kitchen' ? `Place a ${KITCHEN_ITEM_BY_ID[kitchenKind].label.toLowerCase()} (click the plan)` :
               (pipeDraw && tool === 'line') ? 'Drawing a HEATING PIPE: start on the boiler or a radiator, click each bend, double-click to finish (the ends snap to radiators and pipes)' :
               (roomDraw === 'edge' && tool === 'line') ? 'Closing a room: click one side of the opening, then the other (it is not a wall)' :

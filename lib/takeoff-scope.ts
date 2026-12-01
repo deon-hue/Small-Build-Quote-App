@@ -29,6 +29,7 @@ export interface ScopeItem {
   boilerSummary?: boolean
   drainSummary?: boolean
   kitchenSummary?: boolean
+  symbolSummary?: boolean
   wdSummary?: boolean
   wdScopeSummary?: string
   assemblyResult?: { name?: string; location?: string; description?: string }
@@ -44,7 +45,7 @@ export interface ScopeInput {
   makeupName?: (id: string) => string | undefined
 }
 
-const isSummaryOnly = (it: ScopeItem) => !!(it.plumbSummary || it.electricsSummary || it.boilerSummary || it.drainSummary || it.kitchenSummary || it.wdSummary || it.wdScopeSummary)
+const isSummaryOnly = (it: ScopeItem) => !!(it.plumbSummary || it.electricsSummary || it.boilerSummary || it.drainSummary || it.kitchenSummary || it.symbolSummary || it.wdSummary || it.wdScopeSummary)
 
 /** 12 → "12", 12.4 → "12.4", 3.456 → "3.46", 120.04 → "120": enough figures to read, no more */
 export function fmtQty(n: number): string {
