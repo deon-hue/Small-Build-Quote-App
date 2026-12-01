@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T09:00:00+00:00',
+    title: 'Take-off: draw a room inside a bigger space',
+    detail: 'Drawing a room over part of a shaded area (a garage that has not closed off, or the kitchen end of an open plan) now makes a room of its own. What is left of the space stays a separate room and keeps its name. Before, the whole shaded area took the new name.',
+  },
+  {
     at: '2026-11-30T23:00:00+00:00',
     title: 'Contract: the phase descriptions on a schedule; Take-off starts the scope with one line',
     detail: 'A contract now has the quote\'s sub-phase descriptions, without prices, on a schedule at the back, which you can edit or untick in the contract window (it starts unticked for a client set to see only the total; contracts already sent are left as they are). Sending a take-off to a quote no longer writes a long list into an empty Scope of Works: it starts it with one line for you to build on.',

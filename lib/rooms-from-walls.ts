@@ -45,9 +45,15 @@ export function pointInPolygon(p: Pt, poly: Pt[]): boolean {
   return inside
 }
 
-/** Which room (its index) a point is in, or -1 */
+/** Which room (its index) a point is in, or -1. Where rooms overlap (a room drawn inside a bigger space) it is the smallest one. */
 export function roomIndexAt(rooms: { polygon: Pt[] }[], p: Pt): number {
-  return rooms.findIndex(r => pointInPolygon(p, r.polygon))
+  let best = -1, size = Infinity
+  rooms.forEach((r, i) => {
+    if (!pointInPolygon(p, r.polygon)) return
+    const a = Math.abs(ringArea(r.polygon))
+    if (a < size) { size = a; best = i }
+  })
+  return best
 }
 
 /** Douglas-Peucker on a closed outline: the staircase a grid leaves on a slanted wall becomes one straight edge, and a rectangle stays four corners. */
@@ -86,15 +92,20 @@ function simplifyClosed(pts: Pt[], tol: number): Pt[] {
  * The rooms the walls make. `solids` is every filled shape: each is a list of rings filled with the even-odd rule (an open wall is one ring; a closed outline such as a house ring is two, the outer and the inner face), and the
  * gaps of doors and windows go in as solids too. `mpp` is the plan's metres per pixel.
  */
-export function detectRooms(wallSolids: Pt[][][], o: { mpp: number; cellMm?: number; minAreaM2?: number; /** room edges: lines that close a room where there is no wall (each a list of points) */ edges?: Pt[][]; /** the edges alone enclose the rooms (a drawn room split by an edge): no walls are needed, and the strip each edge takes is given back to the rooms */ edgesMakeRooms?: boolean }): DetectResult {
+export function detectRooms(wallSolids: Pt[][][], o: { mpp: number; cellMm?: number; minAreaM2?: number; /** room edges: lines that close a room where there is no wall (each a list of points) */ edges?: Pt[][]; /** the edges alone enclose the rooms (a drawn room split by an edge): no walls are needed, and the strip each edge takes is given back to the rooms */ edgesMakeRooms?: boolean; /** outlines taken out of the spaces: rooms drawn inside them, which are rooms of their own */ cuts?: Pt[][] }): DetectResult {
   const mpp = o.mpp
+  const cuts = (o.cuts ?? []).filter(c => c.length >= 3)
   const edges = (o.edges ?? []).filter(e => e.length >= 2)
   const empty: DetectResult = { rooms: [], cellMm: o.cellMm ?? 10, solids: wallSolids.length + edges.length }
   if (!(mpp > 0) || (wallSolids.length === 0 && !(o.edgesMakeRooms && edges.length > 0))) return empty   // (edges alone make no room: they only close one that walls make)
-  const solids = wallSolids.slice()
+  // a cut is filled in, and its outline too (so it always closes, even where it only just reaches a wall). Cut cells are marked 2, walls and edges 1.
+  const cutLines = cuts.map(c => [...c, c[0]])
+  const lines = [...edges, ...cutLines]
+  const solids = [...cuts.map(c => [c]), ...wallSolids]
+  const marks = cuts.map(() => 2).concat(wallSolids.map(() => 1))   // (walls come after, so a wall keeps its mark where a cut overlaps it)
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const s of solids) for (const r of s) for (const p of r) { if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y }
-  for (const e of edges) for (const p of e) { if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y }
+  for (const e of lines) for (const p of e) { if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y }
   if (!Number.isFinite(minX)) return empty
   let cellMm = o.cellMm ?? 10
   // a huge drawing gets bigger cells rather than a huge grid
@@ -106,13 +117,15 @@ export function detectRooms(wallSolids: Pt[][][], o: { mpp: number; cellMm?: num
   const c = cellMm / (mpp * 1000)       // a cell in plan pixels
   // a room edge is filled in as a thin strip (one and a half cells wide, so it always closes the gap, even slanted)
   const half = 0.75 * c
-  for (const e of edges) {
+  for (const e of [...cutLines, ...edges]) {
+    const mark = cutLines.includes(e) ? 2 : 1
     for (let i = 0; i + 1 < e.length; i++) {
       const a = e[i], b = e[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y)
       if (len < 1e-9) continue
       const dx = (b.x - a.x) / len, dy = (b.y - a.y) / len, nx = -dy, ny = dx
       const p0 = { x: a.x - dx * half, y: a.y - dy * half }, p1 = { x: b.x + dx * half, y: b.y + dy * half }
       solids.push([[{ x: p0.x + nx * half, y: p0.y + ny * half }, { x: p1.x + nx * half, y: p1.y + ny * half }, { x: p1.x - nx * half, y: p1.y - ny * half }, { x: p0.x - nx * half, y: p0.y - ny * half }]])
+      marks.push(mark)
     }
   }
   const ox = minX - 2 * c, oy = minY - 2 * c
@@ -120,7 +133,8 @@ export function detectRooms(wallSolids: Pt[][][], o: { mpp: number; cellMm?: num
   const grid = new Uint8Array(W * H)
 
   // fill in the walls: for each row of cell centres, between the crossings of the rings (even-odd)
-  for (const solid of solids) {
+  for (let s = 0; s < solids.length; s++) {
+    const solid = solids[s], mark = marks[s]
     let sy0 = Infinity, sy1 = -Infinity
     for (const r of solid) for (const p of r) { if (p.y < sy0) sy0 = p.y; if (p.y > sy1) sy1 = p.y }
     const r0 = Math.max(0, Math.floor((sy0 - oy) / c - 0.5)), r1 = Math.min(H - 1, Math.ceil((sy1 - oy) / c - 0.5))
@@ -136,9 +150,29 @@ export function detectRooms(wallSolids: Pt[][][], o: { mpp: number; cellMm?: num
       xs.sort((p, q) => p - q)
       for (let i = 0; i + 1 < xs.length; i += 2) {
         const c0 = Math.max(0, Math.ceil((xs[i] - ox) / c - 0.5)), c1 = Math.min(W - 1, Math.ceil((xs[i + 1] - ox) / c - 0.5) - 1)
-        for (let col = c0; col <= c1; col++) grid[row * W + col] = 1
+        for (let col = c0; col <= c1; col++) grid[row * W + col] = mark
       }
     }
+  }
+
+  // floor left in a strip narrower than about 200mm between a drawn room and a wall (the drawing stops just short) belongs to neither: it is filled, so it is not counted with what is left
+  if (cuts.length) {
+    const most = Math.max(1, Math.round(200 / cellMm))
+    const fill: number[] = []
+    const scan = (count: number, length: number, at: (line: number, i: number) => number) => {
+      for (let line = 0; line < count; line++) {
+        let last = -1
+        for (let i = 0; i < length; i++) {
+          if (!grid[at(line, i)]) continue
+          const gap = i - last - 1
+          if (last >= 0 && gap > 0 && gap <= most && (grid[at(line, last)] === 2 || grid[at(line, i)] === 2)) for (let k = last + 1; k < i; k++) fill.push(at(line, k))
+          last = i
+        }
+      }
+    }
+    scan(H, W, (y, x) => y * W + x)
+    scan(W, H, (x, y) => y * W + x)
+    for (const i of fill) grid[i] = 2
   }
 
   // label the empty space: the outside (reaches the edge) and then each enclosed piece
@@ -232,6 +266,8 @@ export function detectRooms(wallSolids: Pt[][][], o: { mpp: number; cellMm?: num
     // (when the edges are the only boundary, each takes half its strip off the room on either side of it: give that back)
     const perimeterM = ringLength(outline) * mpp
     const areaOut = o.edgesMakeRooms ? areaM2 + 0.5 * (1.5 * cellMm / 1000) * perimeterM : areaM2
+    // a sliver left between a cut and a wall (narrower than about 200mm) is not a room
+    if (cuts.length && (2 * areaOut) / perimeterM < 0.2) continue
     rooms.push({ polygon: outline, areaM2: areaOut, perimeterM, labelAt, lengthM: Math.max(w, h), widthM: Math.min(w, h) })
   }
   rooms.sort((a, b) => (Math.abs(a.labelAt.y - b.labelAt.y) > 1 / mpp ? a.labelAt.y - b.labelAt.y : a.labelAt.x - b.labelAt.x))
@@ -349,9 +385,80 @@ export const ROOM_KIND_BY_ID: Record<string, RoomKind> = Object.fromEntries(ROOM
 export interface RoomLabel { id: string; x: number; y: number; name: string; /** the level it is on (undefined = the first level) */ levelId?: string; kind?: string; /** the ceiling height, m (2.4 when not given) */ heightM?: number }
 export const DEFAULT_ROOM_HEIGHT_M = 2.4
 
-/** The label that belongs to each room (the first whose point is inside it), by room index; -1 where a room has none. */
-export function labelIndexForRooms(rooms: { polygon: Pt[] }[], labels: RoomLabel[]): number[] {
-  return rooms.map(r => labels.findIndex(l => pointInPolygon(l, r.polygon)))
+/**
+ * The label that belongs to each room, by room index; -1 where a room has none. A name belongs to the smallest room its point is in, so a room drawn inside a bigger space keeps its own name and the
+ * space keeps its. A room found from walls takes the first of its names; a drawn room the one nearest its middle.
+ */
+export function labelIndexForRooms(rooms: { polygon: Pt[]; drawnId?: string; labelAt?: Pt }[], labels: RoomLabel[]): number[] {
+  const owner = labels.map(l => roomIndexAt(rooms, l))
+  return rooms.map((r, i) => {
+    let best = -1, near = Infinity
+    labels.forEach((l, k) => {
+      if (owner[k] !== i) return
+      const d = r.drawnId && r.labelAt ? Math.hypot(l.x - r.labelAt.x, l.y - r.labelAt.y) : 0
+      if (best < 0 || d < near) { best = k; near = d }
+    })
+    return best
+  })
+}
+
+// ── A room drawn where the walls already make one ────────────────────────────────────────────────────────────────────
+/** About how much of the outline `a` lies inside the outline `b`, 0 to 1 */
+export function shareInside(a: Pt[], b: Pt[], n = 40): number {
+  const x0 = Math.min(...a.map(p => p.x)), x1 = Math.max(...a.map(p => p.x)), y0 = Math.min(...a.map(p => p.y)), y1 = Math.max(...a.map(p => p.y))
+  let all = 0, hit = 0
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const q = { x: x0 + ((x1 - x0) * (i + 0.5)) / n, y: y0 + ((y1 - y0) * (j + 0.5)) / n }
+    if (!pointInPolygon(q, a)) continue
+    all++
+    if (pointInPolygon(q, b)) hit++
+  }
+  return all ? hit / all : 0
+}
+
+/** a room found from walls is "inside" a drawn one when nearly all of it is */
+export const MOSTLY_INSIDE = 0.85
+
+/**
+ * Is a drawn room one the walls now make, so that it is the same room twice and the walls' room wins? Yes when the rooms found from walls that lie inside it make up most of it.
+ * A room drawn inside a bigger space (the kitchen end of an open plan, a garage not quite closed off) is NOT: it is a room of its own, and is cut out of that space.
+ */
+export function madeByWalls(drawn: Pt[], found: { polygon: Pt[] }[], /** the plan's scale, when known: lets an outline drawn round the OUTSIDE of a small room's walls count as that room */ mpp?: number): boolean {
+  const slack = mpp && mpp > 0 ? 0.45 / mpp : 0
+  const box = (p: Pt[]) => [Math.min(...p.map(q => q.x)), Math.min(...p.map(q => q.y)), Math.max(...p.map(q => q.x)), Math.max(...p.map(q => q.y))]
+  const d = box(drawn)
+  let cover = 0
+  for (const f of found) {
+    if (shareInside(f.polygon, drawn) < MOSTLY_INSIDE) continue
+    // one walled room whose every side is within a wall's thickness of the outline's
+    if (box(f.polygon).every((v, i) => Math.abs(v - d[i]) <= slack)) return true
+    cover += shareInside(drawn, f.polygon)
+  }
+  return cover >= 0.7
+}
+
+/** The rooms the walls make once the drawn rooms of their own (`cuts`) are taken out of them. A walled room standing inside a drawn one stays as it is. */
+export function roomsAroundDrawn(wallSolids: Pt[][][], whole: DetectedRoom[], o: { mpp: number; edges?: Pt[][]; cuts: Pt[][] }): DetectedRoom[] {
+  if (o.cuts.length === 0 || whole.length === 0) return whole
+  const walled = whole.filter(w => o.cuts.some(c => shareInside(w.polygon, c) >= MOSTLY_INSIDE))
+  const rest = detectRooms(wallSolids, { mpp: o.mpp, edges: o.edges, cuts: o.cuts }).rooms
+  return sortRooms([...rest, ...walled], o.mpp)
+}
+
+/** A point for a room's name that is in `room` and clear of the rooms drawn inside it: the roomiest there is, or null when nothing is left */
+export function pointClearOf(room: Pt[], cuts: Pt[][]): Pt | null {
+  const x0 = Math.min(...room.map(p => p.x)), x1 = Math.max(...room.map(p => p.x)), y0 = Math.min(...room.map(p => p.y)), y1 = Math.max(...room.map(p => p.y))
+  const outlines = [room, ...cuts]
+  let best: Pt | null = null, bestD = -1
+  const N = 40
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const q = { x: x0 + ((x1 - x0) * (i + 0.5)) / N, y: y0 + ((y1 - y0) * (j + 0.5)) / N }
+    if (!pointInPolygon(q, room) || cuts.some(c => pointInPolygon(q, c))) continue
+    let d = Infinity
+    for (const line of outlines) for (let k = 0; k < line.length; k++) d = Math.min(d, distToSegment(q, line[k], line[(k + 1) % line.length]))
+    if (d > bestD) { bestD = d; best = q }
+  }
+  return best
 }
 
 /** A room as the by-room calculators are given it */

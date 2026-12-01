@@ -34,7 +34,7 @@ import ElectricalPointsPanel, { pointColour, pointName } from './components/Elec
 import OpeningsPanel, { type OpeningsCard } from './components/OpeningsPanel'
 import StructOpeningsPanel from './components/StructOpeningsPanel'
 import RoomsPanel from './components/RoomsPanel'
-import { detectRooms, roomFromPolygon, splitDrawnRoom, sortRooms, roomIndexAt, pointInPolygon, isAxisRect, rectFromCorners, moveOutline, resizeRectOutline, labelAfterEdit, type DrawnRoomShape, describeRooms, labelIndexForRooms, ROOM_KIND_BY_ID, type DetectedRoom, type PlanRoomInfo, type RoomLabel, type RoomWithOpenings } from '@/lib/rooms-from-walls'
+import { detectRooms, madeByWalls, roomsAroundDrawn, pointClearOf, roomFromPolygon, splitDrawnRoom, sortRooms, roomIndexAt, pointInPolygon, isAxisRect, rectFromCorners, moveOutline, resizeRectOutline, labelAfterEdit, type DrawnRoomShape, describeRooms, labelIndexForRooms, ROOM_KIND_BY_ID, type DetectedRoom, type PlanRoomInfo, type RoomLabel, type RoomWithOpenings } from '@/lib/rooms-from-walls'
 import { followWalls, reanchorLabels, newUnnamedRooms, type FollowWall } from '@/lib/room-follow'
 import RoomNameCard from './components/RoomNameCard'
 import { type ElectricsSavedState } from '@/lib/electrics-units'
@@ -2223,7 +2223,20 @@ export default function TakeoffPage() {
     const room = roomFromPolygon(poly, project.calibration.mpp)
     setDrawPoints([]); setIsDrawing(false); setTyped('')
     if (!room) { showToast('That shape has no area, so it is not a room'); return }
-    setProject(p => setRoomShapes(p, [...roomShapesOf(p), { id: uid(), points: poly, ...(type === 'rect' ? { rect: true } : {}) }]))
+    // drawn inside a bigger space that has a name where this room now is: that name moves to what is left of the space
+    const moveNames: { id: string; x: number; y: number }[] = []
+    if (roomCore && roomData && roomCore.sheetId === viewKey(project) && !madeByWalls(poly, roomCore.whole, project.calibration.mpp)) {
+      for (const l of roomLabelsOf(project)) {
+        const was = roomData.rooms[roomIndexAt(roomData.rooms, l)]
+        if (!was || was.drawnId || was.areaM2 <= room.areaM2 || !pointInPolygon(l, poly)) continue
+        const at = pointClearOf(was.polygon, [poly, ...roomShapesOf(project).map(s => s.points)])
+        if (at) moveNames.push({ id: l.id, x: at.x, y: at.y })
+      }
+    }
+    setProject(p => {
+      const q = setRoomShapes(p, [...roomShapesOf(p), { id: uid(), points: poly, ...(type === 'rect' ? { rect: true } : {}) }])
+      return moveNames.length ? setRoomLabels(q, roomLabelsOf(q).map(l => { const m = moveNames.find(x => x.id === l.id); return m ? { ...l, x: m.x, y: m.y } : l })) : q
+    })
     setRoomDraw(false); setTool('room'); setPanelMode('properties'); setEditingItem(null); setEditingElement(null); setSelectedId(null)
     setSelectedRoomPt(room.labelAt)
     if (askNames) setNameCard({ x: room.labelAt.x, y: room.labelAt.y, auto: true })
@@ -2917,7 +2930,7 @@ export default function TakeoffPage() {
   useEffect(() => {
     const t = setTimeout(() => setRoomTick(n => n + 1), 250)
     return () => clearTimeout(t)
-  }, [roomsOn, project.elements, project.items, project.calibration.mpp, project.activeSheetId, project.sheets, project.roomEdges, project.levels, project.activeLevelId])
+  }, [roomsOn, project.elements, project.items, project.calibration.mpp, project.activeSheetId, project.sheets, project.roomEdges, project.roomShapes, project.levels, project.activeLevelId])
   // What each drawing is called on the plan and in the schedule: worked out from what it IS (the wall type, the foundation, the floor, the calculator, the task, and for Tiling Preparation the floor, the walls or both), with the room
   // first when it has one, and the same kind numbered when there are several. A label that was typed (or any that does not look automatic) is kept exactly as typed and is not in this map.
   const autoLabels = useMemo(() => {
@@ -3076,21 +3089,15 @@ export default function TakeoffPage() {
       const shape = g ? openingShape(g.path, g.closed, o, mpp, g.band) : null
       if (shape && g) { solids.push([shape.gap]); gaps.push({ shape, band: g.band, kind: o.kind, w: o.widthMm / 1000, h: o.heightMm / 1000 }) }
     }
-    const det = detectRooms(solids, { mpp, edges: roomEdgesOf(project).map(e => e.points) })
-    const counts: RoomWithOpenings[] = det.rooms.map(() => ({ doors: 0, windows: 0, doorWidthM: 0, doorAreaM2: 0, windowAreaM2: 0 }))
-    const reach = 0.15 / mpp
-    for (const gp of gaps) {
-      const N = { x: -gp.shape.tangent.y, y: gp.shape.tangent.x }, C = gp.shape.centre
-      const seen = new Set<number>()
-      for (const off of [gp.band.hi + reach, gp.band.lo - reach]) {
-        const i = roomIndexAt(det.rooms, { x: C.x + N.x * off, y: C.y + N.y * off })
-        if (i < 0 || seen.has(i)) continue
-        seen.add(i)
-        if (gp.kind.startsWith('win-') || gp.kind === 'door-side-panel') { counts[i].windows++; counts[i].windowAreaM2 += gp.w * gp.h }
-        else { counts[i].doors++; counts[i].doorWidthM += gp.w; counts[i].doorAreaM2 += gp.w * gp.h }
-      }
+    const edges = roomEdgesOf(project).map(e => e.points)
+    const det = detectRooms(solids, { mpp, edges })
+    // a room drawn inside a space the walls make (a kitchen end of an open plan, a garage not quite closed off) is a room of its own: it is cut out of that space
+    const own: TakeoffPoint[][] = []
+    for (const sh of roomShapesOf(project)) {
+      const whole = roomFromPolygon(sh.points, mpp, sh.id)
+      for (const piece of (edges.length ? splitDrawnRoom(sh.points, edges, mpp, sh.id) : null) ?? (whole ? [whole] : [])) if (!madeByWalls(piece.polygon, det.rooms, mpp)) own.push(piece.polygon)
     }
-    return { found: det.rooms, counts, cellMm: det.cellMm, hasWalls: solids.length > 0, sheetId: viewKey(project) }
+    return { found: roomsAroundDrawn(solids, det.rooms, { mpp, edges, cuts: own }), whole: det.rooms, gaps, cellMm: det.cellMm, hasWalls: solids.length > 0, sheetId: viewKey(project) }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomTick, boSubPhases, allWallMakeups.length])
   // the rooms drawn as shapes, each cut into pieces where a room edge crosses it (always as they are now, so dragging one is smooth)
@@ -3111,16 +3118,30 @@ export default function TakeoffPage() {
   const roomData = (() => {
     if (!roomCore) return null
     const mpp = project.calibration.mpp
-    const none: RoomWithOpenings = { doors: 0, windows: 0, doorWidthM: 0, doorAreaM2: 0, windowAreaM2: 0 }
-    // a room you drew and then built walls round is the same room twice: the room the walls make wins (it is measured between the wall faces), and the drawn one is left out of the list, the plan labels and the calculators
+    // a room you drew and then built walls round is the same room twice: the room the walls make wins (it is measured between the wall faces), and the drawn one is left out of the list, the plan labels and the calculators.
+    // A room drawn inside a bigger space is not that: it stays, as a room of its own.
     const coveredIds = new Set<string>()
     const drawnNow = drawnRooms.filter(d => {
-      const covered = roomCore.found.some(f => pointInPolygon(d.labelAt, f.polygon) || pointInPolygon(f.labelAt, d.polygon))
+      const covered = madeByWalls(d.polygon, roomCore.whole, mpp)
       if (covered && d.drawnId) coveredIds.add(d.drawnId)
       return !covered
     })
-    const all = sortRooms([...roomCore.found.map((r, i) => ({ labelAt: r.labelAt, r, c: roomCore.counts[i] })), ...drawnNow.map(r => ({ labelAt: r.labelAt, r, c: none }))], mpp)
-    return { rooms: all.map(x => x.r), counts: all.map(x => x.c), cellMm: roomCore.cellMm, hasWalls: roomCore.hasWalls || drawnNow.length > 0, sheetId: roomCore.sheetId, coveredDrawn: Array.from(coveredIds).filter(id => !drawnNow.some(d => d.drawnId === id)) }
+    const rooms = sortRooms([...roomCore.found, ...drawnNow], mpp)
+    // the doors and windows that open into each room
+    const counts: RoomWithOpenings[] = rooms.map(() => ({ doors: 0, windows: 0, doorWidthM: 0, doorAreaM2: 0, windowAreaM2: 0 }))
+    const reach = 0.15 / mpp
+    for (const gp of roomCore.gaps) {
+      const N = { x: -gp.shape.tangent.y, y: gp.shape.tangent.x }, C = gp.shape.centre
+      const seen = new Set<number>()
+      for (const off of [gp.band.hi + reach, gp.band.lo - reach]) {
+        const i = roomIndexAt(rooms, { x: C.x + N.x * off, y: C.y + N.y * off })
+        if (i < 0 || seen.has(i)) continue
+        seen.add(i)
+        if (gp.kind.startsWith('win-') || gp.kind === 'door-side-panel') { counts[i].windows++; counts[i].windowAreaM2 += gp.w * gp.h }
+        else { counts[i].doors++; counts[i].doorWidthM += gp.w; counts[i].doorAreaM2 += gp.w * gp.h }
+      }
+    }
+    return { rooms, counts, cellMm: roomCore.cellMm, hasWalls: roomCore.hasWalls || drawnNow.length > 0, sheetId: roomCore.sheetId, coveredDrawn: Array.from(coveredIds).filter(id => !drawnNow.some(d => d.drawnId === id)) }
   })()
   const roomInfos: PlanRoomInfo[] = roomData ? describeRooms(roomData.rooms, roomLabels, roomData.counts) : []
   const roomLabelIdx = roomData ? labelIndexForRooms(roomData.rooms, roomLabels) : []
@@ -3221,10 +3242,13 @@ export default function TakeoffPage() {
     let kept = labelRoomsRef.current
     if (!kept || kept.view !== roomCore.sheetId) kept = labelRoomsRef.current = { view: roomCore.sheetId, rooms: new Map() }
     const labels = roomLabelsOf(project)
-    const moved = reanchorLabels(labels, Array.from(kept.rooms.values()), roomCore.found)
+    const every = [...roomCore.found, ...drawnRooms.filter(d => !madeByWalls(d.polygon, roomCore.whole, project.calibration.mpp))]
+    const isDrawns = (l: RoomLabel) => !!every[roomIndexAt(every, l)]?.drawnId
+    const moved = reanchorLabels(labels, Array.from(kept.rooms.values()), roomCore.found, isDrawns)
     for (const l of moved ?? labels) {
       const r = roomCore.found.find(x => pointInPolygon(l, x.polygon))
-      if (r) kept.rooms.set(l.id, r)
+      if (isDrawns(l)) kept.rooms.delete(l.id)
+      else if (r) kept.rooms.set(l.id, r)
     }
     if (moved) setProject(p => setRoomLabels(p, moved))
   // eslint-disable-next-line react-hooks/exhaustive-deps

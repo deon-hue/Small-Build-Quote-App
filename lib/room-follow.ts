@@ -91,11 +91,12 @@ export function followWalls(before: FollowWall[], after: FollowWall[], targets: 
  * The names brought along when the rooms found from walls change: a name whose point no longer falls in any room (a wall moved past it) goes to the room that now covers most of the room it was in, if that room has no name
  * of its own. Returns the new list, or null when nothing needs to move.
  */
-export function reanchorLabels(labels: RoomLabel[], before: DetectedRoom[], after: DetectedRoom[]): RoomLabel[] | null {
+export function reanchorLabels(labels: RoomLabel[], before: DetectedRoom[], after: DetectedRoom[], /** names that are not the walls' to move (a drawn room's) */ leave?: (l: RoomLabel) => boolean): RoomLabel[] | null {
   let changed = false
   const out = labels.slice()
   for (let k = 0; k < out.length; k++) {
     const l = out[k]
+    if (leave?.(l)) continue
     const was = before.find(r => pointInPolygon(l, r.polygon))
     if (!was || after.some(r => pointInPolygon(l, r.polygon))) continue
     const xs = was.polygon.map(p => p.x), ys = was.polygon.map(p => p.y)
