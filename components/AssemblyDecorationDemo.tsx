@@ -31,8 +31,7 @@ import {
   propInput, miniInput, PropRow, BreakdownTable, CollapsibleSection,
   LabourSection, type LabourLine, newLabourLineId, hourlyRate,
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
-  MaterialsListButtons,
-} from '@/components/assembly-ui'
+  MaterialsListButtons, RemoveButton } from '@/components/assembly-ui'
 
 interface Props {
   onClose?: () => void
@@ -301,8 +300,7 @@ export default function AssemblyDecorationDemo({ onClose, onSave, labourTrades =
                   <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }} title="Materials and the painter's time for this room, before profit">{fmt(roomCost(rm.id))}</span>
                   <button type="button" onClick={() => copyRoom(rm.id)} title="Copy this room (same sizes and finishes) — useful for matching bedrooms"
                     style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: 4, color: '#0369a1', cursor: 'pointer', fontSize: 11, padding: '2px 8px' }}>Copy</button>
-                  <button type="button" onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room"
-                    style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                  <RemoveButton onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room" label="Remove room" />
                 </div>
                 {sum && (
                   <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6 }}>

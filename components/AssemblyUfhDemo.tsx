@@ -23,8 +23,7 @@ import {
   propInput, PropRow, BreakdownTable, CollapsibleSection,
   LabourSection, type LabourLine, newLabourLineId, hourlyRate,
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
-  MaterialsListButtons,
-} from '@/components/assembly-ui'
+  MaterialsListButtons, RemoveButton } from '@/components/assembly-ui'
 
 interface Props {
   onClose?: () => void
@@ -258,7 +257,7 @@ export default function AssemblyUfhDemo({ onClose, onSave, labourTrades = [], ex
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
                   <input value={z.name} onChange={e => updateZone(z.id, { name: e.target.value })} style={{ fontWeight: 700, fontSize: 13, border: '1px solid transparent', borderBottom: '1px solid #e2e8f0', outline: 'none', background: 'transparent', minWidth: 120, flex: 1 }} />
                   <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{fmt(zoneCost)}</span>
-                  <button type="button" onClick={() => setZones(p => p.filter(x => x.id !== z.id))} title="Remove this zone" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                  <RemoveButton onClick={() => setZones(p => p.filter(x => x.id !== z.id))} title="Remove this zone" label="Remove zone" />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
                   <PropRow label="Area (m²)">{numInput(z.areaM2, n => updateZone(z.id, { areaM2: n }), 0, 0.5)}</PropRow>

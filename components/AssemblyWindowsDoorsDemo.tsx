@@ -28,7 +28,7 @@ import { describeWd, describeWdShort, pricedWd, type WdDescriptionInput } from '
 import { pricedWallSteel } from '@/lib/structural-openings-description'
 import { suggestWindowsDoorsLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import LocationInput from '@/components/LocationInput'
 import TilingCalcFrame, { TilingNumInput, TilingAutoInput, TilingCheck, tilingSmall } from '@/components/TilingCalcFrame'
 
@@ -267,7 +267,7 @@ export default function AssemblyWindowsDoorsDemo({ onClose, onSave, labourTrades
                     <span style={{ flex: 1 }} />
                     <span style={{ fontSize: 11, color: '#64748b' }}>{o.supply === 'client' ? 'client supplies' : `£${each.toFixed(0)} each`}</span>
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(o.id) > 0 ? `£${roomCost(o.id).toFixed(2)}` : ''}</span>
-                    <button type="button" onClick={() => setOpenings(p => p.filter(x => x.id !== o.id))} title="Remove this opening" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                    <RemoveButton onClick={() => setOpenings(p => p.filter(x => x.id !== o.id))} title="Remove this opening" label="Remove opening" />
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
                     <PropRow label="Width (mm)"><TilingNumInput v={o.widthMm} set={n => update(o.id, { widthMm: n })} step={10} /></PropRow>

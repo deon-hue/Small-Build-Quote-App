@@ -19,7 +19,7 @@ import { mergePlanKitchens, type PlanKitchen } from '@/lib/kitchen-runs'
 import { describeKitchen, describeKitchenShort, type KitchenDescriptionInput } from '@/lib/kitchen-fit-description'
 import { suggestKitchenFitLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import TilingCalcFrame, { TilingNumInput, TilingAutoInput, TilingCheck, tilingSmall } from '@/components/TilingCalcFrame'
 
 interface Props {
@@ -126,7 +126,7 @@ export default function AssemblyKitchenFitDemo({ onClose, onSave, labourTrades =
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(k.id) > 0 ? `£${roomCost(k.id).toFixed(2)}` : ''}</span>
                     {k.planId && kitchenPlan
                       ? <span title="Drawn on the Take-off plan: delete its drawing there to remove it" style={{ fontSize: 11, color: '#0369a1' }}>📍 on the plan</span>
-                      : <button type="button" onClick={() => setKitchens(p => p.filter(x => x.id !== k.id))} title="Remove this kitchen" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>}
+                      : <RemoveButton onClick={() => setKitchens(p => p.filter(x => x.id !== k.id))} title="Remove this kitchen" label="Remove kitchen" />}
                   </div>
 
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>Units</div>

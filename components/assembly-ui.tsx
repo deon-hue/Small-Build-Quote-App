@@ -105,6 +105,14 @@ export function MaterialsListButtons({ lines, title, location, description: word
   )
 }
 
+/** The button that takes a room, kitchen, staircase, run or other card off a calculator: a small red-edged button with words, never a bare ×, which nobody could find. */
+export function RemoveButton({ onClick, title, label = 'Remove' }: { onClick: () => void; title?: string; label?: string }) {
+  return (
+    <button type="button" onClick={onClick} title={title ?? label}
+      style={{ background: '#fff', border: '1px solid #fca5a5', borderRadius: 4, color: '#dc2626', cursor: 'pointer', fontSize: 11, fontWeight: 600, padding: '3px 8px', whiteSpace: 'nowrap' }}>{label}</button>
+  )
+}
+
 export function PropRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>

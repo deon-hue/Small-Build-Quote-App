@@ -32,8 +32,7 @@ import {
   propInput, PropRow, BreakdownTable, CollapsibleSection,
   LabourSection, type LabourLine, newLabourLineId, hourlyRate,
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
-  MaterialsListButtons,
-} from '@/components/assembly-ui'
+  MaterialsListButtons, RemoveButton } from '@/components/assembly-ui'
 
 interface Props {
   onClose?: () => void
@@ -94,6 +93,7 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
 
   // a room from the Take-off plan: its name and kind, with the usual fittings for that kind (a room's fittings do not depend on its size, so there is nothing for it to follow)
   function addPlanRooms(list: PlanRoomInfo[]) {
+    setDroppedRooms(d => d.filter(x => !list.some(pr => pr.name.trim().toLowerCase() === x)))
     setRooms(p => {
       // a room that already has this name (made from fittings placed on the plan) is tied to the plan room instead of being added twice
       const byName = (pr: PlanRoomInfo) => p.find(r => !r.planRoomId && (r.planName ?? r.name.trim().toLowerCase()) === pr.name.trim().toLowerCase())
@@ -106,6 +106,14 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
 
   // The fittings placed on the plan (the Take-off Plumbing tool) are counted room by room, matched to a room here by its name. A count that was typed over is left alone until the plan's count changes; a room
   // that is not here yet is made from them. Nothing placed in a room means its usual fittings are not touched.
+  // rooms taken off the calculator that the plan has fittings in: they are not made again (lower case names; shown under Rooms with a way to put them back)
+  const [droppedRooms, setDroppedRooms] = useCalcState<string[]>(ID, 'droppedRooms', [])
+  const droppedKey = droppedRooms.join('|')
+  function removeRoom(rm: PlumbingRoom) {
+    setRooms(p => p.filter(x => x.id !== rm.id))
+    const n = (rm.planName ?? '').trim().toLowerCase()
+    if (n) setDroppedRooms(p => (p.includes(n) ? p : [...p, n]))
+  }
   const placedKey = JSON.stringify(placed ?? [])
   const pipesKey = JSON.stringify(pipes ?? null)
   useEffect(() => { if (pipes && JSON.stringify(savedPipes) !== pipesKey) setSavedPipes(pipes) }, [pipesKey])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,6 +128,7 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
       for (const pr of placed) {
         const key = pr.name.trim().toLowerCase()
         let r = next.find(x => (x.planName ?? x.name.trim().toLowerCase()) === key)
+        if (!r && droppedRooms.includes(key)) continue   // taken off the calculator: stays off while the plan has fittings in it
         if (!r) {
           r = { ...newRoom('other', 0), name: pr.name === 'No room' ? 'Fittings not in a named room' : pr.name, planName: key, fittings: {} }
           next.push(r); changed = true
@@ -152,7 +161,7 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
       return changed ? next : prev
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placedKey, roomsKey])
+  }, [placedKey, roomsKey, droppedKey])
 
   function updateRoom(id: string, patch: Partial<PlumbingRoom>) { setRooms(p => p.map(r => r.id === id ? { ...r, ...patch } : r)) }
   function setCount(roomId: string, fid: string, n: number) { setRooms(p => p.map(r => r.id === roomId ? { ...r, fittings: { ...r.fittings, [fid]: Math.max(0, n) } } : r)) }
@@ -295,6 +304,13 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
             <span style={{ fontSize: 10.5, color: '#94a3b8' }}>A new room comes with its usual fittings — change the numbers to suit.</span>
           </div>
 
+          {droppedRooms.length > 0 && (
+            <div style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '5px 9px', marginBottom: 8 }}>
+              Taken off the calculator, so the fittings placed in {droppedRooms.length === 1 ? 'it are' : 'them are'} not priced:{' '}
+              {droppedRooms.map((n, i) => <span key={n}>{i > 0 && ', '}<strong style={{ textTransform: 'capitalize' }}>{n}</strong> <button type="button" onClick={() => setDroppedRooms(p => p.filter(x => x !== n))} style={{ background: 'none', border: 'none', color: '#0369a1', cursor: 'pointer', fontSize: 11, padding: 0, textDecoration: 'underline' }}>put back</button></span>)}
+            </div>
+          )}
+
           {rooms.length === 0 && (
             <div style={{ fontSize: 12, color: '#64748b', background: '#fff', border: '1px dashed #bae6fd', borderRadius: 6, padding: '14px 12px', marginBottom: 10 }}>
               No rooms yet. Pick a kind of room above and press <strong>+ Add room</strong>. The pressure test and commissioning is already in the price.
@@ -325,8 +341,7 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
                     ))}
                   </div>
                   <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{fmt(roomCost)}</span>
-                  <button type="button" onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room"
-                    style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                  <RemoveButton onClick={() => removeRoom(rm)} title="Remove this room" label="Remove room" />
                 </div>
 
                 {rm.mode === 'days' ? (

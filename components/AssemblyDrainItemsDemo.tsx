@@ -22,7 +22,7 @@ import { switchedOff } from '@/lib/switched-off'
 import { mergePlacedDrainItems, type PlacedDrain } from '@/lib/drain-points'
 import { suggestDrainItemsLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import TilingCalcFrame, { TilingNumInput, TilingCheck, tilingSmall, type FrameLine } from '@/components/TilingCalcFrame'
 
 interface Props {
@@ -159,7 +159,7 @@ export default function AssemblyDrainItemsDemo({ onClose, onSave, labourTrades =
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{cost > 0 ? `£${cost.toFixed(2)}` : ''}</span>
                     {x.planId
                       ? <span title="Placed on the plan: delete it there to remove it from here" style={{ fontSize: 10.5, color: '#0369a1', whiteSpace: 'nowrap' }}>📍 on the plan</span>
-                      : <button type="button" onClick={() => setItems(p => p.filter(y => y.id !== x.id))} title="Remove this item" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>}
+                      : <RemoveButton onClick={() => setItems(p => p.filter(y => y.id !== x.id))} title="Remove this item" label="Remove item" />}
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
                     <PropRow label="Number"><TilingNumInput v={x.qty} set={n => update(x.id, { qty: Math.round(n) })} step={1} /></PropRow>

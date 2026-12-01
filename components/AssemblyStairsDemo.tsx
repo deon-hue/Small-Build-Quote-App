@@ -20,7 +20,7 @@ import {
 import { describeStairs, describeStairsShort, type StairsDescriptionInput } from '@/lib/stairs-description'
 import { suggestStairsLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import TilingCalcFrame, { TilingNumInput, TilingAutoInput, TilingCheck, tilingSmall } from '@/components/TilingCalcFrame'
 
 interface Props {
@@ -118,7 +118,7 @@ export default function AssemblyStairsDemo({ onClose, onSave, labourTrades = [] 
                     </select>
                     <span style={{ flex: 1 }} />
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(s.id) > 0 ? `£${roomCost(s.id).toFixed(2)}` : ''}</span>
-                    <button type="button" onClick={() => setStairs(p => p.filter(x => x.id !== s.id))} title="Remove this staircase" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                    <RemoveButton onClick={() => setStairs(p => p.filter(x => x.id !== s.id))} title="Remove this staircase" label="Remove staircase" />
                   </div>
                   <div style={{ marginBottom: 6 }}>
                     <TilingCheck label="The stairs are there already: balustrade and handrail only (no staircase priced)" on={existing} set={b => update(s.id, { existing: b, ...(b && s.kind === 'spiral' ? { kind: 'straight' as StairKind } : {}) })} />

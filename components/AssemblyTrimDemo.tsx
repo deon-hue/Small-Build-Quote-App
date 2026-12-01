@@ -23,7 +23,7 @@ import { sidesFromAreaPerimeter } from '@/lib/tiling-common'
 import { describeTrim, describeTrimShort, type TrimDescriptionInput } from '@/lib/skirting-description'
 import { suggestTrimLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import TilingCalcFrame, { TilingNumInput, TilingAutoInput, TilingCheck, tilingSmall } from '@/components/TilingCalcFrame'
 
 interface Props {
@@ -170,7 +170,7 @@ export default function AssemblyTrimDemo({ onClose, onSave, labourTrades = [], e
                     <span style={{ fontSize: 11, color: '#64748b' }}>{sum && sum.trimLm > 0 ? `${sum.skirtingLm}m of skirting${sum.trimLm !== sum.skirtingLm ? `, ${sum.trimLm}m of trim in all` : ''}` : ''}</span>
                     <span style={{ flex: 1 }} />
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(rm.id) > 0 ? `£${roomCost(rm.id).toFixed(2)}` : ''}</span>
-                    <button type="button" onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                    <RemoveButton onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room" label="Remove room" />
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
                     <PropRow label="Length (m)"><TilingNumInput v={rm.lengthM} set={n => updateRoom(rm.id, { lengthM: n, perimeterOverrideM: rm.fromPlan || rm.planRoomId ? rm.perimeterOverrideM : null })} step={0.1} /></PropRow>

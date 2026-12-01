@@ -18,7 +18,7 @@ import {
 import { describeFurn, describeFurnShort, type FurnDescriptionInput } from '@/lib/fitted-furniture-description'
 import { suggestFurnitureLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import TilingCalcFrame, { TilingNumInput, TilingAutoInput, TilingCheck, tilingSmall } from '@/components/TilingCalcFrame'
 
 interface Props {
@@ -104,7 +104,7 @@ export default function AssemblyFurnitureDemo({ onClose, onSave, labourTrades = 
                     <span style={{ fontSize: 11, color: '#64748b' }}>{sum ? `${sum.hours}h` : ''}</span>
                     <span style={{ flex: 1 }} />
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(x.id) > 0 ? `£${roomCost(x.id).toFixed(2)}` : ''}</span>
-                    <button type="button" onClick={() => setRuns(p => p.filter(o => o.id !== x.id))} title="Remove this run" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                    <RemoveButton onClick={() => setRuns(p => p.filter(o => o.id !== x.id))} title="Remove this run" label="Remove run" />
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }}>
                     <PropRow label="Width (mm)"><TilingNumInput v={x.widthMm} set={n => update(x.id, { widthMm: n })} step={50} /></PropRow>
