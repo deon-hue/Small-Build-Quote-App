@@ -2,7 +2,8 @@
 // winders, or a spiral), the floor-to-floor height (which gives the number of risers and the rise), the going, the width, closed or open risers, and how it is supplied: a MADE staircase (a factory-made kit, we fit it),
 // BUILT ON SITE (strings, treads and risers priced from the geometry and cut by the carpenter), or supplied by the CLIENT (we fit only). The balustrade is priced from the length of the stair: timber or chrome spindles,
 // glass (with metal posts and clamps, frameless in a base channel, in timber rails, or one all-in price) or stainless rods, newel posts, handrails in timber or metal on the open sides or on the wall, and any guarding
-// along a landing. The glass or spindles, the rails, posts and fittings, and the wall handrail are each supplied by us or by the client. The rise, going and pitch are checked against Part K. The stairwell opening and its trimming are priced
+// along a landing. The glass or spindles, the rails, posts and fittings, and the wall handrail are each supplied by us or by the client. Where the stairs are there already (`existing`), no staircase is priced:
+// only the balustrade, handrails and boarding, from a measured length up the stair if one is typed, with as many new newel posts as are wanted. The rise, going and pitch are checked against Part K. The stairwell opening and its trimming are priced
 // with the floor (the suspended timber floor calculator), taking out an old staircase is Demolition → Strip-Out by Room, and painting is Decoration.
 //
 // Every rate here is a SAMPLE price or a ROUGH estimate of hours, editable in the calculator, to be checked against real jobs. Self-contained (no imports), so it can be hand-tested with plain Node.
@@ -136,6 +137,12 @@ export interface Staircase {
   wallHandrail: boolean
   landingBalLm: number
   balClientSupplies: boolean
+  /** the stairs are there already: only the balustrade, handrails and boarding are priced */
+  existing?: boolean
+  /** existing stairs: the measured length up the slope, m (blank = worked out from the height and going) */
+  rakeOverrideM?: number | null
+  /** existing stairs: the number of NEW newel posts (blank = the usual for the shape; 0 = the old ones are kept) */
+  newelsOverride?: number | null
   /** the handrail's finish on the styles that have a choice, and the wall handrail's (blank = the style's usual; timber on the wall) */
   railFinish?: RailFinish
   wallRailFinish?: RailFinish
@@ -192,13 +199,23 @@ export const wallFinishFor = (s: Pick<Staircase, 'wallRailFinish'>): RailFinish 
 export function postsFor(runsM: number[]): number {
   return runsM.reduce((n, m) => n + (m > 0 ? Math.ceil(m / POST_SPACING_M - 1e-9) + 1 : 0), 0)
 }
+/** the words that say the old newel posts stay */
+export const NEWELS_KEPT = 'the existing newel posts kept'
+/** the styles whose balustrade stands on newel posts */
+export const USES_NEWELS: BalStyle[] = ['spindles', 'rods', 'glass-rail', 'chrome-spindles']
+/** the length up the stair the balustrade and wall handrail follow: a measured one on existing stairs, else from the geometry */
+export const stairRake = (s: Pick<Staircase, 'existing' | 'rakeOverrideM'>, g: StairGeometry): number => (s.existing && s.rakeOverrideM != null ? s.rakeOverrideM : g.rakeM)
+export const newelsFor = (s: Pick<Staircase, 'existing' | 'newelsOverride'>, k: StairKindInfo): number => (s.existing && s.newelsOverride != null ? Math.round(s.newelsOverride) : k.newels)
 /** does the client supply anything that is fitted on this staircase: the stair itself, or a part of a balustrade or handrail it actually has */
 export function anyClientSupply(s: Staircase): boolean {
-  if (s.clientSupplies) return true
-  if (s.kind === 'spiral') return false
+  if (s.clientSupplies && !s.existing) return true
+  if (s.kind === 'spiral' && !s.existing) return false
   const by = balSupply(s)
   const bal = s.balSides > 0 || s.landingBalLm > 0
-  return (bal && (by.infill === 'client' || (!!BAL_SUPPLY_NAMES[s.balStyle]?.rails && by.rails === 'client'))) || (s.wallHandrail && by.wall === 'client')
+  // rods stand on newel posts alone: with the old posts kept there are no rails of theirs to supply
+  const k = STAIR_KIND_BY_ID[s.kind]
+  const rails = !!BAL_SUPPLY_NAMES[s.balStyle]?.rails && !(s.balStyle === 'rods' && !!k && newelsFor(s, k) === 0)
+  return (bal && (by.infill === 'client' || (rails && by.rails === 'client'))) || (s.wallHandrail && by.wall === 'client')
 }
 
 export interface StairLine { id: string; name: string; category: 'materials' | 'plant' | 'subcontractors'; unit: string; unitCost: number; qty: number; roomId?: string }
@@ -251,11 +268,16 @@ export function calculateStairs(input: StairInput): StairResult {
     if (s.risersOverride !== null && !(s.risersOverride >= 2)) throw new Error(`${name}: a staircase needs at least 2 risers.`)
     if (!(s.landingBalLm >= 0) || !(s.soffitM2 >= 0)) throw new Error(`${name}: a length or area cannot be negative.`)
     if (s.postsOverride != null && !(s.postsOverride >= 0)) throw new Error(`${name}: the number of posts cannot be negative.`)
+    if (s.existing && s.rakeOverrideM != null && !(s.rakeOverrideM > 0 && s.rakeOverrideM <= 20)) throw new Error(`${name}: the length up the stair must be above 0 and no more than 20m.`)
+    if (s.existing && s.newelsOverride != null && !(s.newelsOverride >= 0)) throw new Error(`${name}: the number of newel posts cannot be negative.`)
     const label = `${name}${s.location.trim() ? ` (${s.location.trim()})` : ''}`
     const g = stairGeometry(s)
     const sit = input.situations.find(x => x.id === s.situationId) ?? job
     const uplift = 1 + (sit?.upliftPct ?? 0) / 100
-    const spiral = s.kind === 'spiral'
+    const existing = !!s.existing
+    const spiral = s.kind === 'spiral' && !existing
+    const rake = stairRake(s, g)
+    const newelCount = newelsFor(s, k)
     const widthF = Math.max(1, s.widthMm / 900)
     const parts: string[] = []
     const add = (key: string, what: string, unit: string, unitCost: number, q: number) => {
@@ -268,7 +290,9 @@ export function calculateStairs(input: StairInput): StairResult {
 
     // ── the staircase ───────────────────────────────────────────────────────────
     const shape = `${k.label.toLowerCase()}, ${g.risers} risers (rise ${Math.round(g.riseMm)}mm, going ${s.goingMm}mm), ${s.widthMm}mm wide`
-    if (spiral) {
+    if (existing) {
+      // the stairs are there already: nothing of them is priced
+    } else if (spiral) {
       if (!s.clientSupplies) add('kit', 'spiral staircase kit', 'item', rate('spiralFixed') + rate('spiralPerRiser') * g.risers * pick(s.material, 1, 1, 1.5), 1)
       addS('spiral staircase', HOURS.spiralBase + HOURS.spiralPerRiser * g.risers)
       parts.push(`${s.clientSupplies ? 'a spiral staircase supplied by the client, ' : 'a spiral staircase, '}${g.risers} risers, ${s.widthMm}mm diameter, with its own handrail, fitted by us`)
@@ -296,7 +320,7 @@ export function calculateStairs(input: StairInput): StairResult {
     }
 
     // ── the balustrade ──────────────────────────────────────────────────────────
-    const handrailLm = s.balSides * g.rakeM + s.landingBalLm
+    const handrailLm = s.balSides * rake + s.landingBalLm
     const by = balSupply(s)
     const finish = railFinishFor(s)
     let bal: StairBalWords | undefined
@@ -312,13 +336,15 @@ export function calculateStairs(input: StairInput): StairResult {
         const sidesWord = s.balSides === 2 ? 'both sides' : s.balSides === 1 ? 'one side' : ''
         const balWhere = [sidesWord && `along ${sidesWord} of the stair`, s.landingBalLm > 0 && `${n1(s.landingBalLm)}m along the landing`].filter(Boolean).join(' and ')
         const infillOurs = by.infill === 'us', railsOurs = by.rails === 'us'
-        const names = BAL_SUPPLY_NAMES[s.balStyle]
+        const usual = BAL_SUPPLY_NAMES[s.balStyle]
+        // with the old newel posts kept, they are not named among what is supplied
+        const names = newelCount > 0 ? usual : { infill: usual.infill, rails: s.balStyle === 'rods' ? null : usual.rails === 'handrail, base rail and newel posts' ? 'handrail and base rail' : usual.rails }
         // a timber piece (handrail, base rail, newel posts) in the stair's material, or oak where that finish is chosen
         const handrail = (m: StairMaterial) => { if (railsOurs) add('handrail', `handrail (${MATERIAL_WORD[m]})`, 'lm', pick(m, rate('handrailSoftwood'), rate('handrailMdf'), rate('handrailOak')), handrailLm * 1.1) }
         const baserail = (m: StairMaterial) => { if (railsOurs) add('baserail', `base rail (${MATERIAL_WORD[m]})`, 'lm', pick(m, rate('baserailSoftwood'), rate('baserailMdf'), rate('baserailOak')), handrailLm * 1.1) }
         const newels = (m: StairMaterial) => {
-          if (railsOurs) add('newel', `newel posts (${MATERIAL_WORD[m]})`, 'nr', pick(m, rate('newelSoftwood'), rate('newelMdf'), rate('newelOak')), k.newels)
-          addB(`${k.newels} newel posts`, k.newels * HOURS.newel)
+          if (railsOurs) add('newel', `newel posts (${MATERIAL_WORD[m]})`, 'nr', pick(m, rate('newelSoftwood'), rate('newelMdf'), rate('newelOak')), newelCount)
+          addB(`${newelCount} newel posts`, newelCount * HOURS.newel)
         }
         if (s.balStyle === 'spindles' || s.balStyle === 'glass' || s.balStyle === 'rods') {
           if (s.balStyle === 'spindles') {
@@ -339,7 +365,7 @@ export function calculateStairs(input: StairInput): StairResult {
         } else {
           // priced piece by piece: the glass or spindles, then the rails, posts and fittings in the chosen finish
           const f = finish as RailFinish
-          const runs = [...Array.from({ length: s.balSides }, () => g.rakeM), s.landingBalLm].filter(m => m > 0)
+          const runs = [...Array.from({ length: s.balSides }, () => rake), s.landingBalLm].filter(m => m > 0)
           const pieces: { keys: string[]; words: string; theirs: boolean; name: string }[] = []
           const infill = (keys: string[], words: string) => pieces.push({ keys, words, theirs: !infillOurs, name: names.infill })
           const rails = (keys: string[], words: string, name: string) => pieces.push({ keys, words, theirs: !railsOurs, name })
@@ -357,7 +383,7 @@ export function calculateStairs(input: StairInput): StairResult {
             }
           }
           const bottomRail = (m: StairMaterial) => { baserail(m); addB(`${n1(handrailLm)}m of base rail`, handrailLm * HOURS.baserailPerLm); rails(['baserail'], 'a base rail', 'base rail') }
-          const posts = (m: StairMaterial) => { newels(m); rails(['newel'], 'newel posts', 'newel posts') }
+          const posts = (m: StairMaterial) => { newels(m); if (newelCount > 0) rails(['newel'], 'newel posts', 'newel posts') }
           const glassHours = s.balStyle === 'chrome-spindles' ? 0 : handrailLm * (s.balStyle === 'glass-channel' ? HOURS.framelessPerLm : HOURS.glassPanelPerLm)
 
           if (s.balStyle === 'glass-posts') {
@@ -412,9 +438,10 @@ export function calculateStairs(input: StairInput): StairResult {
           if (s.balStyle === 'glass-channel') warnings.push(`${label}: frameless glass relies on its channel and fixings: the structure under it must take the load (the maker or an engineer confirms).`)
           if ((by.infill === 'us') !== (by.rails === 'us')) warnings.push(`${label}: the glass or spindles and the rest come from different suppliers: check they are one system and fit each other before ordering.`)
         }
+        if (existing && newelCount === 0 && USES_NEWELS.includes(s.balStyle)) parts.push(NEWELS_KEPT)
       }
       if (s.wallHandrail) {
-        const lm = g.rakeM
+        const lm = rake
         totalBalLm += lm
         const f = wallFinishFor(s)
         if (by.wall === 'us') {
@@ -440,7 +467,11 @@ export function calculateStairs(input: StairInput): StairResult {
     }
 
     // ── warnings: Part K ─────────────────────────────────────────────────────────
-    if (!spiral) {
+    if (existing) {
+      // the stairs are not ours to design: only what the new guarding and handrails need
+      if (s.balStyle === 'glass-channel' && finish === 'none' && s.balSides > 0 && !s.wallHandrail) warnings.push(`${label}: the frameless glass has no handrail on it: a staircase needs a handrail on at least one side, so add one to the glass or on the wall.`)
+      if (handrailLm === 0 && !s.wallHandrail && s.soffitM2 === 0) warnings.push(`${label}: nothing is priced for these stairs: choose the open sides, a length along the landing or a handrail on the wall.`)
+    } else if (!spiral) {
       if (g.riseMm > MAX_RISE_MM) warnings.push(`${label}: the rise is ${Math.round(g.riseMm)}mm: Part K allows 220mm at most, so it needs more risers.`)
       if (s.goingMm < MIN_GOING_MM) warnings.push(`${label}: the going is ${s.goingMm}mm: Part K needs at least 220mm.`)
       if (g.pitchDeg > MAX_PITCH_DEG) warnings.push(`${label}: the pitch is ${n1(g.pitchDeg)} degrees: Part K allows 42 degrees at most.`)
@@ -467,11 +498,12 @@ export function calculateStairs(input: StairInput): StairResult {
     }
     if (bh > 0) labour.push({ key: `bal|${s.id}`, roomId: s.id, trade: 'carpenter', task: `${label} — balustrade and handrail`, hours: bh, basis: balHrs.map(x => `${x.what} ${n1(x.h)}h`).join(' + ') + upNote })
     totalHours += sh + bh
-    totalRisers += g.risers
-    stairs.push({ stairId: s.id, ref: name, name: k.label, risers: g.risers, riseMm: Math.round(g.riseMm), widthMm: s.widthMm, parts, ...(bal ? { bal } : {}) })
+    if (!existing) totalRisers += g.risers
+    stairs.push({ stairId: s.id, ref: name, name: existing ? 'Existing stairs' : k.label, risers: g.risers, riseMm: Math.round(g.riseMm), widthMm: s.widthMm, parts, ...(bal ? { bal } : {}) })
   }
 
   if (input.stairs.some(anyClientSupply)) warnings.push('Where the client supplies the staircase or balustrade, we fit only: check the size, the rise and the delivery before work starts.')
-  warnings.push('The stairwell opening and its trimming are priced with the floor, and the top and bottom of the stair need 2.0m headroom (Part K).')
+  if (input.stairs.some(s => s.existing)) warnings.push('Existing stairs: measure on site and check the strings, floor and posts will take the new balustrade (glass especially). Taking out the old balustrade is not in this price.')
+  if (input.stairs.some(s => !s.existing)) warnings.push('The stairwell opening and its trimming are priced with the floor, and the top and bottom of the stair need 2.0m headroom (Part K).')
   return { lines, labour, stairs, totalRisers, totalBalLm: money(totalBalLm), totalHours: money(totalHours), warnings: input.stairs.length === 0 ? [] : warnings }
 }

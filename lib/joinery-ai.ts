@@ -86,16 +86,24 @@ function stairs(spec: Record<string, unknown>): AiJoinery | null {
   const raws = items(spec.stairs, 6)
   if (raws.length === 0) return null
   const assumed: string[] = []
-  const noHeight: string[] = [], noShape: string[] = [], noBuild: string[] = []
+  const noHeight: string[] = [], noShape: string[] = [], noBuild: string[] = [], noLength: string[] = []
   const list2 = raws.map((raw, i) => {
     const st = STAIR.newStaircase(uid('st', i), `S${i + 1}`, str(raw.location, 40))
+    const there = bool(raw.existingStairs) === true
     const shape = pick(raw.shape, STAIR.STAIR_KINDS.map(k => k.id))
-    if (shape) st.kind = shape; else noShape.push(st.ref)
+    if (shape && !(there && shape === 'spiral')) st.kind = shape; else if (!there) noShape.push(st.ref)
     const h = between(raw.heightMm, 1500, 6000)
-    if (h !== null) st.heightMm = Math.round(h); else noHeight.push(st.ref)
+    if (h !== null) st.heightMm = Math.round(h); else if (!there) noHeight.push(st.ref)
+    if (there) {
+      // balustrade only: a stated length up the stair, else it is worked out from the height and said so
+      st.existing = true
+      const along = between(raw.balustradeLengthM, 0, 20)
+      if (along !== null) st.rakeOverrideM = along; else noLength.push(st.ref)
+      const posts = whole(raw.newNewelPosts, 0, 12); if (posts !== null) st.newelsOverride = posts
+    }
     const w = between(raw.widthMm, 500, 2500); if (w !== null) st.widthMm = Math.round(w)
     const mat = pick(raw.material, ids(STAIR.MATERIAL_LABEL) as STAIR.StairMaterial[]); if (mat) st.material = mat
-    const build = pick(raw.build, ['kit', 'site'] as const); if (build) st.build = build; else noBuild.push(st.ref)
+    const build = pick(raw.build, ['kit', 'site'] as const); if (build) st.build = build; else if (!there) noBuild.push(st.ref)
     if (bool(raw.clientSupplies) === true) st.clientSupplies = true
     const sides = whole(raw.balSides, 0, 2); if (sides !== null) st.balSides = sides as 0 | 1 | 2
     const style = pick(raw.balStyle, ids(STAIR.BAL_LABEL) as STAIR.BalStyle[]); if (style) st.balStyle = style
@@ -107,6 +115,7 @@ function stairs(spec: Record<string, unknown>): AiJoinery | null {
     const landing = between(raw.landingGuardingM, 0, 30); if (landing !== null) st.landingBalLm = landing
     return st
   })
+  if (noLength.length) assumed.push(`the length up the existing stairs of ${list(noLength)} (worked out from a floor-to-floor height: measure it)`)
   if (noShape.length) assumed.push(`the shape of ${list(noShape)} (taken as a straight flight)`)
   if (noHeight.length) assumed.push(`the floor-to-floor height of ${list(noHeight)} (taken as 2.6m)`)
   if (noBuild.length) assumed.push(`whether ${list(noBuild)} is a made staircase or built on site (taken as a made one)`)
@@ -301,7 +310,7 @@ export function joineryPromptGuide(): string {
   }
   return `For the Joinery & Fixtures and Windows & Doors calculator lines add a "calc" object with ONLY what the scope states (leave out anything not stated; never guess a size):
   - "Skirtings, Architraves & Trim (by room)": "calc": {"situation": "empty"|"occupied"|"hard", "rooms": [{"name": "Bedroom 1", "kind": "${lists.trimKinds}", "lengthM": <m>, "widthM": <m>, "areaM2": <m², instead of length and width>, "doors": <n>, "skirting": "${lists.skirts}", "architrave": "${lists.arch}", "doorArchitraves": <door sets, only for doors not in the windows and doors schedule>, "windowArchitraves": <n>, "dadoRailM": <m>, "pictureRailM": <m>, "scotiaM": <m>, "noSkirting": true if none, "clientSupplies": true if the client supplies the timber}]}
-  - "Staircase & Balustrade (by staircase)": "calc": {"stairs": [{"location": "main stairs", "shape": "${lists.stairKinds}", "heightMm": <floor to floor>, "widthMm": <n>, "material": "softwood"|"mdf"|"oak", "build": "kit" (a made staircase)|"site" (built on site), "clientSupplies": true, "balSides": 0|1|2, "balStyle": "spindles"|"chrome-spindles"|"glass-posts" (glass panels with metal posts and clamps)|"glass-channel" (frameless glass)|"glass-rail" (glass in a timber handrail and base rail)|"glass" (glass, no system stated)|"rods", "handrailFinish": "timber"|"oak"|"chrome"|"stainless"|"black", "balClientSupplies": true (the client supplies the balustrade), "wallHandrail": true, "openRisers": true, "landingGuardingM": <m>}]}
+  - "Staircase & Balustrade (by staircase)": "calc": {"stairs": [{"location": "main stairs", "shape": "${lists.stairKinds}", "heightMm": <floor to floor>, "widthMm": <n>, "material": "softwood"|"mdf"|"oak", "build": "kit" (a made staircase)|"site" (built on site), "clientSupplies": true, "balSides": 0|1|2, "balStyle": "spindles"|"chrome-spindles"|"glass-posts" (glass panels with metal posts and clamps)|"glass-channel" (frameless glass)|"glass-rail" (glass in a timber handrail and base rail)|"glass" (glass, no system stated)|"rods", "handrailFinish": "timber"|"oak"|"chrome"|"stainless"|"black", "balClientSupplies": true (the client supplies the balustrade), "wallHandrail": true, "openRisers": true, "landingGuardingM": <m>, "existingStairs": true (the stairs are there already and stay: balustrade or handrail only), "balustradeLengthM": <measured length up the existing stair>, "newNewelPosts": <n, 0 to keep the old ones>}]}
   - "Kitchen Installation (by kitchen)": "calc": {"kitchens": [{"name": "Kitchen", "size": "${lists.kitchenSizes}", "units": {"base": <n>, "wall": <n>, "tall": <n>, "cornerBase": <n>, "cornerWall": <n>}, "unitSupply": "client" (the client or the supplier delivers them)|"we"|"pc", "range": "budget"|"mid"|"high", "unitsPc": <£, for a provisional sum>, "flatPack": true|false, "worktop": "laminate"|"timber"|"stone", "worktopLm": <m>, "worktopClientSupplies": true|false, "cutouts": <n>, "worktopJoints": <n>, "appliances": {"fridge": <n>, "dishwasher": <n>, "washer": <n>, "oven": <n>, "hob": <n>, "hood": <n>}, "sinkFit": true}]}
   - "Fitted Furniture & Wardrobes (by run)": "calc": {"runs": [{"location": "bedroom 1", "type": "${lists.furn}", "widthMm": <n>, "heightMm": <n>, "depthMm": <n>, "build": "site"|"kit"|"client", "doors": "hinged"|"sliding"|"bifold"|"none", "doorStyle": "flat"|"shaker"|"mirror", "board": "mdf"|"ply"|"melamine", "drawers": <n>, "kitPrice": <£>}]} (a run with no stated width is left out)
   - "Boxing-in, Shelving & Second Fix (by item)": "calc": {"items": [{"kind": "${lists.sf}", "location": "bathroom", "lengthM": <m, for boxing and shelves>, "girthMm": <n, boxing>, "count": <n>, "depthMm": <n, shelves>, "shelfStyle": "bracket"|"floating"|"batten", "shelfMaterial": "pine"|"mdf"|"oak", "accessPanels": <n>, "ladder": true, "eachCost": <£, ironmongery>, "hours": <for kind day>, "materialsAllowance": <£>, "clientSupplies": true}]}
