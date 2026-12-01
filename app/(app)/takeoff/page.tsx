@@ -96,7 +96,7 @@ const FOUNDATION_SHAPE_CALCS = new Set(['fnd-raft', 'fnd-pad'])
 /** Phases where picking a calculator sub-phase makes the item a marker on the plan and the calculator card opens (Decoration, Plumbing & Heating, Drainage & Services): the sizes are typed in the calculator. */
 const MARKER_CALC_PHASES = new Set<string>(['Decoration', 'Plumbing & Heating', 'Drainage & Services', 'Plastering & Boarding', 'Tiling & Finishes', 'Windows & Doors', 'Joinery & Fixtures', 'Structural Frame'])
 /** calculators sized from an AREA drawn on the plan: picking one before drawing starts the Rectangle tool, not the Line tool a phase such as Plumbing & Heating starts with (its Line is a pipe) */
-const AREA_DRAWN_CALCS = new Set(['plumb-ufh', 'tile-ufh-electric', 'tile-floor-rooms', 'tile-prep-rooms', 'join-skirting-rooms'])
+const AREA_DRAWN_CALCS = new Set(['plumb-ufh', 'tile-ufh-electric', 'tile-floor-rooms', 'tile-prep-rooms', 'join-skirting-rooms', 'join-flooring-rooms'])
 /** calculators priced from the DRAWING alone (a wall's length, height and openings, a roof's box, a floor's area, a foundation's length): an item of one of these that was never Saved & Priced is priced by the calculator itself when it is sent to a quote, so it never reaches the quote as the old build-up. The room-by-room and item-by-item calculators are NOT here: what they price is typed in them. */
 /** wall calculators that already price a lintel over each opening drawn on the wall (a door or window on one of these must not price a lintel again in Windows & Doors) */
 const WALL_LINTEL_CALCS = new Set(['iw-block-masonry', 'ew-blockwork-100', 'ew-blockwork-215', 'ew-solid-brick-victorian', 'ew-single-skin-brick-piers', 'ew-timber-frame-brick', 'ew-cav-partial', 'ew-cav-full'])
@@ -8185,7 +8185,7 @@ export default function TakeoffPage() {
     const _prepCalc        = _tileCalc && boSubPhases.find(b => b.id === item.taskSubphaseId)?.canonical_id === 'tile-prep-rooms'
     // warm-water underfloor heating is sized from the area drawn: it becomes the first zone, named for the room it sits in
     // (also the skirting and trim calculator: a drawn area is its first room, named for the room it sits in, just as for underfloor heating)
-    const _ufhCalc         = isDecoCalc && ((item.phase === 'Plumbing & Heating' && boSubPhases.find(b => b.id === item.taskSubphaseId)?.canonical_id === 'plumb-ufh') || (item.phase === 'Joinery & Fixtures' && boSubPhases.find(b => b.id === item.taskSubphaseId)?.canonical_id === 'join-skirting-rooms'))
+    const _ufhCalc         = isDecoCalc && ((item.phase === 'Plumbing & Heating' && boSubPhases.find(b => b.id === item.taskSubphaseId)?.canonical_id === 'plumb-ufh') || (item.phase === 'Joinery & Fixtures' && ['join-skirting-rooms', 'join-flooring-rooms'].includes(boSubPhases.find(b => b.id === item.taskSubphaseId)?.canonical_id ?? '')))
     const _stairCalc       = isDecoCalc && item.phase === 'Joinery & Fixtures' && boSubPhases.find(b => b.id === item.taskSubphaseId)?.canonical_id === 'join-stairs-calc'
     const _kitchenCalc     = isDecoCalc && item.phase === 'Joinery & Fixtures' && boSubPhases.find(b => b.id === item.taskSubphaseId)?.canonical_id === 'join-kitchen-fit'
     const _furnCalc        = isDecoCalc && item.phase === 'Joinery & Fixtures' && boSubPhases.find(b => b.id === item.taskSubphaseId)?.canonical_id === 'join-furniture-calc'

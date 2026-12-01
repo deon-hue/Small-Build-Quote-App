@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T17:00:00+00:00',
+    title: 'A Flooring calculator, under Joinery & Fixtures',
+    detail: 'Flooring (by room) prices laminate, engineered wood, solid hardwood, LVT or vinyl plank, sheet vinyl and carpet room by room, or sanding and refinishing the floorboards that are already there. Each room has its size (or the plan\'s true area), how the floor is fitted (floating, glued, nailed or on gripper rods), the layout (herringbone and chevron waste more and take longer), what is under it (concrete or timber, with underfloor heating or not) and the preparation it needs (levelling compound, a plywood overlay, a damp-proof membrane), with underlay, adhesive, door bars and the fitter\'s time. The floor is the client\'s to start and can be ours at an allowance. Sanding prices the sander hire by the day, gap filling, board repairs and the finish. It is in Joinery & Fixtures, not Decoration, and replaces the old Floor Finishes list when you start a new quote. Open Back Office once so it adds the new sub-phase. All the prices and times are samples to check against your own jobs.',
+  },
+  {
     at: '2026-12-03T15:00:00+00:00',
     title: 'A warning when a scope of works says something is not included and also describes it',
     detail: 'Under the Scope of Works box (New Quote, Quick Quote and the AI scope writer) an amber warning now appears if the scope lists something under "Not included" or an Exclusions heading and a line of the works also covers it, for example "Not included: scaffold" and "Erect scaffolding to the rear". It names the item and shows the line, and changes nothing: you decide which to remove.',

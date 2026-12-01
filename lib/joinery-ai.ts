@@ -6,13 +6,14 @@
 
 import { isObj, between, whole, str } from './ai-spec'
 import * as TRIM from './skirting-units'
+import * as FLOOR from './flooring-units'
 import * as STAIR from './stairs-units'
 import * as KITCHEN from './kitchen-fit-units'
 import * as FURN from './fitted-furniture-units'
 import * as SECOND from './boxing-shelving-units'
 import * as WD from './wd-units'
 
-export const JOINERY_AI_IDS = ['join-skirting-rooms', 'join-stairs-calc', 'join-kitchen-fit', 'join-furniture-calc', 'join-secondfix-calc', 'wd-windows', 'wd-doors'] as const
+export const JOINERY_AI_IDS = ['join-skirting-rooms', 'join-flooring-rooms', 'join-stairs-calc', 'join-kitchen-fit', 'join-furniture-calc', 'join-secondfix-calc', 'wd-windows', 'wd-doors'] as const
 export const JOINERY_AI_SET: ReadonlySet<string> = new Set<string>(JOINERY_AI_IDS)
 
 export interface AiJoinery {
@@ -77,6 +78,59 @@ function skirting(spec: Record<string, unknown>): AiJoinery | null {
   return {
     values: { AssemblyTrimDemo: { rooms, jobSituationId: situation(spec.situation, TRIM.DEFAULT_TRIM_SITUATIONS.map(s => s.id), 'empty') } },
     what: `skirting and trim in ${plural(rooms.length, 'room', 'rooms')}`, assumed,
+  }
+}
+
+// ── Flooring ─────────────────────────────────────────────────────────────────────────
+
+function flooring(spec: Record<string, unknown>): AiJoinery | null {
+  const raws = items(spec.rooms, 20)
+  if (raws.length === 0) return null
+  const assumed: string[] = []
+  const noSize: string[] = [], noType: string[] = [], noSupply: string[] = []
+  const rooms = raws.map((raw, i) => {
+    const kindId = pick(raw.kind, ids(FLOOR.FLOORING_ROOM_KIND_BY_ID)) ?? 'other'
+    const kind = FLOOR.FLOORING_ROOM_KIND_BY_ID[kindId]
+    const name = str(raw.name, 40) || kind.label.split(' / ')[0].split(' (')[0]
+    const work = pick(raw.work, ['new', 'refinish'] as const) ?? 'new'
+    const typeId = pick(raw.floor, FLOOR.FLOOR_TYPES.map(t => t.id))
+    const room = FLOOR.newFlooringRoom(uid('room', i), name, kindId, kind, { typeId: typeId ?? 'laminate' })
+    room.work = work
+    const l = between(raw.lengthM, 0, 40), w = between(raw.widthM, 0, 40), a = between(raw.areaM2, 0, 400)
+    if (l !== null && w !== null) { room.lengthM = l; room.widthM = w }
+    else if (a !== null) { const s = sidesFromArea(a); room.lengthM = s.lengthM; room.widthM = s.widthM; room.areaOverrideM2 = a }
+    else noSize.push(name)
+    const nf = between(raw.notFlooredM2, 0, 100); if (nf !== null) room.notFlooredM2 = nf
+    if (work === 'refinish') {
+      const gaps = pick(raw.gaps, ids(FLOOR.GAP_LABEL) as FLOOR.GapFill[]); if (gaps) room.gaps = gaps
+      const finish = pick(raw.finish, ids(FLOOR.FINISH_LABEL) as FLOOR.FloorFinish[]); if (finish) room.finish = finish
+      const rep = whole(raw.repairs, 0, 200); if (rep !== null) room.repairs = rep
+      return room
+    }
+    if (!typeId) noType.push(name)
+    const sub = pick(raw.subfloor, ['concrete', 'timber'] as const); if (sub) room.subfloor = sub
+    room.method = FLOOR.methodFor(room.typeId, room.subfloor, pick(raw.method, ['floating', 'glued', 'nailed', 'gripper'] as const))
+    const layout = pick(raw.layout, FLOOR.FLOOR_LAYOUTS.map(x => x.id)); if (layout && FLOOR.FLOOR_TYPE_BY_ID[room.typeId].patterned) room.layout = layout
+    // the quote follows the scope: the floor is ours unless it says the client supplies it
+    const supply = pick(raw.supply, ['client', 'us'] as const)
+    room.supply = supply ?? 'us'
+    if (!supply) noSupply.push(name)
+    const price = between(raw.pricePerM2, 0, 500); if (price !== null) room.priceM2 = price
+    if (bool(raw.underfloorHeating) === true) room.underfloorHeating = true
+    if (bool(raw.underlay) === false) room.underlay = false
+    const lvl = between(raw.levelMm, 0, 50); if (lvl !== null) room.levelMm = lvl
+    if (bool(raw.plywoodOverlay) === true) room.overlay = true
+    const damp = pick(raw.damp, ids(FLOOR.DAMP_LABEL) as FLOOR.DampKind[]); if (damp) room.damp = damp
+    const bars = whole(raw.doorBars, 0, 20); if (bars !== null) room.thresholds = bars
+    const cuts = whole(raw.pipeCuts, 0, 50); if (cuts !== null) room.pipeCuts = cuts
+    return room
+  })
+  if (noSize.length) assumed.push(`the size of ${list(noSize)} (taken as the usual for that kind of room)`)
+  if (noType.length) assumed.push(`the floor in ${list(noType)} (taken as laminate)`)
+  if (noSupply.length) assumed.push(`who supplies the floor in ${list(noSupply)} (taken as us, at the calculator's sample allowance)`)
+  return {
+    values: { AssemblyFlooringDemo: { rooms, jobSituationId: situation(spec.situation, FLOOR.DEFAULT_FLOORING_SITUATIONS.map(s => s.id), 'empty') } },
+    what: `flooring in ${plural(rooms.length, 'room', 'rooms')}`, assumed,
   }
 }
 
@@ -288,6 +342,7 @@ export function joineryFromScope(canonicalId: string, spec: unknown): AiJoinery 
   if (!JOINERY_AI_SET.has(canonicalId) || !isObj(spec)) return null
   switch (canonicalId) {
     case 'join-skirting-rooms': return skirting(spec)
+    case 'join-flooring-rooms': return flooring(spec)
     case 'join-stairs-calc': return stairs(spec)
     case 'join-kitchen-fit': return kitchens(spec)
     case 'join-furniture-calc': return furniture(spec)
@@ -304,12 +359,13 @@ export function joineryFromScope(canonicalId: string, spec: unknown): AiJoinery 
 export function joineryPromptGuide(): string {
   const lists = {
     trimKinds: TRIM.TRIM_ROOM_KINDS.map(k => k.id).join('|'), skirts: TRIM.SKIRTING_PROFILES.map(p => p.id).join('|'), arch: TRIM.ARCHITRAVE_PROFILES.map(p => p.id).join('|'),
-    stairKinds: STAIR.STAIR_KINDS.map(k => k.id).join('|'), kitchenSizes: KITCHEN.KITCHEN_KINDS.filter(k => k.id !== 'empty').map(k => k.id).join('|'),
+    floors: FLOOR.FLOOR_TYPES.map(t => t.id).join('|'), stairKinds: STAIR.STAIR_KINDS.map(k => k.id).join('|'), kitchenSizes: KITCHEN.KITCHEN_KINDS.filter(k => k.id !== 'empty').map(k => k.id).join('|'),
     furn: FURN.FURN_KINDS.map(k => k.id).join('|'), sf: SECOND.SECOND_FIX_KINDS.map(k => k.id).join('|'),
     win: WD.KINDS.filter(k => WD.kindInScope(k.id, 'windows')).map(k => k.id).join('|'), door: WD.KINDS.filter(k => WD.kindInScope(k.id, 'doors')).map(k => k.id).join('|'),
   }
   return `For the Joinery & Fixtures and Windows & Doors calculator lines add a "calc" object with ONLY what the scope states (leave out anything not stated; never guess a size):
   - "Skirtings, Architraves & Trim (by room)": "calc": {"situation": "empty"|"occupied"|"hard", "rooms": [{"name": "Bedroom 1", "kind": "${lists.trimKinds}", "lengthM": <m>, "widthM": <m>, "areaM2": <m², instead of length and width>, "doors": <n>, "skirting": "${lists.skirts}", "architrave": "${lists.arch}", "doorArchitraves": <door sets, only for doors not in the windows and doors schedule>, "windowArchitraves": <n>, "dadoRailM": <m>, "pictureRailM": <m>, "scotiaM": <m>, "noSkirting": true if none, "clientSupplies": true if the client supplies the timber}]}
+  - "Flooring (by room)": "calc": {"situation": "empty"|"occupied"|"hard", "rooms": [{"name": "Living room", "kind": "${lists.trimKinds}", "lengthM": <m>, "widthM": <m>, "areaM2": <m², instead of length and width>, "notFlooredM2": <m²>, "work": "new"|"refinish" (refinish = sand and finish the floorboards already there), "floor": "${lists.floors}", "method": "floating"|"glued"|"nailed"|"gripper", "layout": "straight"|"diagonal"|"herringbone"|"chevron", "supply": "client" (the client supplies the floor)|"us", "pricePerM2": <£ allowance when stated>, "subfloor": "concrete"|"timber", "underfloorHeating": true, "underlay": false (none wanted), "levelMm": <self-levelling compound depth>, "plywoodOverlay": true, "damp": "none"|"sheet"|"liquid", "doorBars": <n>, "pipeCuts": <n>, "gaps": "none"|"some"|"full", "finish": "oil"|"lacquer"|"stain-lacquer"|"none", "repairs": <boards to replace>}]} (tiles are Floor Tiling, not this; skirting is Skirtings & Trim)
   - "Staircase & Balustrade (by staircase)": "calc": {"stairs": [{"location": "main stairs", "shape": "${lists.stairKinds}", "heightMm": <floor to floor>, "widthMm": <n>, "material": "softwood"|"mdf"|"oak", "build": "kit" (a made staircase)|"site" (built on site), "clientSupplies": true, "balSides": 0|1|2, "balStyle": "spindles"|"chrome-spindles"|"glass-posts" (glass panels with metal posts and clamps)|"glass-channel" (frameless glass)|"glass-rail" (glass in a timber handrail and base rail)|"glass" (glass, no system stated)|"rods", "handrailFinish": "timber"|"oak"|"chrome"|"stainless"|"black", "balClientSupplies": true (the client supplies the balustrade), "wallHandrail": true, "openRisers": true, "landingGuardingM": <m>, "existingStairs": true (the stairs are there already and stay: balustrade or handrail only), "balustradeLengthM": <measured length up the existing stair>, "newNewelPosts": <n, 0 to keep the old ones>}]}
   - "Kitchen Installation (by kitchen)": "calc": {"kitchens": [{"name": "Kitchen", "size": "${lists.kitchenSizes}", "units": {"base": <n>, "wall": <n>, "tall": <n>, "cornerBase": <n>, "cornerWall": <n>}, "unitSupply": "client" (the client or the supplier delivers them)|"we"|"pc", "range": "budget"|"mid"|"high", "unitsPc": <£, for a provisional sum>, "flatPack": true|false, "worktop": "laminate"|"timber"|"stone", "worktopLm": <m>, "worktopClientSupplies": true|false, "cutouts": <n>, "worktopJoints": <n>, "appliances": {"fridge": <n>, "dishwasher": <n>, "washer": <n>, "oven": <n>, "hob": <n>, "hood": <n>}, "sinkFit": true}]}
   - "Fitted Furniture & Wardrobes (by run)": "calc": {"runs": [{"location": "bedroom 1", "type": "${lists.furn}", "widthMm": <n>, "heightMm": <n>, "depthMm": <n>, "build": "site"|"kit"|"client", "doors": "hinged"|"sliding"|"bifold"|"none", "doorStyle": "flat"|"shaker"|"mirror", "board": "mdf"|"ply"|"melamine", "drawers": <n>, "kitPrice": <£>}]} (a run with no stated width is left out)

@@ -19,7 +19,8 @@ for (const [old, targets] of Object.entries(OLD_TO_CALC)) {
   for (const c of targets) t(`${old} -> ${c}: the target is a registered calculator`, BUILT_ASSEMBLY_CANONICAL_IDS.has(c) || c.startsWith('demo-') && BUILT_ASSEMBLY_CANONICAL_IDS.has(c), c)
 }
 // things with NO calculator are never hidden
-for (const keep of ['plaster-ceiling', 'sf-timber-frame', 'sf-masonry', 'roof-flashings', 'drain-above-ground', 'drain-cap-off', 'plumb-boiler-heating', 'deco-specialist', 'deco-external', 'deco-floor-finishes', 'iw-party-wall', 'site_scaffold'])
+t('deco-floor-finishes is replaced by the flooring calculator', OLD_TO_CALC['deco-floor-finishes']?.[0] === 'join-flooring-rooms')
+for (const keep of ['plaster-ceiling', 'sf-timber-frame', 'sf-masonry', 'roof-flashings', 'drain-above-ground', 'drain-cap-off', 'plumb-boiler-heating', 'deco-specialist', 'deco-external', 'iw-party-wall', 'site_scaffold'])
   t(`${keep} has no calculator, so it is not redirected`, !(keep in OLD_TO_CALC))
 
 const sub = (name: string, canonical_id: string) => ({ name, canonical_id })

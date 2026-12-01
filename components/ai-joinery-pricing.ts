@@ -12,7 +12,7 @@ import type { PricedCalc } from '@/components/ai-drainage-pricing'
 export { JOINERY_AI_SET }
 
 const WORDS: Record<string, string> = {
-  'join-skirting-rooms': 'skirtings and trim', 'join-stairs-calc': 'staircase and balustrade', 'join-kitchen-fit': 'kitchen installation', 'join-furniture-calc': 'fitted furniture',
+  'join-skirting-rooms': 'skirtings and trim', 'join-flooring-rooms': 'flooring', 'join-stairs-calc': 'staircase and balustrade', 'join-kitchen-fit': 'kitchen installation', 'join-furniture-calc': 'fitted furniture',
   'join-secondfix-calc': 'boxing-in, shelving and second fix', 'wd-windows': 'windows', 'wd-doors': 'doors',
 }
 

@@ -41,6 +41,8 @@ export const OLD_TO_CALC: Record<string, string[]> = {
   'join-fitted-furniture': ['join-furniture-calc'],
   'join-kitchen': ['join-kitchen-fit'],
   'join-skirting-arch': ['join-skirting-rooms'],
+  // Flooring (Decoration's older task list of floor coverings: laminate, engineered wood, carpet, LVT, underlay, thresholds)
+  'deco-floor-finishes': ['join-flooring-rooms'],
   // Tiling
   'tile-wall': ['tile-wall-rooms'],
   'tile-floor': ['tile-floor-rooms'],
