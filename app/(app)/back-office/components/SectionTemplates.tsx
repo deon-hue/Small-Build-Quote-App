@@ -10,6 +10,7 @@ import { createQuoteTemplate, deleteQuoteTemplate, fetchQuoteTemplates, missingS
 import { JOB_TYPES } from '@/lib/utils'
 import LinkedTemplatesView, { type TplPhase, type TplSubPhase } from '@/components/LinkedTemplatesView'
 import { isRetiredSubPhase } from '@/lib/retired-subphases'
+import { replacedSubPhaseIds } from '@/lib/ai-calc-first'
 
 export default function SectionTemplates({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true)
@@ -26,9 +27,10 @@ export default function SectionTemplates({ userId }: { userId: string }) {
     const activePhases = ph.filter(p => p.active)
     const ok = new Set(activePhases.map(p => p.id))
     setPhases(activePhases.map(p => ({ id: p.id, name: p.name })))
-    // a retired sub-phase is not offered, unless a saved template already has it
+    // a retired sub-phase, or an old price list a calculator now prices, is not offered unless a saved template already has it
     const inTemplate = new Set(tp.templates.flatMap(t => t.subPhaseIds))
-    setSubPhases(sp.filter(s => s.active && ok.has(s.phase_id) && (!isRetiredSubPhase(s.canonical_id) || inTemplate.has(s.id))).map(s => ({ id: s.id, name: s.name, phase_id: s.phase_id })))
+    const replaced = replacedSubPhaseIds(sp)
+    setSubPhases(sp.filter(s => s.active && ok.has(s.phase_id) && ((!isRetiredSubPhase(s.canonical_id) && !replaced.has(s.id)) || inTemplate.has(s.id))).map(s => ({ id: s.id, name: s.name, phase_id: s.phase_id })))
     const counts: Record<string, number> = {}
     for (const t of tk) if (t.active && t.sub_phase_id) counts[t.sub_phase_id] = (counts[t.sub_phase_id] ?? 0) + 1
     setTaskCounts(counts)

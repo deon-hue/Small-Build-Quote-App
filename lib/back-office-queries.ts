@@ -13,6 +13,7 @@ import { CANONICAL_PHASE_IDS } from './product-config'
 import { ALL_PHASE_SUBPHASES } from './phase-tasks'
 import { DEFAULT_DEMO_SUBPHASES } from './demolition-data'
 import { BUILT_ASSEMBLY_CANONICAL_IDS } from './built-assembly-ids'
+import { swapForCalculators } from './ai-calc-first'
 import { PLANT_LIBRARY } from './plant-library'
 import { buildDeletedIndex, BO_TABLE_KIND, type BoDeletedIndex } from './bo-deleted'
 
@@ -163,12 +164,14 @@ export async function fetchQuoteDefaults(
     markupPct: number; tasks: BOTask[]
   }> = []
 
-  for (const phase of relevant) {
+  // every sub-phase, the calculators too (they have no tasks), so that an old price list can be swapped for its calculator
+  const every: typeof result = []
+  for (const phase of phases) {
+    const wanted = relevant.includes(phase)
     const phaseSubs = (subPhases ?? []).filter(sp => sp.phase_id === phase.id)
     for (const sp of phaseSubs) {
       const spTasks = (tasks ?? []).filter(t => t.sub_phase_id === sp.id)
-      if (!spTasks.length) continue
-      result.push({
+      const row = {
         phaseName:    phase.name,
         phaseId:      phase.id,
         subPhaseName: sp.name,
@@ -176,11 +179,13 @@ export async function fetchQuoteDefaults(
         canonicalId:  sp.canonical_id ?? null,
         markupPct:    sp.markup_pct ?? 0,
         tasks:        spTasks as BOTask[],
-      })
+      }
+      every.push(row)
+      if (wanted && spTasks.length) result.push(row)
     }
   }
 
-  return result
+  return swapForCalculators(result, every)
 }
 
 /** Same as fetchQuoteDefaults but returns ALL sub-phases regardless of job type */

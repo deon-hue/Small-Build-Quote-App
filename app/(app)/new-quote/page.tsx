@@ -44,6 +44,7 @@ import { ALL_PHASE_SUBPHASES, calcPhaseTaskSellingPrice } from '@/lib/phase-task
 import { sumByCategory } from '@/lib/material-recipes'
 import { createClient } from '@/lib/supabase/client'
 import { fetchQuoteTemplates, pickTemplateRows } from '@/lib/quote-templates'
+import { swapForCalculators, withoutReplacedRows } from '@/lib/ai-calc-first'
 import { BUILT_ASSEMBLY_CANONICAL_IDS } from '@/lib/built-assembly-ids'
 import { assemblyLinesToItems, profitPctOf } from '@/lib/assembly-quote-items'
 import { basicsFor, describeBasics, BASICS_NEEDS } from '@/lib/assembly-basics'
@@ -771,7 +772,7 @@ export default function NewQuotePage() {
       const { data: { user } } = await sb.auth.getUser()
       if (!user) return
       const data = await fetchAllQuoteDefaults(sb, user.id)
-      setLibraryData(data)
+      setLibraryData(withoutReplacedRows(data))   // an old price list that a calculator now prices is not offered
     } finally {
       setLibraryLoading(false)
     }
@@ -828,7 +829,8 @@ export default function NewQuotePage() {
       const [{ templates }, all] = await Promise.all([fetchQuoteTemplates(sb), fetchAllQuoteDefaults(sb, user.id)])
       const tpl = templates.find(t => t.id === templateId)
       if (!tpl) { alert('That template could not be found, so the standard ' + baseType + ' phases were loaded instead.'); await loadFromBackOffice(baseType); return }
-      const { rows, missingIds } = pickTemplateRows(all, tpl.subPhaseIds)
+      const picked = pickTemplateRows(all, tpl.subPhaseIds)
+      const rows = swapForCalculators(picked.rows, all), missingIds = picked.missingIds   // an old price list in a template loads as its calculator
       if (!tpl.subPhaseIds.length) {
         // a template nobody has filled in yet (a standard job type to start with): quote it the way that job type has always been quoted
         if (baseType === 'Other') setPhases([]); else await loadFromBackOffice(baseType)

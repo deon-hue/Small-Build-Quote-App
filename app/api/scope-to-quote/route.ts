@@ -165,7 +165,7 @@ async function buildLibraryFromDB(userId: string): Promise<{
     phaseTaskMap[phaseName].push(t.name)
   }
 
-  const oldToCalc = oldPhasesToHide((subPhases ?? []).map(sp => ({ name: sp.name as string, canonical_id: sp.canonical_id as string | null })))
+  const oldToCalc = oldPhasesToHide((subPhases ?? []).map(sp => ({ name: sp.name as string, canonical_id: sp.canonical_id as string | null, parent: phaseById[sp.phase_id] as string | undefined })))
   return entries.length > 0 ? { entries, phaseTaskMap, parentPhaseMap, rateMap, calcPhases, hintByName, oldToCalc } : null
 }
 

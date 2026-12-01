@@ -123,6 +123,7 @@ import type { CalcStateSnapshot } from '@/lib/calc-snapshot'
 import { openingShape, locateOnPath, clampDist, snapBesideNeighbour, moveWithPanels, panelsAttachedTo, pathLength, nextOpeningRef, hasSwing, wallOpeningTypeFor, planWallOpenings, segmentMiddle, flippedSwing, pointAtDist, resizeOpeningEdge, STRUCTURAL_KIND, type PlacedOpening, type PlacedKind, type WdPlacedOpening, type WallBand } from '@/lib/wall-openings'
 import { cleanOpeningChoice, mullionsFor, panelsFor, openingStyleWords, openingHasGlass, swatchOf, isColoured, isStyledKind } from '@/lib/opening-styles'
 import { isRetiredSubPhase } from '@/lib/retired-subphases'
+import { replacedSubPhaseIds } from '@/lib/ai-calc-first'
 import { KIND_BY_ID as WD_KIND_BY_ID, SWING_LABEL as WD_SWING_LABEL, planOpeningSig, kindInScope, standardSizesFor, type OpeningKind, type WdSwing, type PlanOpening } from '@/lib/wd-units'
 import { buildDragLinks, applyLink, joinCorner, type DragLink } from '@/lib/wall-links'
 import { cornersOf, segmentsFor, snapPoint, anchorsFor, parseTyped, pointAtDistance, rectCornerAt, rotateShape, type SnapResult, type SnapAnchor } from '@/lib/takeoff-snap'
@@ -987,10 +988,14 @@ export default function TakeoffPage() {
   const getAllSubphasesForPhase = useCallback((phaseName: string): PhaseSubphase[] => {
     const phase = boPhases.find(p => p.name === phaseName)
     if (!phase) return []
-    // a retired sub-phase is not offered, unless something in this take-off already uses it (the store of the openings on the plan does not count)
+    // a retired sub-phase, or an old price list a calculator now prices, is not offered unless something in this take-off already uses it (the store of the openings on the plan does not count)
     const inUse = new Set(project.items.filter(it => !it.wdSummary || it.assemblyResult).map(it => it.taskSubphaseId))
+    const replaced = replacedSubPhaseIds(boSubPhases)
+    const isCalc = (c?: string | null) => (c && BUILT_ASSEMBLY_CANON_IDS[c] ? 0 : 1)
     return boSubPhases
-      .filter(sp => sp.phase_id === phase.id && (!isRetiredSubPhase(sp.canonical_id) || inUse.has(sp.id)))
+      .filter(sp => sp.phase_id === phase.id && ((!isRetiredSubPhase(sp.canonical_id) && !replaced.has(sp.id)) || inUse.has(sp.id)))
+      // the calculators come first (so the one a list starts on is a calculator), each group keeping its Back Office order
+      .sort((a, b) => isCalc(a.canonical_id) - isCalc(b.canonical_id))
       .map((sp): PhaseSubphase => ({
         id: sp.id, phase: phaseName, name: sp.name, markupPct: sp.markup_pct,
         tasks: boTasks.filter(t => t.sub_phase_id === sp.id).map(boTaskToPhaseTask),
@@ -1007,6 +1012,12 @@ export default function TakeoffPage() {
   const livePhaseNames: TakeoffPhase[] = boPhases.length > 0
     ? [...boPhases].sort((a, b) => a.display_order - b.display_order).map(p => p.name as TakeoffPhase)
     : [...TAKEOFF_PHASES]
+
+  // an old Demolition list that one of its calculators now prices (see lib/ai-calc-first.ts)
+  function demoReplaced(demoId: string): boolean {
+    const bo = boSubPhases.find(b => b.canonical_id === 'demo-' + demoId)
+    return !!bo && replacedSubPhaseIds(boSubPhases).has(bo.id)
+  }
 
   // Custom demolition subphases (loaded from localStorage on mount)
   const [customDemoSubphases, setCustomDemoSubphases] = useState<DemoSubphase[]>([])
@@ -8015,8 +8026,8 @@ export default function TakeoffPage() {
 
     // Demo
     if ((item.phase === 'Demolition' || (item.phase as string) === 'Site Setup & Demolition') && !item.demoSubphaseId) {
-      // a new line starts on the first sub-phase that has tasks (a calculator entry has none)
-      const _defSub  = liveDemoSubs.find(sb => !sb.calculatorId && sb.tasks.length > 0)
+      // a new line starts on the first sub-phase that has tasks and no calculator for its work; when every one has, on the first calculator
+      const _defSub  = liveDemoSubs.find(sb => !sb.calculatorId && sb.tasks.length > 0 && !demoReplaced(sb.id))
       const _defTask = _defSub?.tasks[0]
       if (_defSub && _defTask) {
       const _q = item.qty > 0 ? item.qty : _defTask.defaultQty
@@ -8130,8 +8141,8 @@ export default function TakeoffPage() {
     if (_phaseHasTasks && !item.taskSubphaseId && !_isBuildupItem) {
       const _ds = _subs[0]; const _dt = _ds?.tasks[0]
       const _dsCanon = _ds ? boSubPhases.find(b => b.id === _ds.id)?.canonical_id : undefined
-      if (_ds && item.phase === 'Decoration' && _dsCanon && BUILT_ASSEMBLY_CANON_IDS[_dsCanon]) {
-        // The first Decoration sub-phase is priced by its calculator: carry it onto the item, with no flat task
+      if (_ds && MARKER_CALC_PHASES.has(item.phase) && _dsCanon && BUILT_ASSEMBLY_CANON_IDS[_dsCanon]) {
+        // The first sub-phase is priced by its calculator: carry it onto the item, with no flat task
         item = { ...item, taskSubphaseId: _ds.id, subPhase: _ds.name }
         saveItemEdit(item)
       } else if (_ds && _dt) {
@@ -8387,6 +8398,8 @@ export default function TakeoffPage() {
 
     // ── 7. Demo data & helpers ─────────────────────────────────────────────
     const allDemoSubs  = (isDemo || isDemoCalc) ? liveDemoSubs : []
+    // what the Construction Type list offers: not an old list a calculator now prices, except the one this item already is
+    const demoChoices  = allDemoSubs.filter(s => !demoReplaced(s.id) || s.id === item.demoSubphaseId)
     const demoSub      = allDemoSubs.find(s => s.id === item.demoSubphaseId) ?? allDemoSubs[0]
     const demoTask     = demoSub?.tasks.find(t => t.id === item.demoTaskId) ?? demoSub?.tasks[0]
     const demoMarkup   = item.demoMarkupPct ?? demoSub?.markupPct ?? 20
@@ -9132,7 +9145,7 @@ export default function TakeoffPage() {
                     if (ns.calculatorId) applyDemoCalc(ns)
                     else applyDemoTask(ns, ns.tasks[0])
                   }}>
-                  {allDemoSubs.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  {demoChoices.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
               <div style={{ marginBottom: 10 }}>
@@ -9159,7 +9172,7 @@ export default function TakeoffPage() {
                     if (ns.calculatorId) applyDemoCalc(ns)
                     else applyDemoTask(ns, ns.tasks[0])
                   }}>
-                  {allDemoSubs.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  {demoChoices.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
               <div style={{ fontSize: 11, color: 'var(--to-muted)', marginBottom: 8 }}>
@@ -10028,7 +10041,7 @@ export default function TakeoffPage() {
                 }}>
                   <div style={{ fontWeight: 600, marginBottom: 4 }}>🧮 {selectedSub?.name}</div>
                   <div style={{ fontSize: 11, color: 'var(--to-muted)' }}>
-                    Priced with its own calculator — there are no tasks to pick. {(activePhase === 'Decoration' || activePhase === 'Tiling & Finishes' || activePhase === 'Windows & Doors') ? 'Draw an area on the plan (it is only a marker), then open the calculator to price it.' : (activePhase === 'Plumbing & Heating' || activePhase === 'Drainage & Services') ? 'Draw a line on the plan (it is only a marker), then open the calculator to price it.' : 'Draw the wall, then open the calculator to price it.'}
+                    Priced with its own calculator — there are no tasks to pick. {(activePhase === 'Decoration' || activePhase === 'Tiling & Finishes' || activePhase === 'Windows & Doors') ? 'Draw an area on the plan (it is only a marker), then open the calculator to price it.' : activePhase === 'Plumbing & Heating' ? 'Draw an area on the plan, then open the calculator to price it. A line drawn without choosing from this list is a pipe run (Pipework Runs).' : activePhase === 'Drainage & Services' ? 'Draw a line on the plan (it is only a marker), then open the calculator to price it.' : 'Draw the wall, then open the calculator to price it.'}
                   </div>
                 </div>
               )}
