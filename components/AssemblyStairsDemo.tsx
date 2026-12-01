@@ -3,8 +3,8 @@
 /**
  * Assembly Calculator — Staircase and balustrade, by staircase (Joinery & Fixtures → Staircase & Balustrade (by staircase)).
  * One card per staircase: its shape (straight, quarter or half turn with a landing or winders, spiral), the floor-to-floor height (which gives the number of risers and the rise), the going and the width, and how it is
- * supplied: a made staircase we fit, built on site by the carpenter, or the client's own. Then its balustrade (timber spindles, glass or stainless rods, newel posts, handrails on the open sides and the wall, guarding along
- * a landing) and, if wanted, the underside boarded in. The rise, going and pitch are checked against Part K. The stairwell opening is priced with the floor; taking out the old staircase is Demolition (Strip-Out by Room).
+ * supplied: a made staircase we fit, built on site by the carpenter, or the client's own. Then its balustrade (timber or chrome spindles, glass with metal posts, frameless or in timber rails, or stainless rods; the handrail
+ * finish; newel posts; a wall handrail; guarding along a landing), with the glass or spindles, the rails and fittings and the wall handrail each supplied by us or the client, and, if wanted, the underside boarded in. The rise, going and pitch are checked against Part K. The stairwell opening is priced with the floor; taking out the old staircase is Demolition (Strip-Out by Room).
  * The engine is lib/stairs-units.ts; the body shared with the tiling calculators is components/TilingCalcFrame.tsx.
  */
 
@@ -12,8 +12,9 @@ import React, { useMemo } from 'react'
 import { useCalcState } from '@/components/calc-state'
 import type { CostedLine } from '@/lib/assembly-calc'
 import {
-  calculateStairs, newStaircase, stairGeometry, STAIR_KINDS, BUILD_LABEL, MATERIAL_LABEL, BAL_LABEL, DEFAULT_STAIR_SITUATIONS, MAX_RISE_MM, MIN_GOING_MM, MAX_PITCH_DEG,
-  type Staircase, type StairResult, type StairKind, type StairBuild, type StairMaterial, type BalStyle,
+  calculateStairs, newStaircase, stairGeometry, STAIR_KINDS, BUILD_LABEL, MATERIAL_LABEL, DEFAULT_STAIR_SITUATIONS, MAX_RISE_MM, MIN_GOING_MM, MAX_PITCH_DEG,
+  BAL_CHOICES, BAL_SUPPLY_NAMES, RAIL_FINISHES, RAIL_FINISH_LABEL, WALL_RAIL_FINISHES, balSupply, railFinishFor, wallFinishFor, postsFor, anyClientSupply,
+  type Staircase, type StairResult, type StairKind, type StairBuild, type StairMaterial, type BalStyle, type RailFinish, type Supply,
 } from '@/lib/stairs-units'
 import { describeStairs, describeStairsShort, type StairsDescriptionInput } from '@/lib/stairs-description'
 import { suggestStairsLabour } from '@/lib/flat-roof-labour'
@@ -30,7 +31,7 @@ interface Props {
 const uid = () => Math.random().toString(36).slice(2, 9)
 const BUILDS = Object.keys(BUILD_LABEL) as StairBuild[]
 const MATERIALS = Object.keys(MATERIAL_LABEL) as StairMaterial[]
-const BALS = Object.keys(BAL_LABEL) as BalStyle[]
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export default function AssemblyStairsDemo({ onClose, onSave, labourTrades = [] }: Props) {
   const ID = 'AssemblyStairsDemo'
@@ -51,8 +52,8 @@ export default function AssemblyStairsDemo({ onClose, onSave, labourTrades = [] 
   const r = result.ok ? result.r : null
 
   const descInput: StairsDescriptionInput | null = r ? {
-    stairs: stairs.map(s => ({ id: s.id, ref: s.ref, location: s.location, parts: r.stairs.find(x => x.stairId === s.id)?.parts ?? [] })).filter(s => s.parts.length > 0),
-    anyClientSupplied: stairs.some(s => s.clientSupplies || s.balClientSupplies),
+    stairs: stairs.map(s => { const sum = r.stairs.find(x => x.stairId === s.id); return { id: s.id, ref: s.ref, location: s.location, parts: sum?.parts ?? [], bal: sum?.bal } }).filter(s => s.parts.length > 0),
+    anyClientSupplied: stairs.some(anyClientSupply),
     occupied: jobSituationId === 'occupied' || stairs.some(s => s.situationId === 'occupied'),
   } : null
 
@@ -87,6 +88,19 @@ export default function AssemblyStairsDemo({ onClose, onSave, labourTrades = [] 
               const g = stairGeometry(s)
               const bad = !spiral && (g.riseMm > MAX_RISE_MM || s.goingMm < MIN_GOING_MM || g.pitchDeg > MAX_PITCH_DEG)
               const supplied = s.clientSupplies
+              const hasBal = s.balSides > 0 || s.landingBalLm > 0
+              const finishes = RAIL_FINISHES[s.balStyle]
+              const names = BAL_SUPPLY_NAMES[s.balStyle]
+              const by = balSupply(s)
+              const supplySelect = (label: string, v: Supply, patch: (x: Supply) => Partial<Staircase>) => (
+                <PropRow label={label}>
+                  <select aria-label={label} value={v} onChange={e => update(s.id, patch(e.target.value as Supply))} style={propInput}>
+                    <option value="us">We supply and fit</option>
+                    <option value="client">Client supplies, we fit</option>
+                  </select>
+                </PropRow>
+              )
+              const runs = [...Array.from({ length: s.balSides }, () => g.rakeM), s.landingBalLm]
               return (
                 <div key={s.id} style={{ background: '#fff', border: '1px solid #bae6fd', borderRadius: 8, padding: 10, marginBottom: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -147,16 +161,38 @@ export default function AssemblyStairsDemo({ onClose, onSave, labourTrades = [] 
                             </select>
                           </PropRow>
                           <PropRow label="Style">
-                            <select value={s.balStyle} onChange={e => update(s.id, { balStyle: e.target.value as BalStyle })} style={propInput}>
-                              {BALS.map(b => <option key={b} value={b}>{BAL_LABEL[b]}</option>)}
+                            <select aria-label="Balustrade style" value={s.balStyle} onChange={e => update(s.id, { balStyle: e.target.value as BalStyle })} style={propInput}>
+                              {BAL_CHOICES.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
                             </select>
                           </PropRow>
                           <PropRow label="Guarding along the landing (m)"><TilingNumInput v={s.landingBalLm} set={n => update(s.id, { landingBalLm: n })} step={0.5} /></PropRow>
+                          {finishes.length > 0 && (
+                            <PropRow label={s.balStyle === 'glass-posts' ? 'Posts, clamps and handrail finish' : 'Handrail finish'}>
+                              <select aria-label="Handrail finish" value={railFinishFor(s) ?? ''} onChange={e => update(s.id, { railFinish: e.target.value as RailFinish })} style={propInput}>
+                                {finishes.map(f => <option key={f} value={f}>{RAIL_FINISH_LABEL[f]}</option>)}
+                              </select>
+                            </PropRow>
+                          )}
+                          {s.balStyle === 'glass-posts' && (
+                            <PropRow label="Posts (blank = worked out)"><TilingAutoInput v={s.postsOverride ?? null} set={n => update(s.id, { postsOverride: n === null ? null : Math.round(n) })} auto={postsFor(runs)} step={1} /></PropRow>
+                          )}
                         </div>
                         <div style={{ marginTop: 6 }}>
                           <TilingCheck label="Handrail on the wall side" on={s.wallHandrail} set={b => update(s.id, { wallHandrail: b })} />
-                          <TilingCheck label="The client supplies the balustrade (we fit only)" on={s.balClientSupplies} set={b => update(s.id, { balClientSupplies: b })} />
                         </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 8, marginTop: 4 }}>
+                          {s.wallHandrail && (
+                            <PropRow label="Wall handrail finish">
+                              <select aria-label="Wall handrail finish" value={wallFinishFor(s)} onChange={e => update(s.id, { wallRailFinish: e.target.value as RailFinish })} style={propInput}>
+                                {WALL_RAIL_FINISHES.map(f => <option key={f} value={f}>{RAIL_FINISH_LABEL[f]}</option>)}
+                              </select>
+                            </PropRow>
+                          )}
+                          {hasBal && supplySelect(`${cap(names.infill)}: supply`, by.infill, x => ({ infillSupply: x }))}
+                          {hasBal && names.rails && supplySelect(`${cap(names.rails)}: supply`, by.rails, x => ({ railSupply: x }))}
+                          {s.wallHandrail && supplySelect('Wall handrail and brackets: supply', by.wall, x => ({ wallRailSupply: x }))}
+                        </div>
+                        <div style={{ fontSize: 10, color: '#94a3b8', margin: '4px 0 2px' }}>Sample prices: change any of them in the breakdown below.</div>
                       </CollapsibleSection>
                       <CollapsibleSection title={`Underside boarded in${s.soffitM2 > 0 ? ' ✓' : ''}`} borderColor="#bae6fd" defaultOpen={s.soffitM2 > 0}>
                         <PropRow label="Area of the underside (m²)"><TilingNumInput v={s.soffitM2} set={n => update(s.id, { soffitM2: n })} step={0.5} /></PropRow>
