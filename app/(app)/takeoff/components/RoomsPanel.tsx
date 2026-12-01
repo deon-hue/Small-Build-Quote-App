@@ -30,6 +30,8 @@ interface Props {
   onDeleteDrawn: (idx: number) => void
   /** see the walls of a room straight on */
   onWallView: (idx: number) => void
+  /** stand in the room in 3D */
+  on3d: (idx: number) => void
   /** the colour a room is shown in on the plan, and a way to change a drawn room's */
   colourOf: (idx: number) => string
   onColour: (idx: number, colour: string) => void
@@ -166,6 +168,7 @@ export default function RoomsPanel(p: Props) {
               Walls round it <strong>{sel.perimeterM.toFixed(2)} m</strong> · wall area {wallArea.toFixed(1)} m² (less {sel.doors} door{sel.doors === 1 ? '' : 's'} and {sel.windows} window{sel.windows === 1 ? '' : 's'})
             </div>
             <button type="button" onClick={() => p.onWallView(p.selectedIdx)} style={{ padding: '7px', fontSize: 12, borderRadius: 5, cursor: 'pointer', border: '1px solid var(--to-border)', background: 'transparent', color: 'var(--to-text)', fontFamily: 'inherit', fontWeight: 600 }}>▥ Wall views of this room</button>
+            <button type="button" onClick={() => p.on3d(p.selectedIdx)} style={{ padding: '7px', fontSize: 12, borderRadius: 5, cursor: 'pointer', border: '1px solid var(--to-border)', background: 'transparent', color: 'var(--to-text)', fontFamily: 'inherit', fontWeight: 600 }}>◳ 3D view of this room</button>
             {p.isDrawn(p.selectedIdx) && <button type="button" onClick={() => p.onDeleteDrawn(p.selectedIdx)} style={{ padding: '5px', fontSize: 11.5, borderRadius: 5, cursor: 'pointer', border: '1px solid #c0392b', background: '#c0392b', color: '#fff', fontFamily: 'inherit' }}>🗑 Delete this drawn room</button>}
             {lab && <button type="button" onClick={() => p.onRemoveName(p.selectedIdx)} style={{ padding: '5px', fontSize: 11.5, borderRadius: 5, cursor: 'pointer', border: '1px solid var(--to-border)', background: 'transparent', color: 'var(--to-text)', fontFamily: 'inherit' }}>Remove the name</button>}
           </div>

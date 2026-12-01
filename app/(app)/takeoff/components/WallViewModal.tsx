@@ -35,6 +35,8 @@ interface Props {
   mpp: number
   onSill: (openingId: string, sillMm: number) => void
   onClose: () => void
+  /** go to the 3D view (of the room this wall is in, when it is in one) */
+  on3d: (entryKey: string) => void
 }
 
 const INK = '#1f2937', DIM = '#475569'
@@ -175,7 +177,7 @@ function MmBox({ value, min, max, onChange, label }: { value: number; min: numbe
   return <input aria-label={label} inputMode="numeric" value={text} onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit() }} style={{ ...field, width: 74 }} />
 }
 
-export default function WallViewModal({ entries, startKey, loading, symbols, openings, mpp, onSill, onClose }: Props) {
+export default function WallViewModal({ entries, startKey, loading, symbols, openings, mpp, onSill, onClose, on3d }: Props) {
   const [key, setKey] = useState<string | null>(null)
   const [dims, setDims] = useState(true)
   const [names, setNames] = useState(false)
@@ -322,6 +324,7 @@ export default function WallViewModal({ entries, startKey, loading, symbols, ope
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <button type="button" style={{ ...btn, background: '#1565c0', borderColor: '#1565c0', color: '#fff', fontWeight: 700 }} onClick={save}>⬇ Save picture</button>
                     <button type="button" style={btn} onClick={copy}>📋 Copy picture</button>
+                    <button type="button" style={btn} onClick={() => on3d(entry.key)}>◳ 3D view{entry.key.startsWith('r:') ? ' of this room' : ''}</button>
                     {said && <span role="status" style={{ fontSize: 12, color: DIM }}>{said}</span>}
                   </div>
                   {windows.length > 0 && (

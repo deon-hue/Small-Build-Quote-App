@@ -26,6 +26,7 @@ import { priceCalculatorHeadless } from '@/components/ai-headless-pricing'
 import { WALL_MAKEUP_TO_SUBPHASE_CANONICAL } from '@/lib/built-assembly-ids'
 import SymbolsPanel from './components/SymbolsPanel'
 import WallViewModal, { type WallViewEntry } from './components/WallViewModal'
+import Room3dModal, { type Room3dEntry } from './components/Room3dModal'
 import { roomFaces, wallNames, makeFace, faceAlong, faceLengthPx, itemsOnFace, openingsOnFace, sideWord, MIN_FACE_M, type FaceOpeningIn } from '@/lib/wall-elevation'
 import { inBox, connectedWalls, moveSelection, deleteSelection, copySelection, setEstimatedSelection, describeSelection, isWallPhase as isWallPhaseName, sameShift, type Selectable } from '@/lib/takeoff-select'
 import { LAYOUT_SYMBOL_BY_ID, layoutShapes, snapSymbol, besideOf, startSize, symbolPlumbPoints, addSymbolKitchens, type PlanSymbol, type SymbolCategory, type SymbolSize } from '@/lib/layout-symbols'
@@ -1071,6 +1072,8 @@ export default function TakeoffPage() {
   const [multi, setMulti] = useState<string[]>([])
   // the wall view (one wall seen straight on): open or not, and what was picked on the plan when it was opened (the wall to start on)
   const [wallView, setWallView] = useState<{ symbolId?: string | null; openingId?: string | null; elementId?: string | null; roomIdx?: number } | null>(null)
+  // the 3D view of a room: open or not, and the room (or the symbol) picked when it was opened
+  const [room3d, setRoom3d] = useState<{ symbolId?: string | null; roomIdx?: number } | null>(null)
   const [selBox, setSelBox] = useState<{ a: TakeoffPoint; b: TakeoffPoint } | null>(null)
   const selSwallow = useRef(false)   // the click that follows a selection gesture does nothing else
   const [panelOpen, setPanelOpen] = useState(true)
@@ -2844,6 +2847,7 @@ export default function TakeoffPage() {
         doubleKitchen={symbolKitchenCount > 0 && kitchenOwn} doubleBathroom={symbolPlumb.length > 0 && plumbOwn}
         shown={viewSymbols} onShow={() => setViewSymbols(true)}
         onWallView={() => openWallView()}
+        on3d={() => openRoom3d()}
       />
     )
   }
@@ -3136,7 +3140,7 @@ export default function TakeoffPage() {
   // ── Rooms made from the walls ─────────────────────────────────────────────
   // Every wall (joined where they meet, at real thickness) and the gap of every door and window is filled in on a fine grid; the enclosed empty space is a room (lib/rooms-from-walls.ts). Names are kept on the sheet.
   const shadeRooms = viewRooms || tool === 'room' || tool === 'plumb' || !!assemblyWindowItemId   // (a calculator being open needs them too)
-  const roomsOn = shadeRooms || viewDimIn || viewRoomSize || tool === 'symbol' || !!wallView || planSymbols.some(q => q.priced) || (plumbPoints.length > 0 && activePhase === 'Plumbing & Heating')                          // the rooms are also needed to write the inside lengths and room sizes
+  const roomsOn = shadeRooms || viewDimIn || viewRoomSize || tool === 'symbol' || !!wallView || !!room3d || planSymbols.some(q => q.priced) || (plumbPoints.length > 0 && activePhase === 'Plumbing & Heating')                          // the rooms are also needed to write the inside lengths and room sizes
   const roomLabels = roomLabelsOf(project)
   // the rooms are worked out a moment after the last change to the walls (not on every mouse move of a drag)
   const [roomTick, setRoomTick] = useState(0)
@@ -3943,6 +3947,7 @@ export default function TakeoffPage() {
         onColour={(i, colour) => { const id = roomData?.rooms[i]?.drawnId; if (id) setProject(p => setRoomShapes(p, roomShapesOf(p).map(s => (s.id === id ? { ...s, colour } : s)))) }}
         onDeleteDrawn={deleteDrawnRoom}
         onWallView={i => openWallView({ roomIdx: i, symbolId: null, openingId: null, elementId: null })}
+        on3d={i => openRoom3d({ roomIdx: i, symbolId: null })}
         coveredDrawn={roomData?.coveredDrawn.length ?? 0}
         onDeleteCovered={deleteCoveredDrawn}
         drawnSize={(() => {
@@ -6366,6 +6371,10 @@ export default function TakeoffPage() {
         if (e.key === 'Escape') setWallView(null)
         return
       }
+      if (room3d) {
+        if (e.key === 'Escape') setRoom3d(null)
+        return
+      }
       if (assemblyWindowItemId) {
         if (e.key === 'Escape') setAssemblyWindowItemId(null)
         return
@@ -7883,6 +7892,58 @@ export default function TakeoffPage() {
       ?? best([...on]) ?? null
   }
 
+  // ── The 3D view of a room (lib/room-scene.ts) ──────────────────────────────────────────────────────────
+  const openRoom3d = (hint: { symbolId?: string | null; roomIdx?: number } = {}) => {
+    setOpenMenu(null); setWallView(null)
+    setRoom3d({ symbolId: selectedSymbolId, roomIdx: selectedRoomIdx, ...hint })
+  }
+
+  /** every room on the showing plan, ready to be built in 3D */
+  function room3dEntries(): Room3dEntry[] {
+    const mpp = project.calibration.mpp
+    if (!(mpp > 0) || !roomData || roomData.sheetId !== viewKey(project)) return []
+    const fit = [...insideFaces().segments, ...partitionFaces().segments]
+    // where there really are walls: both faces of every wall drawn
+    const real: [TakeoffPoint, TakeoffPoint][] = []
+    const walls = elementsOnActiveSheet(project).filter(el => el.phase === 'External Walls' || el.phase === 'Internal Walls & Partitions')
+    for (const el of walls) {
+      const g = wallGeometry(el)
+      if (!g) continue
+      const n = g.closed ? g.path.length : g.path.length - 1
+      for (let k = 0; k < n; k++) {
+        const p = g.path[k], q = g.path[(k + 1) % g.path.length], l = Math.hypot(q.x - p.x, q.y - p.y)
+        if (l < 1e-6) continue
+        for (const off of [g.band.lo, g.band.hi]) {
+          const N = { x: (-(q.y - p.y) / l) * off, y: ((q.x - p.x) / l) * off }
+          real.push([{ x: p.x + N.x, y: p.y + N.y }, { x: q.x + N.x, y: q.y + N.y }])
+        }
+      }
+    }
+    const heights = new Map<number, number>()
+    for (const e of wallViewEntries()) if (e.key.startsWith('r:')) { const i = +e.key.split(':')[1]; heights.set(i, Math.max(heights.get(i) ?? 0, e.heightMm)) }
+    const out: Room3dEntry[] = []
+    roomData.rooms.forEach((room, i) => {
+      const info = roomInfos[i]
+      if (!info) return
+      const faces = roomFaces(room.polygon, fit.length ? fit : real, mpp, 0.08)
+      out.push({ key: `r:${i}`, name: info.name, polygon: room.polygon, faces, wallLines: [...fit, ...real], heightMm: heights.get(i) ?? 2400 })
+    })
+    return out
+  }
+
+  function renderRoom3d() {
+    if (!room3d) return null
+    const mpp = project.calibration.mpp
+    const loading = mpp > 0 && (!roomData || roomData.sheetId !== viewKey(project))
+    const rooms = loading ? [] : room3dEntries()
+    // start in the room picked, else the room the picked symbol stands in, else the room with the most in it
+    const sym = room3d.symbolId ? symbolsShowing.find(q => q.id === room3d.symbolId) : undefined
+    const at = (q: { x: number; y: number }) => (roomData ? roomIndexAt(roomData.rooms, q) : -1)
+    const counts = rooms.map((_, i) => symbolsShowing.filter(q => at(q) === i).length)
+    const start = sym && at(sym) >= 0 ? at(sym) : room3d.roomIdx !== undefined && room3d.roomIdx >= 0 ? room3d.roomIdx : counts.indexOf(Math.max(0, ...counts))
+    return <Room3dModal rooms={rooms} startKey={`r:${Math.max(0, start)}`} loading={loading} symbols={symbolsShowing} openings={wallViewOpenings()} mpp={mpp} onClose={() => setRoom3d(null)} />
+  }
+
   function renderWallView() {
     if (!wallView) return null
     const mpp = project.calibration.mpp
@@ -7895,6 +7956,7 @@ export default function TakeoffPage() {
         symbols={symbolsShowing} openings={openings} mpp={mpp}
         onSill={(id, sillMm) => changePlaced(list => list.map(o => (o.id === id ? { ...o, sillMm } : o)))}
         onClose={() => setWallView(null)}
+        on3d={key => openRoom3d({ symbolId: null, roomIdx: key.startsWith('r:') ? +key.split(':')[1] : -1 })}
       />
     )
   }
@@ -10646,6 +10708,7 @@ export default function TakeoffPage() {
         return (
           <>
             <button className={cls} data-tip="Wall view: see a wall straight on, with its doors, windows and symbols" aria-label="Wall view" onClick={() => openWallView()} style={ibx(tb, 'Wall view', !!wallView)}>▥{lab(tb, 'Wall view')}</button>
+            <button className={cls} data-tip="3D view: stand in a room and look round it, then save the picture" aria-label="3D view" onClick={() => openRoom3d()} style={ibx(tb, '3D view', !!room3d)}>◳{lab(tb, '3D view')}</button>
             <div data-menu style={{ position: 'relative' }}>
               <button className={cls} data-tip="Select several: everything, all walls, joined walls (Shift-click or Shift-drag a box on the plan)" aria-label="Select several" onClick={() => setOpenMenu(m => (m === 'select' ? null : 'select'))} style={ibStyle(openMenu === 'select' || multi.length > 0)}>⬚</button>
               {openMenu === 'select' && (() => {
@@ -12045,6 +12108,7 @@ export default function TakeoffPage() {
         </div>
       )}
       {renderWallView()}
+      {renderRoom3d()}
 
       <ClientFilePicker open={filePickerOpen} onClose={() => setFilePickerOpen(false)} takeoffClient={{ id: project.clientId || project.client?.id, name: project.client?.name, email: project.client?.email, phone: project.client?.phone }}
         onPick={file => { setFilePickerOpen(false); loadPlanFile(file) }} />
