@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T13:00:00+00:00',
+    title: 'Updating a scope of works now removes an exclusion you have just added the work for',
+    detail: 'If a scope said something was "Not included" (or excluded, or by others) and you then asked the AI scope writer to add that work, the exclusion used to stay, so the scope said both. The writer is now told to take that item out of the exclusions (and to put it in the works), and the other way round if you exclude something. It also now works from the text that is in the scope box at that moment, so anything you typed or deleted by hand yourself is no longer undone when you ask for a change.',
+  },
+  {
     at: '2026-12-03T11:00:00+00:00',
     title: 'A clear Remove button in every room-by-room calculator',
     detail: 'Taking a room, kitchen, staircase, run, opening, wall or other card off a calculator used to be a tiny red ×. It is now a labelled Remove button (Remove room, Remove kitchen, and so on) in the Plumbing, Decoration, Plastering, Strip-Out, Tiling, Skirtings, Kitchen, Staircase, Fitted Furniture, Second Fix, Windows and Doors, Underfloor Heating, Render, Wall Insulation, Drainage, Structural and Steel calculators and the rest. In Plumbing, a room that follows fittings placed on the Take-off plan used to come straight back when you removed it; now it stays off, with a "put back" note under Rooms.',

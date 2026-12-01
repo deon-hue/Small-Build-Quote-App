@@ -54,6 +54,11 @@ interface Props {
    * and offers to add/change/expand rather than starting from scratch.
    */
   initialScope?: string
+  /**
+   * The scope text as it is NOW in the quote's scope box (including anything typed in it by hand).
+   * The AI refines THIS, not its own last reply, so hand edits (an exclusion deleted, a line reworded) are never undone.
+   */
+  liveScope?: string
   /** The estimate is being built from the scope right now: the Build Estimate buttons say so and cannot be pressed again */
   building?: boolean
   /** Called with the quote's saved files whenever the chat adds one, so the page's own Attachments list stays in step */
@@ -192,7 +197,7 @@ const MAX_TOTAL_BASE64 = 4 * 1024 * 1024        // 4MB total base64 payload ceil
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export default function ScopeChat({ quoteId, jobType, address, phases, onInsert, onClose, onBuildEstimate, embedded = false, initialScope, building = false, onFilesChanged, customer, leadId, floating = false, onFloatingChange }: Props) {
+export default function ScopeChat({ quoteId, jobType, address, phases, onInsert, onClose, onBuildEstimate, embedded = false, initialScope, liveScope, building = false, onFilesChanged, customer, leadId, floating = false, onFloatingChange }: Props) {
   const supabase = createClient()
   // Files are saved against the quote (its real id, or a per-session draft key that is linked to the quote when it is saved). Never the shared literal 'draft'.
   const [localKey] = useState(() => 'draft-' + Math.random().toString(36).slice(2, 10))
@@ -489,7 +494,7 @@ export default function ScopeChat({ quoteId, jobType, address, phases, onInsert,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: updated,
-          context: { jobType, address, phases, existingScope: latestScope || initialScope || undefined },
+          context: { jobType, address, phases, existingScope: (liveScope !== undefined ? liveScope.trim() : (initialScope?.trim() || latestScope || '')) || undefined },
           // rawInput is the plain text only — the API never sees "📎 filename.pdf"
           rawInput: textInput,
           attachments: currentAttachments.map(a => ({

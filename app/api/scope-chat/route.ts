@@ -38,7 +38,9 @@ export async function POST(req: NextRequest) {
 
   // ── Existing scope block ───────────────────────────────────────────────────
   const existingScopeBlock = existingScope?.trim()
-    ? `\n\nEXISTING SCOPE OF WORKS (already saved on this quote — the user wants to update or extend it):\n"""\n${existingScope.trim()}\n"""\n\nINSTRUCTIONS FOR REFINEMENT: Rewrite the scope to incorporate the user's requested changes. Output a completely new, single, unified scope that integrates the updates. Do NOT include the old scope text, do NOT list changes separately, do NOT repeat sections. Output ONLY the new complete scope text within [SCOPE] tags.`
+    ? `\n\nEXISTING SCOPE OF WORKS (already saved on this quote — the user wants to update or extend it):\n"""\n${existingScope.trim()}\n"""\n\nINSTRUCTIONS FOR REFINEMENT: Rewrite the scope to incorporate the user's requested changes. Output a completely new, single, unified scope that integrates the updates. Do NOT include the old scope text, do NOT list changes separately, do NOT repeat sections. Output ONLY the new complete scope text within [SCOPE] tags.
+
+EXCLUSIONS MUST AGREE WITH THE WORK: the existing scope may say that something is excluded or not included (a line such as "Not included: ...", an "Exclusions" heading or paragraph, "excluding ...", "by others", "client to arrange", "client-supplied", or "(provisional sum)" wording). When the user asks to add, include or price something that appears there, REMOVE it from the exclusions (or take the "excluded" / "by others" / "client to arrange" wording off that item), write it into the works under the right heading, and never leave a scope that both includes and excludes the same thing. Remove the exclusions line or heading altogether if nothing is left in it. Keep every other exclusion exactly as it was. The same applies the other way: if the user asks to exclude something that is in the works, take it out of the works and list it as not included.`
     : ''
 
   // ── System prompt ─────────────────────────────────────────────────────────

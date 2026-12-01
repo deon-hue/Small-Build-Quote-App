@@ -511,6 +511,7 @@ export default function QuickQuotePage() {
           jobType={jobType}
           address={custAddr}
           phases={[]}
+          liveScope={scope}
           onInsert={text => {
             setScope(text)
             setScopeGenerated(true)
