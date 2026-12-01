@@ -426,6 +426,7 @@ export default function AIScopeWorkspace({
             jobType={config.label}
             address=""
             phases={[]}
+            liveScope={scopeText}
             onInsert={text => { setScopeText(text); onScopeChange(text) }}
             onClose={() => {/* no-op in embedded mode */}}
             building={generating}

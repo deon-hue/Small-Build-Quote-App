@@ -2637,6 +2637,7 @@ export default function NewQuotePage() {
           onClose={() => setShowScopeChat(false)}
           onBuildEstimate={handleBuildEstimate}
           initialScope={scope || undefined}
+          liveScope={scope}
         />
       )}
 
