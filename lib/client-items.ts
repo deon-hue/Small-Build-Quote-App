@@ -4,6 +4,18 @@
 // So in anything a client sees, the profit rows are folded into the other rows pro rata (the phase total does not change) and calculator cost notes are dropped.
 // The builder's own screens are untouched and still show the profit row. Pure, so it can be tested.
 
+/** What a sub-phase is called to a client. Back Office names the calculator versions of a sub-phase "... (calculator)", and a take-off sent into a quote that already has a sub-phase of the same name marks
+ * it "... (from take-off)": both are for the builder, who needs to tell them apart, never for the client. Only a trailing mark is taken off; any other brackets ("(by room)") stay. */
+export const clientPhaseName = (name: string): string => {
+  let out = name
+  for (;;) {
+    const next = out.replace(/\s*\((calculator|from take-?off)\)\s*$/i, '')
+    if (next === out) break
+    out = next
+  }
+  return out.trim() || name
+}
+
 export const isProfitRow = (i: { desc?: string }): boolean => /^profit \(\d+(\.\d+)?%\)$/i.test((i.desc ?? '').trim())
 
 /** A note written by a calculator: "110 nr @ £0.80/nr", optionally "(10% waste)". Hand-typed notes are never matched. */

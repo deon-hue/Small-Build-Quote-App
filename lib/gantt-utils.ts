@@ -1,3 +1,4 @@
+import { clientPhaseName } from './client-items'
 import type { QuotePhase, GanttPhase, GanttState, Job } from './types'
 
 /** Strip "Phase N – " or "Phase N - " prefixes from group header labels. */
@@ -76,7 +77,7 @@ export function buildGanttFromQuote(
       const phaseDur = tasks.length > 0 ? tasks.length * TASK_DAYS : PHASE_DAYS
       rows.push({
         id: phaseId,
-        label: qp.phase,
+        label: clientPhaseName(qp.phase),
         level: 1,
         parentId: groupId,
         startDay: phaseStart,

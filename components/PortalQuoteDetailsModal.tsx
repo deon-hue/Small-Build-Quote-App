@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { calcItemSell, calcPhaseSell, fmt, phaseMarkup, quoteDiscount } from '@/lib/utils'
 import { clientRows } from '@/lib/client-items'
 import { clientPhaseRows } from '@/lib/client-phase-groups'
+import { clientPhaseName } from '@/lib/client-items'
 import type { Quote } from '@/lib/types'
 import QuoteCommentsSection from './QuoteCommentsSection'
 import PortalQuoteAttachments from './PortalQuoteAttachments'
@@ -558,7 +559,7 @@ export default function PortalQuoteDetailsModal({
             <QuoteCommentsSection
               quoteId={quote.id}
               isPortalView={true}
-              phases={quote.phases.map(p => p.phase)}
+              phases={quote.phases.map(p => clientPhaseName(p.phase))}
               customerName={quote.customer.name}
               askAbout={askAbout}
             />

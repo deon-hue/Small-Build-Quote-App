@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-02T18:00:00+00:00',
+    title: 'Clients no longer see "(calculator)" or "(from take-off)" on a phase',
+    detail: 'Some sub-phase names carry a mark for you: "(calculator)" on the Demolition calculators, and "(from take-off)" when a take-off is sent into a quote that already has a sub-phase of that name. Your client now sees the name without the mark, on the quote (online, PDF, portal and print), the contract schedule, the payment plan, the build plan and invoices made from the quote. You still see the mark on your own screens.',
+  },
+  {
     at: '2026-12-02T15:00:00+00:00',
     title: 'Taking out an old balustrade in Strip-Out by Room',
     detail: 'Strip-Out by Room has a new item, "Old balustrade or handrail taken out", counted in metres. Use it where the stairs stay and only the balustrade is being replaced. A staircase taken out already includes its balustrade, so do not count both. The hours and waste are samples to check against your own jobs. Also fixed: the strip-out wording no longer says "take out 1 window taken out".',
