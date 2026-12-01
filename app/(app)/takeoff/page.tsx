@@ -25,6 +25,7 @@ import { BUILT_ASSEMBLY_CANON_IDS, type AssemblyRenderOpts } from '@/lib/built-a
 import { priceCalculatorHeadless } from '@/components/ai-headless-pricing'
 import { WALL_MAKEUP_TO_SUBPHASE_CANONICAL } from '@/lib/built-assembly-ids'
 import SymbolsPanel from './components/SymbolsPanel'
+import { inBox, connectedWalls, moveSelection, deleteSelection, copySelection, setEstimatedSelection, describeSelection, isWallPhase as isWallPhaseName, sameShift, type Selectable } from '@/lib/takeoff-select'
 import { LAYOUT_SYMBOL_BY_ID, layoutShapes, snapSymbol, besideOf, startSize, symbolPlumbPoints, addSymbolKitchens, type PlanSymbol, type SymbolCategory, type SymbolSize } from '@/lib/layout-symbols'
 import AssemblyItemPanel from './components/AssemblyWindow'
 import TakeoffPrintDialog, { DEFAULT_PRINT_OPTIONS, type PrintOptions, type PrintBuilt } from './components/TakeoffPrintDialog'
@@ -1062,7 +1063,11 @@ export default function TakeoffPage() {
   const [viewGhost, setViewGhost] = useState(true)
   const [levelMenuOpen, setLevelMenuOpen] = useState(false)
   // the toolbar's drop-down menus (one open at a time; a click anywhere else closes it) and whether the side panel (schedule / properties) is shown
-  const [openMenu, setOpenMenu] = useState<null | 'phase' | 'more' | 'file' | 'view' | 'clear'>(null)
+  const [openMenu, setOpenMenu] = useState<null | 'phase' | 'more' | 'file' | 'view' | 'clear' | 'select'>(null)
+  // several things selected at once (keys "kind:id", lib/takeoff-select.ts), and the box being dragged round some
+  const [multi, setMulti] = useState<string[]>([])
+  const [selBox, setSelBox] = useState<{ a: TakeoffPoint; b: TakeoffPoint } | null>(null)
+  const selSwallow = useRef(false)   // the click that follows a selection gesture does nothing else
   const [panelOpen, setPanelOpen] = useState(true)
   // a tablet: the Menu sheet (every toolbar) and the pull-out Schedule / Properties panel, both closed to start so the drawing has the screen
   const [tabMenu, setTabMenu] = useState(false)
@@ -2824,7 +2829,7 @@ export default function TakeoffPage() {
       const chosen = !ghost && s.id === selectedSymbolId
       const pad = 5 / zoom / per10
       return (
-        <g key={s.id} {...(ghost ? { 'data-print-hide': '1' } : { 'data-symbol-on-plan': s.typeId })} opacity={ghost ? 0.5 : 1}
+        <g key={s.id} {...(ghost ? { 'data-print-hide': '1' } : { 'data-symbol-on-plan': s.typeId, 'data-sel': 'sym:' + s.id })} opacity={ghost ? 0.5 : 1}
           transform={`translate(${s.x} ${s.y}) rotate(${s.rot}) scale(${s.mirrored ? -per10 : per10} ${per10})`}
           style={{ cursor: live && !ghost ? 'move' : 'inherit', pointerEvents: live && !ghost ? undefined : 'none' }}
           onMouseDown={ghost ? undefined : ev => startSymbolDrag(ev, s.id)} onClick={ghost ? undefined : eat}>
@@ -3450,6 +3455,12 @@ export default function TakeoffPage() {
     followRef.current = now
     // another take-off, sheet or level, or outlines that changed some other way (a take-off loaded from the account): nothing to follow
     if (!prev || prev.key !== key || !prev.seen.has(sig) || !(mpp > 0)) return
+    // every wall moved by the same amount (the whole building dragged or nudged): the room names go with it
+    const all = sameShift(prev.walls, walls)
+    if (all) setProject(p => {
+      const shapes = roomShapesOf(p)
+      return setRoomLabels(p, roomLabelsOf(p).map(l => (shapes.some(s => pointInPolygon(l, s.points)) ? l : { ...l, x: l.x + all.x, y: l.y + all.y })))
+    })
     const moved = (p: typeof project) => {
       const shapes = roomShapesOf(p), edges = roomEdgesOf(p)
       if (shapes.length + edges.length === 0) return null
@@ -4244,7 +4255,7 @@ export default function TakeoffPage() {
       const shape = g ? openingShape(g.path, g.closed, steel ? { ...o, beams: steel.beams, posts: steel.posts, postRole: steel.postRole } : { ...o, mullions: o.style ? mullionsFor(o.kind, o.style) : undefined, panels: o.style ? panelsFor(o.kind, o.style) : undefined }, mpp, g.band, sw(10)) : null
       if (!shape) return null
       return (
-        <g key={'op-' + o.id} opacity={o.notEstimated ? 0.55 : 1} onMouseDown={ev => startOpeningDrag(ev, o)} onClick={ev => { if (tool === 'select') ev.stopPropagation() }}
+        <g key={'op-' + o.id} data-sel={'op:' + o.id} opacity={o.notEstimated ? 0.55 : 1} onMouseDown={ev => startOpeningDrag(ev, o)} onClick={ev => { if (tool === 'select') ev.stopPropagation() }}
           style={{ cursor: tool === 'select' ? 'move' : 'inherit', pointerEvents: tool === 'select' ? undefined : 'none', filter: o.notEstimated ? 'grayscale(1)' : undefined }}>
           {draw(shape, colourOf(o.kind), 'd', o.kind === STRUCTURAL_KIND ? `${o.ref} · ${(o.widthMm / 1000).toFixed(2)}m${steel?.section ? ' · ' + steel.section : ''}` : o.id === selectedOpeningId ? `${o.ref} · ${o.widthMm}mm` : o.ref, o.id === selectedOpeningId)}
           <polygon points={shape.gap.map(q => q.x + ',' + q.y).join(' ')} fill="rgba(0,0,0,0.001)" stroke="none" />
@@ -4649,26 +4660,7 @@ export default function TakeoffPage() {
   // ── Select element ─────────────────────────────────────────────────────────
   function selectElement(el: DrawnElement) {
     if (tool !== 'select') return
-    // Shift-click a second wall while one is selected: offer to join them (the selection stays on the first)
-    if (shiftHeld && selectedId && selectedId !== el.id) {
-      const A = project.elements.find(e => e.id === selectedId)
-      const isWall = (x?: DrawnElement) => !!x && (x.phase === 'External Walls' || x.phase === 'Internal Walls & Partitions')
-      if (isWall(A) && isWall(el)) {
-        if (A!.type !== 'line' || el.type !== 'line') { showToast('A rectangle or polygon wall cannot be joined as one: select it and press "Split into separate walls" first'); return }
-        // the two sides, one on each wall, that come nearest each other: the end of one to the body of the other (a T) or end to end (a corner)
-        const segDist = (p: TakeoffPoint, a0: TakeoffPoint, a1: TakeoffPoint) => {
-          const dx = a1.x - a0.x, dy = a1.y - a0.y, l2 = dx * dx + dy * dy
-          const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a0.x) * dx + (p.y - a0.y) * dy) / l2))
-          return Math.hypot(p.x - (a0.x + t * dx), p.y - (a0.y + t * dy))
-        }
-        let best: { aIdx: number; bIdx: number; d: number } | null = null
-        for (let i = 0; i < A!.points.length - 1; i++) for (let j = 0; j < el.points.length - 1; j++) {
-          const d = Math.min(segDist(el.points[j], A!.points[i], A!.points[i + 1]), segDist(el.points[j + 1], A!.points[i], A!.points[i + 1]), segDist(A!.points[i], el.points[j], el.points[j + 1]), segDist(A!.points[i + 1], el.points[j], el.points[j + 1]))
-          if (!best || d < best.d) best = { aIdx: i, bIdx: j, d }
-        }
-        if (best) { setJoinPair({ aId: A!.id, aIdx: best.aIdx, bId: el.id, bIdx: best.bIdx }); showToast('Two walls picked: press Join to meet them at the corner'); return }
-      }
-    }
+    setMulti([])
     setJoinPair(null)
     setSelectedOpeningId(null)
     setSelectedId(el.id)
@@ -4890,6 +4882,7 @@ export default function TakeoffPage() {
     if (!keepSelection) { setSelectedId(null); setEditingElement(null); setEditingItem(null) }
     setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setSelectedOpeningId(null)
+    setMulti([])
     setSelectedEdgeId(null)
     setSelectedRoomPt(null)
     setDrawPoints([])
@@ -5976,6 +5969,7 @@ export default function TakeoffPage() {
   }
   function restoreDrawings(snap: { elements: DrawnElement[]; items: TakeoffItem[] }) {
     setProject(p => ({ ...p, elements: snap.elements, items: snap.items }))
+    setMulti([]); setJoinPair(null)
     setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
     setHistoryTick(t => t + 1)
   }
@@ -5999,6 +5993,7 @@ export default function TakeoffPage() {
     if (!(mpp > 0)) return false
     const d = mm / (mpp * 1000)
     const ux = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, uy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0
+    if (multiThings.length) { nudgeSelection(ux * d, uy * d); return true }
     if (selectedSymbol) {
       patchSymbol(selectedSymbol.id, { x: selectedSymbol.x + ux * d, y: selectedSymbol.y + uy * d })
       return true
@@ -6095,6 +6090,232 @@ export default function TakeoffPage() {
   // picking a drawing or a placed opening lets go of a picked electrical point (so Delete takes away only what is picked)
   useEffect(() => { if (selectedId || selectedOpeningId) { setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null) } }, [selectedId, selectedOpeningId])
 
+  // ── Selecting several things (lib/takeoff-select.ts): Shift-click, a Shift-dragged box, the Select menu or Ctrl+A ───────────────
+  /** everything on the showing sheet and level that can be picked (hidden phases and hidden symbols are left out) */
+  function selectables(): Selectable[] {
+    const out: Selectable[] = []
+    const shown = (ph: string) => !hiddenPhases.has(ph as TakeoffPhase)
+    const mpp = project.calibration.mpp
+    const here = (x: { sheetId?: string; levelId?: string }) => onActiveSheet(x, project) && onActiveLevel(x, project)
+    const els = elementsOnActiveSheet(project).filter(el => shown(el.phase))
+    for (const el of els) {
+      const it = project.items.find(i => i.elementId === el.id)
+      out.push({ key: 'el:' + el.id, kind: 'el', id: el.id, points: el.type === 'rect' ? cornersOf(el) : el.points, closed: el.type !== 'line', phase: el.phase, type: ['el', el.phase, it?.taskSubphaseId ?? it?.floorMakeupId ?? it?.demoSubphaseId ?? ''].join('|') })
+    }
+    for (const o of livePlaced) {
+      const wall = els.find(e => e.id === o.wallId)
+      const phase = o.kind === STRUCTURAL_KIND ? 'Structural Frame' : 'Windows & Doors'
+      const g = wall && shown(phase) ? wallGeometry(wall) : null
+      const at = g ? pointAtDist(g.path, g.closed, o.distPx) : null
+      if (!at || !(mpp > 0)) continue
+      const half = o.widthMm / 2000 / mpp
+      out.push({ key: 'op:' + o.id, kind: 'op', id: o.id, points: [{ x: at.x - at.tx * half, y: at.y - at.ty * half }, { x: at.x + at.tx * half, y: at.y + at.ty * half }], phase, type: 'op|' + o.kind })
+    }
+    if (viewSymbols && mpp > 0) for (const s of symbolsShowing) {
+      const w = s.widthMm / 2000 / mpp, d = s.depthMm / 2000 / mpp, r = (s.rot * Math.PI) / 180, c = Math.cos(r), n = Math.sin(r)
+      out.push({ key: 'sym:' + s.id, kind: 'sym', id: s.id, points: [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, y]) => ({ x: s.x + x * c - y * n, y: s.y + x * n + y * c })), closed: true, phase: 'Joinery & Fixtures', type: 'sym|' + s.typeId })
+    }
+    const point = (kind: Selectable['kind'], q: { id: string; x: number; y: number }, phase: string, type: string) => out.push({ key: kind + ':' + q.id, kind, id: q.id, points: [{ x: q.x, y: q.y }], phase, type: kind + '|' + type })
+    if (shown('Electrics')) for (const q of electricPoints.filter(here)) point('elec', q, 'Electrics', q.typeId)
+    if (shown('Plumbing & Heating')) {
+      for (const q of plumbPoints.filter(here)) point('plumb', q, 'Plumbing & Heating', q.typeId)
+      for (const q of plumbPipesShowing) out.push({ key: 'pipe:' + q.id, kind: 'pipe', id: q.id, points: q.points, phase: 'Plumbing & Heating', type: 'pipe' })
+    }
+    if (shown('Drainage & Services')) for (const q of drainShowing) point('drain', q, 'Drainage & Services', q.kind)
+    if (shown('Joinery & Fixtures')) {
+      for (const q of kitchenRunsShowing) out.push({ key: 'krun:' + q.id, kind: 'krun', id: q.id, points: q.points, phase: 'Joinery & Fixtures', type: 'krun|' + q.type })
+      for (const q of kitchenPointsShowing) point('kpt', q, 'Joinery & Fixtures', q.kind)
+    }
+    return out
+  }
+  const multiThings: Selectable[] = multi.length ? selectables().filter(t => multi.includes(t.key)) : []
+
+  /** the one thing picked the ordinary way, as a key */
+  function singleKey(): string[] {
+    const k = selectedId ? 'el:' + selectedId : selectedOpeningId ? 'op:' + selectedOpeningId : selectedSymbolId ? 'sym:' + selectedSymbolId : selectedElectricPointId ? 'elec:' + selectedElectricPointId
+      : selectedPlumbPointId ? 'plumb:' + selectedPlumbPointId : selectedPlumbPipeId ? 'pipe:' + selectedPlumbPipeId : selectedDrainPointId ? 'drain:' + selectedDrainPointId
+      : selectedKitchenId ? (kitchenRuns.some(r => r.id === selectedKitchenId) ? 'krun:' : 'kpt:') + selectedKitchenId : null
+    return k ? [k] : []
+  }
+
+  /** the two sides, one on each wall, that come nearest each other: the end of one to the body of the other (a T) or end to end (a corner) */
+  function joinSides(A: DrawnElement, B: DrawnElement): { aId: string; aIdx: number; bId: string; bIdx: number } | null {
+    if (A.type !== 'line' || B.type !== 'line') { showToast('A rectangle or polygon wall cannot be joined as one: select it and press "Split into separate walls" first'); return null }
+    const segDist = (p: TakeoffPoint, a0: TakeoffPoint, a1: TakeoffPoint) => {
+      const dx = a1.x - a0.x, dy = a1.y - a0.y, l2 = dx * dx + dy * dy
+      const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a0.x) * dx + (p.y - a0.y) * dy) / l2))
+      return Math.hypot(p.x - (a0.x + t * dx), p.y - (a0.y + t * dy))
+    }
+    let best: { aIdx: number; bIdx: number; d: number } | null = null
+    for (let i = 0; i < A.points.length - 1; i++) for (let j = 0; j < B.points.length - 1; j++) {
+      const d = Math.min(segDist(B.points[j], A.points[i], A.points[i + 1]), segDist(B.points[j + 1], A.points[i], A.points[i + 1]), segDist(A.points[i], B.points[j], B.points[j + 1]), segDist(A.points[i + 1], B.points[j], B.points[j + 1]))
+      if (!best || d < best.d) best = { aIdx: i, bIdx: j, d }
+    }
+    return best ? { aId: A.id, aIdx: best.aIdx, bId: B.id, bIdx: best.bIdx } : null
+  }
+
+  /** Selects these things (and nothing picked the ordinary way). Two walls on their own are also offered Join. */
+  function setSelection(keys: string[]) {
+    const next = Array.from(new Set(keys))
+    setSelectedId(null); setEditingElement(null); setEditingItem(null); setSelectedOpeningId(null); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null)
+    setMulti(next)
+    if (tool !== 'select') setTool('select')
+    const pair = next.length === 2 ? next.map(k => project.elements.find(e => 'el:' + e.id === k)) : []
+    setJoinPair(pair[0] && pair[1] && isWallPhaseName(pair[0].phase) && isWallPhaseName(pair[1].phase) ? joinSides(pair[0], pair[1]) : null)
+  }
+
+  /** where a mouse event is on the plan, using the view as it was when a gesture began */
+  function planPointer() {
+    const rect = svgRef.current!.getBoundingClientRect(), pan = panOffset, z = zoom
+    return (ev: { clientX: number; clientY: number }) => ({ x: (ev.clientX - rect.left - pan.x) / z, y: (ev.clientY - rect.top - pan.y) / z })
+  }
+  const gestureDone = () => { hasPannedRef.current = false; setTimeout(() => { selSwallow.current = false }, 0) }
+
+  const withLinks = (p: TakeoffProject, links: DragLink[], dx: number, dy: number): TakeoffProject => (links.length === 0 ? p : { ...p, elements: p.elements.map(e => {
+    const mine = links.filter(l => l.elId === e.id)
+    if (mine.length === 0) return e
+    const pts = e.points.map(q => ({ ...q }))
+    for (const l of mine) if (pts[l.k]) pts[l.k] = applyLink(l, dx, dy)
+    return { ...e, points: pts }
+  }) })
+  /** the walls joined to the selected ones (but not selected themselves) stretch with them, as when one wall is dragged */
+  function selectionLinks(alt: boolean): { links: DragLink[]; moved: string[] } {
+    const ids = new Set(multiThings.filter(t => t.kind === 'el').map(t => t.id))
+    const links = project.elements.filter(e => ids.has(e.id)).flatMap(e => linksForDrag(e, undefined, alt)).filter(l => !ids.has(l.elId))
+    return { links, moved: [...ids, ...links.map(l => l.elId)] }
+  }
+  const remeasure = (p: TakeoffProject, ids: string[]): TakeoffProject => (ids.length ? { ...p, items: recalcItemsForMpp(p.items, p.elements, p.calibration.mpp, new Set(ids)) } : p)
+
+  function nudgeSelection(dx: number, dy: number) {
+    const keys = new Set(multiThings.map(t => t.key)), { links, moved } = selectionLinks(false)
+    setProject(p => remeasure(withLinks(moveSelection(p, keys, dx, dy), links, dx, dy), moved))
+  }
+
+  function startGroupDrag(e: React.MouseEvent) {
+    const keys = new Set(multiThings.map(t => t.key)), { links, moved } = selectionLinks(e.altKey)
+    const at = planPointer(), start = at(e), z = zoom
+    let last = { x: 0, y: 0 }, going = false
+    const move = (ev: MouseEvent) => {
+      const now = at(ev), dx = now.x - start.x, dy = now.y - start.y
+      if (!going && Math.hypot(dx, dy) * z < 3) return   // a click is not a move
+      going = true
+      const sx = dx - last.x, sy = dy - last.y
+      last = { x: dx, y: dy }
+      setProject(p => withLinks(moveSelection(p, keys, sx, sy), links, dx, dy))
+    }
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); if (going) setProject(p => remeasure(p, moved)); gestureDone() }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  function startSelectBox(e: React.MouseEvent, had: string[]) {
+    const at = planPointer(), a = at(e), z = zoom, list = selectables()
+    let b = a
+    const move = (ev: MouseEvent) => { b = at(ev); setSelBox({ a, b }) }
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up)
+      setSelBox(null)
+      if (Math.hypot(b.x - a.x, b.y - a.y) * z >= 4) {
+        const got = inBox(list, a, b)
+        setSelection([...had, ...got])
+        if (got.length === 0) showToast('Nothing was wholly inside the box')
+      }
+      gestureDone()
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  /** Seen before anything else on the plan: Shift picks several, and pressing on something already selected drags them all. */
+  function selectMouseDown(e: React.MouseEvent) {
+    if (tool !== 'select' || e.button !== 0 || spaceHeld || calibDrawing) return
+    const hit = (e.target as Element).closest('[data-sel]')?.getAttribute('data-sel') ?? null
+    if (!hit && (e.target as Element).tagName === 'circle') return   // a corner handle: it is dragged as before, Shift or not
+    if (e.shiftKey || shiftHeld) {
+      e.stopPropagation(); e.preventDefault(); selSwallow.current = true
+      const had = multi.length ? multi : singleKey()
+      if (hit) { setSelection(had.includes(hit) ? had.filter(k => k !== hit) : [...had, hit]); gestureOnUp() } else startSelectBox(e, had)
+      return
+    }
+    if (hit && multi.includes(hit)) { e.stopPropagation(); e.preventDefault(); selSwallow.current = true; startGroupDrag(e); return }
+    if (multi.length) { setMulti([]); setJoinPair(null) }
+  }
+  function gestureOnUp() {
+    const up = () => { window.removeEventListener('mouseup', up); gestureDone() }
+    window.addEventListener('mouseup', up)
+  }
+  /** Shift and double-click a wall: that wall and every wall joined to it */
+  function selectDoubleClick(e: React.MouseEvent) {
+    if (tool !== 'select' || !(e.shiftKey || shiftHeld)) return
+    const hit = (e.target as Element).closest('[data-sel]')?.getAttribute('data-sel') ?? ''
+    if (!hit.startsWith('el:')) return
+    e.stopPropagation()
+    selectJoined(hit.slice(3))
+  }
+  function selectJoined(wallId: string) {
+    const mpp = project.calibration.mpp
+    const walls = wallsOnSheet().map(el => ({ id: el.id, points: el.type === 'rect' ? cornersOf(el) : el.points, closed: el.type !== 'line', phase: el.phase }))
+    const ids = connectedWalls(walls, wallId, mpp > 0 ? Math.max(3, 0.15 / mpp) : 3)
+    if (ids.length === 0) { showToast('Pick a wall first'); return }
+    setSelection(ids.map(i => 'el:' + i))
+  }
+  function selectBy(match: (t: Selectable) => boolean, none: string) {
+    const keys = selectables().filter(match).map(t => t.key)
+    if (keys.length === 0) { showToast(none); return }
+    setSelection(keys)
+  }
+
+  /** the doors and windows are taken off their walls' areas again, and the items that list and price them exist */
+  const afterOpenings = (q: TakeoffProject): TakeoffProject => {
+    const placed = (q.items.find(i => i.wdSummary)?.placedOpenings ?? []).filter(o => q.elements.some(e => e.id === o.wallId))
+    return { ...q, items: withWdScopes(withDrawnOpenings(q.items, placed), placed) }
+  }
+  function deleteMulti() {
+    if (multiThings.length === 0) return
+    const words = describeSelection(multiThings)
+    if (!window.confirm(`Delete ${words} from the plan?\n\nUndo (Ctrl+Z) brings them back.`)) return
+    const keys = new Set(multiThings.map(t => t.key))
+    setProject(p => afterOpenings(deleteSelection(p, keys)))
+    setMulti([]); setJoinPair(null)
+    showToast(`Deleted ${words}`)
+  }
+  function copyMulti() {
+    if (multiThings.length === 0) return
+    const off = 30 / zoom
+    const r = copySelection(project, new Set(multiThings.map(t => t.key)), off, off, uid, nextOpeningRef)
+    if (r.keys.length === 0) { showToast('A door or window is copied with its wall: select the wall too'); return }
+    setProject(afterOpenings(r.project))
+    setMulti(r.keys); setJoinPair(null)
+    showToast('Copied. The copies are selected: drag them into place.')
+  }
+  function estimateMulti(estimated: boolean) {
+    const keys = new Set(multiThings.map(t => t.key))
+    const r = setEstimatedSelection(project, keys, estimated, t => !!LAYOUT_SYMBOL_BY_ID[t]?.price)
+    if (r.changed === 0) { showToast(estimated ? 'Nothing to change: those are estimated already, or cannot be priced' : 'Nothing to change: those are drawings only already'); return }
+    let items = afterOpenings(r.project).items
+    const to = new Set((items.find(i => i.symbolSummary)?.planSymbols ?? []).filter(q => q.priced).map(q => LAYOUT_SYMBOL_BY_ID[q.typeId]?.price?.to))
+    if (to.has('plumbing') && !items.some(it => it.plumbSummary)) items = [...items, newPlumbItem()]
+    if (to.has('kitchen') && !items.some(it => it.kitchenSummary)) items = [...items, newKitchenSummaryItem()]
+    setProject({ ...r.project, items })
+    showToast(`${r.changed} ${estimated ? 'now estimated' : 'now a drawing only'}`)
+  }
+
+  /** the blue highlight round everything selected, and the box being dragged */
+  function renderSelection() {
+    if (multiThings.length === 0 && !selBox) return null
+    return (
+      <g data-print-hide="1" style={{ pointerEvents: 'none' }}>
+        {multiThings.map(t => {
+          const pts = t.points.map(q => q.x + ',' + q.y).join(' ')
+          const look = { fill: 'none', stroke: '#1565c0', strokeWidth: 6 / zoom, opacity: 0.55, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
+          return t.points.length < 2 ? <circle key={t.key} data-testid="selected" cx={t.points[0].x} cy={t.points[0].y} r={13 / zoom} {...look} strokeWidth={3 / zoom} />
+            : t.closed ? <polygon key={t.key} data-testid="selected" points={pts} {...look} /> : <polyline key={t.key} data-testid="selected" points={pts} {...look} />
+        })}
+        {selBox && <rect x={Math.min(selBox.a.x, selBox.b.x)} y={Math.min(selBox.a.y, selBox.b.y)} width={Math.abs(selBox.b.x - selBox.a.x)} height={Math.abs(selBox.b.y - selBox.a.y)} fill="rgba(21,101,192,0.12)" stroke="#1565c0" strokeWidth={1.5 / zoom} strokeDasharray={`${6 / zoom} ${3 / zoom}`} />}
+      </g>
+    )
+  }
+
   // ── Keyboard shortcuts ─────────────────────────────────────────────────────
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -6115,7 +6336,8 @@ export default function TakeoffPage() {
         const k = e.key.toLowerCase()
         if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoDrawing(); return }
         if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redoDrawing(); return }
-        if (k === 'd') { e.preventDefault(); if (selectedSymbol) copySymbol(selectedSymbol.id); else duplicateSelected(); return }
+        if (k === 'a') { e.preventDefault(); selectBy(() => true, 'There is nothing on this plan to select'); return }
+        if (k === 'd') { e.preventDefault(); if (multiThings.length) copyMulti(); else if (selectedSymbol) copySymbol(selectedSymbol.id); else duplicateSelected(); return }
       }
       // Guides tool, offset: type the distance in millimetres, Enter places the guide on the side of the cursor, Backspace takes back a digit and then the line picked
       if (!inField && !e.ctrlKey && !e.metaKey && !e.altKey && tool === 'guide' && guideMode === 'offset' && guideBase) {
@@ -6138,7 +6360,10 @@ export default function TakeoffPage() {
         return
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !inField && !isDrawing) {
-        if (selectedSymbol) {
+        if (multiThings.length) {
+          e.preventDefault()
+          deleteMulti()
+        } else if (selectedSymbol) {
           e.preventDefault()
           deleteSymbol(selectedSymbol.id)
           showToast('Symbol deleted')
@@ -6185,6 +6410,7 @@ export default function TakeoffPage() {
         setSelectedOpeningId(null)
         setSelectedSymbolId(null)
         setSymbolHover(null)
+        setMulti([]); setJoinPair(null)
         setDrawPoints([])
         setIsDrawing(false)
         setMeasureDone(null)
@@ -6556,7 +6782,6 @@ export default function TakeoffPage() {
       if (tool !== 'select') return
       e.stopPropagation()   // prevent canvas pan from starting
       selectElement(el)
-      if (shiftHeld && selectedId && selectedId !== el.id) return   // Shift-click on a second wall picks it for Join: it is not dragged
       const pt = svgCoords(e)
       dragRef.current = { id: el.id, startSvgX: pt.x, startSvgY: pt.y, origPoints: [...el.points], links: linksForDrag(el, undefined, e.altKey) }
       setIsDraggingEl(true)
@@ -6572,7 +6797,7 @@ export default function TakeoffPage() {
         const hit = wd.centre.map(p => `${p.x},${p.y}`).join(' ')
         const hitW = Math.max(14 / zoom, wd.totalPx)
         return (
-          <g key={el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
+          <g key={el.id} data-sel={'el:' + el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
             {closed
               ? <polygon points={hit} fill="none" stroke="transparent" strokeWidth={hitW} />
               : <polyline points={hit} fill="none" stroke="transparent" strokeWidth={hitW} />}
@@ -6597,7 +6822,7 @@ export default function TakeoffPage() {
         const hit = fpts.map(p => `${p.x},${p.y}`).join(' ')
         const colour = sel ? SEL_COLOUR : el.color
         return (
-          <g key={el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
+          <g key={el.id} data-sel={'el:' + el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
             <polyline points={hit} fill="none" stroke="transparent" strokeWidth={Math.max(14 / zoom, wd.totalPx)} />
             {wd.strips.map((st, i) => <path key={i} d={st.d} fillRule="evenodd" fill={el.color} fillOpacity={0.28} stroke={colour} strokeWidth={Math.max(1.2, 1.6 / zoom)} strokeLinejoin="miter" />)}
             <polyline points={hit} fill="none" stroke={colour} strokeWidth={Math.max(1, 1.2 / zoom)} strokeDasharray={`${6 / zoom} ${4 / zoom}`} />
@@ -6622,7 +6847,7 @@ export default function TakeoffPage() {
       const fillC  = sel ? WALL_LINE_COLOR + '44' : WALL_FILL_COLOR + '28'
       const caviC  = sel ? SEL_COLOUR : WALL_CAVI_COLOR
       return (
-        <g key={el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
+        <g key={el.id} data-sel={'el:' + el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
           <polygon points={bodyPts} fill={fillC} stroke="none" />
           <polyline points={outerPts} fill="none" stroke={faceC} strokeWidth={faceSw} strokeLinecap="square" strokeLinejoin="miter" />
           <polyline points={innerPts} fill="none" stroke={faceC} strokeWidth={faceSw} strokeLinecap="square" strokeLinejoin="miter" />
@@ -6646,7 +6871,7 @@ export default function TakeoffPage() {
       const mid = centroid(el.points)
       const wallStroke = sel ? SEL_COLOUR : WALL_LINE_COLOR
       return (
-        <g key={el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
+        <g key={el.id} data-sel={'el:' + el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
           <rect x={x} y={y} width={w} height={h} fill={WALL_FILL_COLOR + '20'} stroke={wallStroke} strokeWidth={wallSw} />
           {sel && <rect x={x} y={y} width={w} height={h} fill="none" stroke={SEL_COLOUR} strokeWidth={1.5} strokeOpacity={0.9} strokeDasharray="5 3" />}
           <text className="to-lbl" x={mid.x} y={mid.y - 6} textAnchor="middle" fontSize={11} fill={sel ? SEL_COLOUR : WALL_LINE_COLOR} fontFamily="monospace" fontWeight={700}>
@@ -6667,7 +6892,7 @@ export default function TakeoffPage() {
       const wallSw = (linkedItem?.wallBandPx ?? 9) * 2
       const wallStroke = sel ? SEL_COLOUR : WALL_LINE_COLOR
       return (
-        <g key={el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
+        <g key={el.id} data-sel={'el:' + el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
           <polygon points={pts} fill={WALL_FILL_COLOR + '20'} stroke={wallStroke} strokeWidth={wallSw} strokeLinejoin="miter" />
           {sel && <polygon points={pts} fill="none" stroke={SEL_COLOUR} strokeWidth={1.5} strokeOpacity={0.9} strokeDasharray="5 3" />}
           <text className="to-lbl" x={mid.x} y={mid.y - 6} textAnchor="middle" fontSize={11} fill={sel ? SEL_COLOUR : WALL_LINE_COLOR} fontFamily="monospace" fontWeight={700}>
@@ -6685,7 +6910,7 @@ export default function TakeoffPage() {
       const pts = el.points.map(p => `${p.x},${p.y}`).join(' ')
       const mid = centroid(el.points)
       return (
-        <g key={el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
+        <g key={el.id} data-sel={'el:' + el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
           <polyline points={pts} fill="none" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
           {sel && <polyline points={pts} fill="none" stroke={SEL_COLOUR} strokeWidth={1.5} strokeOpacity={0.9} strokeDasharray="4 3" />}
           <text className="to-lbl" x={mid.x} y={mid.y - 6} textAnchor="middle" fontSize={11} fill={sel ? SEL_COLOUR : el.color} fontFamily="monospace" fontWeight={600}>
@@ -6704,7 +6929,7 @@ export default function TakeoffPage() {
       const rlook = roofLookOf2(el)
       const clook = roofCoveringLookOf2(el)
       return (
-        <g key={el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
+        <g key={el.id} data-sel={'el:' + el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
           <rect x={x} y={y} width={w} height={h} fill={look || rlook || clook ? el.color + '14' : fill} stroke={stroke} strokeWidth={sw} />
           {look && floorLookLayer(el, cornersOf(el), look)}
           {rlook && roofLookLayer(el, cornersOf(el), rlook)}
@@ -6726,7 +6951,7 @@ export default function TakeoffPage() {
       const rlook = roofLookOf2(el)
       const clook = roofCoveringLookOf2(el)
       return (
-        <g key={el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
+        <g key={el.id} data-sel={'el:' + el.id} onClick={() => selectElement(el)} onDoubleClick={() => openAssemblyFromElement(el)} onMouseDown={onElMouseDown} style={{ cursor: elCursor, pointerEvents: elPointerEvents }}>
           <polygon points={pts} fill={look || rlook || clook ? el.color + '14' : fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
           {look && floorLookLayer(el, el.points, look)}
           {rlook && roofLookLayer(el, el.points, rlook)}
@@ -9912,6 +10137,7 @@ export default function TakeoffPage() {
   function chooseTool(t: DrawingTool) {
     if (tool === 'measure' || t === 'measure' || tool === 'guide' || t === 'guide') { setDrawPoints([]); setIsDrawing(false) }
     closeRoomRef.current = false
+    if (t !== 'select') { setMulti([]); setJoinPair(null) }
     // picking a tool leaves the kitchen run being drawn behind
     if (kitchenDraw) { setKitchenDraw(false); setDrawPoints([]); setIsDrawing(false) }
     // picking a tool leaves 'Close a room' behind (its line would otherwise stay a room edge)
@@ -10234,6 +10460,26 @@ export default function TakeoffPage() {
       case 'aids':
         return (
           <>
+            <div data-menu style={{ position: 'relative' }}>
+              <button className={cls} data-tip="Select several: everything, all walls, joined walls (Shift-click or Shift-drag a box on the plan)" aria-label="Select several" onClick={() => setOpenMenu(m => (m === 'select' ? null : 'select'))} style={ibStyle(openMenu === 'select' || multi.length > 0)}>⬚</button>
+              {openMenu === 'select' && (() => {
+                const go = (fn: () => void) => () => { setOpenMenu(null); fn() }
+                const opt: React.CSSProperties = { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', color: 'var(--to-text)', fontSize: 12, padding: '7px 10px', cursor: 'pointer', borderRadius: 5 }
+                const picked = multi[0] ?? singleKey()[0]
+                return (
+                  <div style={{ ...menuAt(dock), width: 260, padding: 5 }}>
+                    <button type="button" style={opt} onClick={go(() => selectBy(() => true, 'There is nothing on this plan to select'))}>Everything on this plan (Ctrl+A)</button>
+                    <button type="button" style={opt} onClick={go(() => selectBy(t => t.kind === 'el' && isWallPhaseName(t.phase), 'There are no walls here'))}>All walls</button>
+                    <button type="button" style={opt} onClick={go(() => selectBy(t => t.phase === activePhase, 'There is nothing from ' + activePhase + ' here'))}>Everything in {activePhase}</button>
+                    <button type="button" style={{ ...opt, opacity: picked ? 1 : 0.45 }} disabled={!picked} onClick={go(() => { const type = selectables().find(t => t.key === picked)?.type; selectBy(t => t.type === type, 'Pick something first') })}>All of the same type as the picked one</button>
+                    <button type="button" style={{ ...opt, opacity: picked?.startsWith('el:') ? 1 : 0.45 }} disabled={!picked?.startsWith('el:')} onClick={go(() => selectJoined(picked!.slice(3)))}>Walls joined to the picked wall (Shift+double-click)</button>
+                    <div style={{ borderTop: '1px solid var(--to-border)', margin: '4px 0' }} />
+                    <button type="button" style={{ ...opt, opacity: multi.length ? 1 : 0.45 }} disabled={!multi.length} onClick={go(() => { setMulti([]); setJoinPair(null) })}>Clear the selection (Esc)</button>
+                    <div style={{ fontSize: 10.5, color: 'var(--to-muted)', padding: '4px 10px', lineHeight: 1.4 }}>On the plan: Shift-click adds or removes one; Shift-drag draws a box round several.</div>
+                  </div>
+                )
+              })()}
+            </div>
             <button className={cls} data-tip="Undo (Ctrl+Z). While you are drawing it takes back the last point" aria-label="Undo" onClick={undoDrawing}
               style={ibx(tb, 'Undo', false, !((historyRef.current?.undo.length ?? 0) > 0 || (isDrawing && drawPoints.length > 0)))}>↶{lab(tb, 'Undo')}</button>
             <button className={cls} data-tip="Redo (Ctrl+Y)" aria-label="Redo" onClick={redoDrawing} style={ibx(tb, 'Redo', false, !((historyRef.current?.redo.length ?? 0) > 0))}>↷{lab(tb, 'Redo')}</button>
@@ -10527,6 +10773,12 @@ export default function TakeoffPage() {
                   <button type="button" onClick={() => sendKey('Escape')}>✕ Cancel</button>
                 </>
               )}
+              {!isDrawing && multiThings.length > 0 && (
+                <>
+                  <button type="button" onClick={() => sendKey('Delete')} style={{ background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}>🗑 Delete</button>
+                  <button type="button" onClick={() => sendKey('d', { ctrlKey: true })}>⧉ Copy</button>
+                </>
+              )}
               {!isDrawing && selectedSymbol && (
                 <>
                   <button type="button" onClick={() => sendKey('Delete')} style={{ background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}>🗑 Delete</button>
@@ -10549,12 +10801,24 @@ export default function TakeoffPage() {
               <button type="button" onClick={() => setShiftHeld(v => !v)} title="Like holding Shift: a straight line while drawing, or pick a second wall to join" style={shiftHeld ? { background: '#f97316', color: '#fff', borderColor: '#f97316' } : undefined}>⇧ Shift{shiftHeld ? ' on' : ''}</button>
             </div>
           )}
+          {/* Several things selected: what can be done with them */}
+          {multiThings.length > 0 && tool === 'select' && (
+            <div data-testid="selection-bar" style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 7, maxWidth: '94%', background: 'var(--to-panel)', border: '1px solid #1565c0', color: 'var(--to-text)', borderRadius: 8, padding: '7px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center', boxShadow: '0 2px 10px rgba(0,0,0,0.3)' }}>
+              <span title={describeSelection(multiThings)}><b>{multiThings.length} selected</b> <span style={{ color: 'var(--to-muted)' }}>({describeSelection(multiThings)})</span></span>
+              <span style={{ color: 'var(--to-muted)', fontSize: 11 }}>Drag one to move them all</span>
+              <button type="button" onClick={copyMulti} style={{ ...btnStyle, fontSize: 12, padding: '4px 10px' }} title="Copy (Ctrl+D)">⧉ Copy</button>
+              <button type="button" onClick={() => estimateMulti(false)} style={{ ...btnStyle, fontSize: 12, padding: '4px 10px' }} title="Not priced and not sent to the quote">Drawing only</button>
+              <button type="button" onClick={() => estimateMulti(true)} style={{ ...btnStyle, fontSize: 12, padding: '4px 10px' }} title="Priced again (symbols: included in the price)">Estimated</button>
+              <button type="button" onClick={deleteMulti} style={{ ...btnStyle, fontSize: 12, padding: '4px 10px', background: '#c0392b', borderColor: '#c0392b', color: '#fff' }}>🗑 Delete</button>
+              <button type="button" onClick={() => { setMulti([]); setJoinPair(null) }} style={{ ...btnStyle, fontSize: 12, padding: '4px 9px' }} title="Clear the selection (Esc)" aria-label="Clear the selection">✕</button>
+            </div>
+          )}
           {/* Two walls picked with Shift-click: join them at the corner */}
           {joinPair && tool === 'select' && (
             <div style={{ position: 'absolute', bottom: 74, left: '50%', transform: 'translateX(-50%)', zIndex: 7, background: 'var(--to-panel)', border: '1px solid #f97316', color: 'var(--to-text)', borderRadius: 8, padding: '7px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 2px 10px rgba(0,0,0,0.3)' }}>
               <span>Two walls picked (shown in orange): meet them at the corner, or make them one wall?</span>
-              <button type="button" onClick={() => { const A = project.elements.find(e => e.id === joinPair.aId), B = project.elements.find(e => e.id === joinPair.bId); if (A && B) joinWalls(A, joinPair.aIdx, B, joinPair.bIdx); else setJoinPair(null) }} style={{ background: '#f97316', color: '#fff', border: 'none', borderRadius: 5, fontWeight: 700, fontSize: 12, padding: '4px 14px', cursor: 'pointer' }}>Join</button>
-              <button type="button" onClick={() => mergeWalls(joinPair.aId, joinPair.bId)} title="Make the two walls one wall, priced by one calculator (they must already meet at an end: press Join first if they do not)" style={{ background: '#0ea5e9', color: '#fff', border: 'none', borderRadius: 5, fontWeight: 700, fontSize: 12, padding: '4px 14px', cursor: 'pointer' }}>⛓ Make one wall</button>
+              <button type="button" onClick={() => { const A = project.elements.find(e => e.id === joinPair.aId), B = project.elements.find(e => e.id === joinPair.bId); setMulti([]); if (A && B) joinWalls(A, joinPair.aIdx, B, joinPair.bIdx); else setJoinPair(null) }} style={{ background: '#f97316', color: '#fff', border: 'none', borderRadius: 5, fontWeight: 700, fontSize: 12, padding: '4px 14px', cursor: 'pointer' }}>Join</button>
+              <button type="button" onClick={() => { setMulti([]); mergeWalls(joinPair.aId, joinPair.bId) }} title="Make the two walls one wall, priced by one calculator (they must already meet at an end: press Join first if they do not)" style={{ background: '#0ea5e9', color: '#fff', border: 'none', borderRadius: 5, fontWeight: 700, fontSize: 12, padding: '4px 14px', cursor: 'pointer' }}>⛓ Make one wall</button>
               <button type="button" onClick={() => setJoinPair(null)} style={{ background: 'transparent', color: 'var(--to-sub)', border: '1px solid var(--to-border)', borderRadius: 5, fontSize: 12, padding: '4px 10px', cursor: 'pointer' }}>Cancel</button>
             </div>
           )}
@@ -10685,7 +10949,9 @@ export default function TakeoffPage() {
             onClick={handleSvgClick}
             onDoubleClick={handleSvgDblClick}
             onMouseMove={handleMouseMove}
-            onMouseDownCapture={e => { if (nameCard) setNameCard(null); handleGuideMouseDown(e); handleAddJoistDown(e) }}
+            onMouseDownCapture={e => { if (nameCard) setNameCard(null); handleGuideMouseDown(e); handleAddJoistDown(e); selectMouseDown(e) }}
+            onClickCapture={e => { if (selSwallow.current) e.stopPropagation() }}
+            onDoubleClickCapture={selectDoubleClick}
             onMouseDown={handleMouseDown}
             onMouseUp={handleMouseUp}
             onMouseLeave={handleMouseUp}
@@ -10757,6 +11023,7 @@ export default function TakeoffPage() {
               {renderRoomNameHits()}
               {renderSymbols()}
               {renderRoomWords()}
+              {renderSelection()}
               {viewTags && renderTags(elementsOnActiveSheet(project).filter(el => !hiddenPhases.has(el.phase)))}
 
               {/* Electrical points — a coloured dot with its letters; a star marks a special fitting. Drag one in Select mode to move it. */}
@@ -10773,7 +11040,7 @@ export default function TakeoffPage() {
                   const name = pointName(pt.typeId) + (pt.roomName ? ' · ' + pt.roomName : '') + (pt.fitting ? ' · ' + pt.fitting.name : '')
                   return (
                     <g key={pt.id} transform={`translate(${pt.x}, ${pt.y})`}
-                      onMouseDown={ev => startElectricPointDrag(ev, pt)}
+                      data-sel={'elec:' + pt.id} onMouseDown={ev => startElectricPointDrag(ev, pt)}
                       onClick={ev => { if (tool === 'select') ev.stopPropagation() }}
                       style={{ cursor: tool === 'select' ? 'move' : 'inherit' }}>
                       <title>{name}</title>
@@ -10788,7 +11055,7 @@ export default function TakeoffPage() {
                 }
                 return (
                   <g key={pt.id} transform={`translate(${pt.x}, ${pt.y})`}
-                    onMouseDown={ev => startElectricPointDrag(ev, pt)}
+                    data-sel={'elec:' + pt.id} onMouseDown={ev => startElectricPointDrag(ev, pt)}
                     onClick={ev => { if (tool === 'select') ev.stopPropagation() }}
                     style={{ cursor: tool === 'select' ? 'move' : 'inherit' }}>
                     <circle r={r} fill={pointColour(pt.typeId)} stroke={chosen ? '#fff' : '#111'} strokeWidth={(chosen ? 2.5 : 1) / zoom} opacity={0.95} />
@@ -10811,7 +11078,7 @@ export default function TakeoffPage() {
                         <g key={q.id}>
                           {chosen && <path d={d} fill="none" stroke={SEL_COLOUR} strokeWidth={8 / zoom} strokeLinejoin="round" strokeLinecap="round" opacity={0.35} style={{ pointerEvents: 'none' }} />}
                           <path d={d} fill="none" stroke="rgba(0,0,0,0)" strokeWidth={14 / zoom} strokeLinejoin="round" style={{ cursor: tool === 'select' ? 'pointer' : 'inherit', pointerEvents: tool === 'select' ? 'stroke' : 'none' }}
-                            onMouseDown={ev => { if (tool !== 'select') return; ev.stopPropagation(); selectPlumbPipe(q.id) }}
+                            data-sel={'pipe:' + q.id} onMouseDown={ev => { if (tool !== 'select') return; ev.stopPropagation(); selectPlumbPipe(q.id) }}
                             onClick={ev => { if (tool === 'select') ev.stopPropagation() }} />
                         </g>
                       )
@@ -10851,7 +11118,7 @@ export default function TakeoffPage() {
                   const pick = chosen ? SEL_COLOUR : size?.short ? '#d97706' : undefined
                   return (
                     <g key={pt.id} transform={`translate(${pt.x}, ${pt.y})`}
-                      onMouseDown={ev => startPlumbPointDrag(ev, pt)}
+                      data-sel={'plumb:' + pt.id} onMouseDown={ev => startPlumbPointDrag(ev, pt)}
                       onClick={ev => { if (tool === 'select') ev.stopPropagation() }}
                       style={{ cursor: tool === 'select' ? 'move' : 'inherit' }}>
                       <title>{name}</title>
@@ -10866,7 +11133,7 @@ export default function TakeoffPage() {
                 }
                 return (
                   <g key={pt.id} transform={`translate(${pt.x}, ${pt.y})`}
-                    onMouseDown={ev => startPlumbPointDrag(ev, pt)}
+                    data-sel={'plumb:' + pt.id} onMouseDown={ev => startPlumbPointDrag(ev, pt)}
                     onClick={ev => { if (tool === 'select') ev.stopPropagation() }}
                     style={{ cursor: tool === 'select' ? 'move' : 'inherit' }}>
                     {rad || source
@@ -10908,7 +11175,7 @@ export default function TakeoffPage() {
                       return (
                         <g key={q.id} data-kitchen-run={q.type}>
                           <path d={d} fill={colour} fillOpacity={isBase ? 0.2 : 0.07} stroke={chosen ? SEL_COLOUR : colour} strokeWidth={(chosen ? 2.5 : 1.5) / zoom} strokeDasharray={isBase ? undefined : `${6 / zoom} ${4 / zoom}`} strokeLinejoin="round"
-                            style={live} onMouseDown={ev => startKitchenDrag(ev, q.id)} onClick={eat}>
+                            style={live} data-sel={'krun:' + q.id} onMouseDown={ev => startKitchenDrag(ev, q.id)} onClick={eat}>
                             <title>{words}</title>
                           </path>
                           {isBase && sh.joints.map(([p0, p1], i) => <line key={i} x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={colour} strokeWidth={1 / zoom} opacity={0.7} style={{ pointerEvents: 'none' }} />)}
@@ -10929,7 +11196,7 @@ export default function TakeoffPage() {
                       const overOther = q.kind === 'hood' && kitchenPointsShowing.some(o => o.kind !== 'hood' && Math.hypot(o.x - q.x, o.y - q.y) * mpp <= 0.4)
                       const turn = itemAngle(q, kitchenRunsShowing, mpp)
                       return (
-                        <g key={q.id} data-kitchen-item={q.kind} transform={`translate(${q.x}, ${q.y}) rotate(${turn.toFixed(1)})`} onMouseDown={ev => startKitchenDrag(ev, q.id)} onClick={eat} style={live}>
+                        <g key={q.id} data-sel={'kpt:' + q.id} data-kitchen-item={q.kind} transform={`translate(${q.x}, ${q.y}) rotate(${turn.toFixed(1)})`} onMouseDown={ev => startKitchenDrag(ev, q.id)} onClick={eat} style={live}>
                           <title>{k.label}</title>
                           <rect x={-w / 2} y={-h / 2} width={w} height={h} fill={q.kind === 'hood' ? (overOther ? 'none' : 'rgba(255,255,255,0.7)') : '#fff'} stroke="#334155" strokeWidth={(q.kind === 'hood' ? 2 : 1.4) / zoom} strokeDasharray={q.kind === 'hood' ? `${4 / zoom} ${3 / zoom}` : undefined} />
                           {q.kind === 'hob' && [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => <circle key={i + ',' + j} cx={i * w * 0.24} cy={j * h * 0.24} r={Math.min(w, h) * 0.13} fill="none" stroke="#334155" strokeWidth={1 / zoom} />)}
@@ -10959,7 +11226,7 @@ export default function TakeoffPage() {
                 const half = sym ? (Math.max(sym.w, sym.h) * unit) / 2 : 10 / zoom
                 return (
                   <g key={pt.id} transform={`translate(${pt.x}, ${pt.y})`}
-                    onMouseDown={ev => startDrainPointDrag(ev, pt)}
+                    data-sel={'drain:' + pt.id} onMouseDown={ev => startDrainPointDrag(ev, pt)}
                     onClick={ev => { if (tool === 'select') ev.stopPropagation() }}
                     style={{ cursor: tool === 'select' ? 'move' : 'inherit' }}>
                     <title>{name}</title>
