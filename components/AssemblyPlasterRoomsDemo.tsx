@@ -25,8 +25,7 @@ import {
   propInput, PropRow, BreakdownTable, CollapsibleSection,
   LabourSection, type LabourLine, newLabourLineId, hourlyRate,
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
-  MaterialsListButtons,
-} from '@/components/assembly-ui'
+  MaterialsListButtons, RemoveButton } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
 import PlanRoomsBar from '@/components/PlanRoomsBar'
 import { followPlanRooms, planRoomSig, plasterKindFor, planWallAreaM2 } from '@/lib/rooms-merge'
@@ -262,7 +261,7 @@ export default function AssemblyPlasterRoomsDemo({ onClose, onSave, labourTrades
                   <input value={rm.name} onChange={e => updateRoom(rm.id, { name: e.target.value })} style={{ fontWeight: 700, fontSize: 13, border: '1px solid transparent', borderBottom: '1px solid #e2e8f0', outline: 'none', background: 'transparent', minWidth: 120, flex: 1 }} />
                   <span style={{ fontSize: 11, color: '#64748b' }}>{sum ? `${sum.wallM2}m² walls · ${sum.ceilingM2}m² ceiling` : ''}</span>
                   <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{fmt(roomCost(rm.id))}</span>
-                  <button type="button" onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                  <RemoveButton onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room" label="Remove room" />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(95px, 1fr))', gap: 8 }}>
                   <PropRow label="Length (m)">{numInput(rm.lengthM, n => updateRoom(rm.id, { lengthM: n }), 0, 0.1)}</PropRow>

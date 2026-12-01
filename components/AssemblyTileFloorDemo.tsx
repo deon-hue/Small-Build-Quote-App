@@ -21,7 +21,7 @@ import type { PlanRoomInfo } from '@/lib/rooms-from-walls'
 import { DEFAULT_TILING_SITUATIONS, TILING_ROOM_KINDS, TILING_ROOM_KIND_BY_ID, sidesFromAreaPerimeter, type TileSizeId, type TileLayoutId } from '@/lib/tiling-common'
 import { describeTileFloor, describeTileFloorShort, type TilingDescriptionInput } from '@/lib/tiling-description'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import TilingCalcFrame, { TileSpecFields, TilingNumInput, TilingAutoInput, RoomShapeFields, TilingCheck, tilingSmall } from '@/components/TilingCalcFrame'
 
 interface Props {
@@ -154,7 +154,7 @@ export default function AssemblyTileFloorDemo({ onClose, onSave, labourTrades = 
                     <input value={rm.name} onChange={e => updateRoom(rm.id, { name: e.target.value })} style={{ fontWeight: 700, fontSize: 13, border: '1px solid transparent', borderBottom: '1px solid #e2e8f0', outline: 'none', background: 'transparent', minWidth: 120, flex: 1 }} />
                     <span style={{ fontSize: 11, color: '#64748b' }}>{sum ? `${sum.areaM2}m² of floor` : ''}</span>
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(rm.id) > 0 ? `£${roomCost(rm.id).toFixed(2)}` : ''}</span>
-                    <button type="button" onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                    <RemoveButton onClick={() => setRooms(p => p.filter(x => x.id !== rm.id))} title="Remove this room" label="Remove room" />
                   </div>
                   <RoomShapeFields room={rm} onChange={patch => updateRoom(rm.id, patch)} fromPlan={!!rm.fromPlan} />
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 8 }}>

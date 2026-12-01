@@ -31,7 +31,7 @@ import {
   propInput, PropRow, BreakdownTable, CollapsibleSection,
   LabourSection, type LabourLine, newLabourLineId, hourlyRate,
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
-  MaterialsListButtons,
+  MaterialsListButtons, RemoveButton,
 } from '@/components/assembly-ui'
 
 /** What is saved with the calculator, with the words the estimator typed over (absent or null = they follow the rooms; older saved calculators have neither) */
@@ -347,8 +347,7 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
                     ))}
                   </div>
                   <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{fmt(roomCost)}</span>
-                  <button type="button" onClick={() => removeRoom(rm)} title="Take this room off the calculator (it is not priced)"
-                    style={{ background: '#fff', border: '1px solid #fca5a5', borderRadius: 4, color: '#dc2626', cursor: 'pointer', fontSize: 11, fontWeight: 600, padding: '3px 8px' }}>Remove room</button>
+                  <RemoveButton onClick={() => removeRoom(rm)} title="Take this room off the calculator (it is not priced)" label="Remove room" />
                 </div>
 
                 {rm.mode === 'days' ? (

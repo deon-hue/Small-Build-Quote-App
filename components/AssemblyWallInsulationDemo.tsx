@@ -25,8 +25,7 @@ import {
   propInput, PropRow, BreakdownTable, CollapsibleSection,
   LabourSection, type LabourLine, newLabourLineId, hourlyRate,
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
-  MaterialsListButtons,
-} from '@/components/assembly-ui'
+  MaterialsListButtons, RemoveButton } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
 
 interface Props {
@@ -213,7 +212,7 @@ export default function AssemblyWallInsulationDemo({ onClose, onSave, labourTrad
                   <input value={w.name} onChange={e => updateWall(w.id, { name: e.target.value })} style={{ fontWeight: 700, fontSize: 13, border: '1px solid transparent', borderBottom: '1px solid #e2e8f0', outline: 'none', background: 'transparent', minWidth: 120, flex: 1 }} />
                   <span style={{ fontSize: 11, color: '#64748b' }}>{sum && sum.areaM2 > 0 ? `${sum.areaM2}m² · room ${Math.round(sum.depthMm)}mm smaller` : ''}</span>
                   <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{fmt(wallCost(w.id))}</span>
-                  <button type="button" onClick={() => setWalls(p => p.filter(x => x.id !== w.id))} title="Remove this wall" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                  <RemoveButton onClick={() => setWalls(p => p.filter(x => x.id !== w.id))} title="Remove this wall" label="Remove wall" />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(95px, 1fr))', gap: 8 }}>
                   <PropRow label={idx === 0 && fromLine > 0 ? 'Length (m) — from the line' : 'Length (m)'}>{numInput(w.lengthM, n => updateWall(w.id, { lengthM: n }), 0, 0.1)}</PropRow>

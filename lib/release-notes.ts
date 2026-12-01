@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T11:00:00+00:00',
+    title: 'A clear Remove button in every room-by-room calculator',
+    detail: 'Taking a room, kitchen, staircase, run, opening, wall or other card off a calculator used to be a tiny red ×. It is now a labelled Remove button (Remove room, Remove kitchen, and so on) in the Plumbing, Decoration, Plastering, Strip-Out, Tiling, Skirtings, Kitchen, Staircase, Fitted Furniture, Second Fix, Windows and Doors, Underfloor Heating, Render, Wall Insulation, Drainage, Structural and Steel calculators and the rest. In Plumbing, a room that follows fittings placed on the Take-off plan used to come straight back when you removed it; now it stays off, with a "put back" note under Rooms.',
+  },
+  {
     at: '2026-12-03T09:00:00+00:00',
     title: 'Remove a room in the Electrical installation calculator',
     detail: 'Each room in the Electrical installation (by room) calculator now has a clear "Remove room" button beside its price (it used to be a tiny ×). A room that follows points placed on the Take-off plan used to come back the next time the plan changed; now it stays off, and a note under Rooms lists what you took off with a "put back" link.',

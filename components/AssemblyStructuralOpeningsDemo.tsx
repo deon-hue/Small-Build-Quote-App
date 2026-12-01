@@ -25,7 +25,7 @@ import CalcSummaryCard from '@/components/CalcSummaryCard'
 import { describeStructuralOpenings, describeStructuralOpeningsShort, pricedStructural, type StructuralDescriptionInput } from '@/lib/structural-openings-description'
 import { suggestStructuralOpeningsLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import TilingCalcFrame, { TilingNumInput, TilingCheck, tilingSmall } from '@/components/TilingCalcFrame'
 import BeamPlateFields from '@/components/BeamPlateFields'
 
@@ -178,7 +178,7 @@ export default function AssemblyStructuralOpeningsDemo({ onClose, onSave, labour
                     <span style={{ fontSize: 11, color: '#64748b' }}>{sum && sum.steelKg > 0 ? `${sum.steelKg}kg steel` : ''}{sum && sum.hours > 0 ? ` · ${sum.hours}h` : ''}</span>
                     <span style={{ flex: 1 }} />
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(x.id) > 0 ? `£${roomCost(x.id).toFixed(2)}` : ''}</span>
-                    <button type="button" onClick={() => setOpenings(p => p.filter(o => o.id !== x.id))} title="Remove this opening" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                    <RemoveButton onClick={() => setOpenings(p => p.filter(o => o.id !== x.id))} title="Remove this opening" label="Remove opening" />
                   </div>
 
                   <div style={{ fontSize: 10.5, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: 0.4, margin: '2px 0 4px' }}>The opening</div>

@@ -18,7 +18,7 @@ import {
 import { describeSecondFix, describeSecondFixShort, type SecondFixDescriptionInput } from '@/lib/boxing-shelving-description'
 import { suggestSecondFixLabour } from '@/lib/flat-roof-labour'
 import type { BOLabourTrade } from '@/lib/back-office-types'
-import { propInput, PropRow, CollapsibleSection } from '@/components/assembly-ui'
+import { propInput, PropRow, CollapsibleSection, RemoveButton } from '@/components/assembly-ui'
 import TilingCalcFrame, { TilingNumInput, TilingCheck, tilingSmall } from '@/components/TilingCalcFrame'
 
 interface Props {
@@ -99,7 +99,7 @@ export default function AssemblySecondFixDemo({ onClose, onSave, labourTrades = 
                     <span style={{ fontSize: 11, color: '#64748b' }}>{sum && sum.hours > 0 ? `${sum.hours}h` : ''}</span>
                     <span style={{ flex: 1 }} />
                     <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{roomCost(x.id) > 0 ? `£${roomCost(x.id).toFixed(2)}` : ''}</span>
-                    <button type="button" onClick={() => setItems(p => p.filter(o => o.id !== x.id))} title="Remove this item" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                    <RemoveButton onClick={() => setItems(p => p.filter(o => o.id !== x.id))} title="Remove this item" label="Remove item" />
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>

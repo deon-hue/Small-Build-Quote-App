@@ -26,8 +26,7 @@ import {
   propInput, PropRow, BreakdownTable, CollapsibleSection,
   LabourSection, type LabourLine, newLabourLineId, hourlyRate,
   MiscMaterialsSection, type MiscMaterialLine, newMiscMaterialLineId,
-  MaterialsListButtons,
-} from '@/components/assembly-ui'
+  MaterialsListButtons, RemoveButton } from '@/components/assembly-ui'
 import { LabourSuggestionPanel } from '@/components/AssemblyFlatRoofDemo'
 
 interface Props {
@@ -218,7 +217,7 @@ export default function AssemblyServicesDemo({ onClose, onSave, labourTrades = [
                   <span style={{ width: 9, height: 9, borderRadius: '50%', background: UTILITY_COLOUR[x.utility], flexShrink: 0 }} />
                   <input value={x.name} onChange={e => updateItem(x.id, { name: e.target.value })} placeholder={`What it is, e.g. new ${UTILITY_WORDS[x.utility]} supply to the extension`} style={{ fontWeight: 700, fontSize: 13, border: '1px solid transparent', borderBottom: '1px solid #e2e8f0', outline: 'none', background: 'transparent', minWidth: 120, flex: 1 }} />
                   <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 700, color: '#475569', minWidth: 70, textAlign: 'right' }}>{fmt(itemCost(x.id))}</span>
-                  <button type="button" onClick={() => setItems(p => p.filter(y => y.id !== x.id))} title="Remove this service" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+                  <RemoveButton onClick={() => setItems(p => p.filter(y => y.id !== x.id))} title="Remove this service" label="Remove service" />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
                   <PropRow label="Utility">
