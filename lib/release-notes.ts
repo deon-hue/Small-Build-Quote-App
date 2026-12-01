@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-02T09:00:00+00:00',
+    title: 'Glass and chrome balustrades in the Staircase calculator',
+    detail: 'The Staircase & Balustrade calculator has new balustrade styles: glass panels with metal posts and clamps, frameless glass in a base channel, glass in a timber handrail and base rail, and chrome spindles. Handrails can be polished chrome, brushed stainless steel, black metal, oak or timber to match, including the wall handrail. The glass or spindles, the rails and fittings, and the wall handrail can each be supplied by us or by the client. The older glass and rod choices price as before. All the new prices are samples to check against your own.',
+  },
+  {
     at: '2026-12-01T23:59:00+00:00',
     title: 'Radiators in the Heating Plant calculator',
     detail: 'The Heating Plant calculator has a new section, Radiators and towel rails: add a new one with new pipework, replace an old one on the same pipes, move one, or take one off. Each has a quantity, an optional room, and for a new or replacement radiator whether we or the client supplies it; replacements can include new valves and altering the pipes. If there is no new boiler, choose "No new boiler" under Heat source to price radiators, a thermostat, a filter or a system clean on their own. The prices are samples to check against your own. Count each radiator once, here or in Plumbing Installation, not both.',

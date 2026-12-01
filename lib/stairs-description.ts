@@ -10,6 +10,8 @@ export interface StairsDescriptionStair {
   location: string
   /** plain phrases from the engine: "a softwood straight flight, 13 risers ... supplied and fitted", "timber spindle balustrade along one side of the stair" (the staircase itself comes first) */
   parts: string[]
+  /** a balustrade priced piece by piece (the engine's StairBalWords): its phrase in `parts` is written again from the pieces still priced. The glass or spindles are the first piece. */
+  bal?: { phrase: string; head: string; where: string; note: string; pieces: { keys: string[]; words: string }[] }
 }
 /** the calculator's cost lines (ids: 'key|staircaseId') and the ones unticked in its breakdown */
 export interface StairsCut {
@@ -32,13 +34,16 @@ const nameOf = (s: StairsDescriptionStair) => `${s.ref.trim() || 'Staircase'}${s
 const ITEMS: [string, string][] = [
   ['kit', 'the staircase'], ['string', 'the strings'], ['tread', 'the treads'], ['winder', 'the winder treads'], ['riser', 'the risers'], ['landing', 'the landing frame and decking'],
   ['handrail', 'the handrail'], ['baserail', 'the base rail'], ['spindle', 'the spindles'], ['glass', 'the glass balustrade'], ['rods', 'the stainless steel rod balustrade'], ['newel', 'the newel posts'],
+  ['gpanel', 'the toughened glass panels'], ['fglass', 'the frameless glass panels'], ['channel', 'the glass base channel'], ['gpost', 'the balustrade posts'], ['clamp', 'the glass clamps'], ['gseal', 'the glass clips and seals'],
+  ['cspindle', 'the chrome spindles'], ['mrail', 'the metal handrail'], ['mfit', 'the handrail fittings'],
   ['wallrail', 'the wall handrail'], ['bracket', 'the handrail brackets'], ['soffit', 'boarding the underside'],
 ]
-const PLURAL = new Set(['string', 'tread', 'winder', 'riser', 'spindle', 'newel', 'bracket'])
-const BALUSTRADE = /^(timber spindle|glass panel|stainless steel rod) balustrade /
+const PLURAL = new Set(['string', 'tread', 'winder', 'riser', 'spindle', 'newel', 'bracket', 'gpanel', 'fglass', 'gpost', 'clamp', 'gseal', 'cspindle', 'mfit'])
+const BALUSTRADE = /^(timber spindle|glass panel|stainless steel rod|post and glass|frameless glass|framed glass|chrome spindle) balustrade /
 const isWallRail = (p: string) => p.startsWith('a handrail on the wall side')
-/** the engine marks what the client supplies in the phrase itself */
+/** the engine marks what the client supplies in the phrase itself: all of it, or (a balustrade of mixed supply) a part of it */
 const theirs = (p: string) => p.includes('supplied by the client')
+const partTheirs = (p: string) => p.includes('the client supplies the')
 
 type Gone = (key: string) => boolean
 
@@ -65,6 +70,15 @@ function otherPart(p: string, gone: Gone): string[] {
   return left.length ? [p.replace(BALUSTRADE, `${list(left)} `)] : []
 }
 
+/** A balustrade priced piece by piece: a piece goes when every cost line it stands for has gone (what the client supplies has no line, so it stays). Without the glass or spindles it is not called a balustrade. */
+function pieceWords(bal: NonNullable<StairsDescriptionStair['bal']>, has: Gone, gone: Gone): string[] {
+  const left = bal.pieces.filter(p => { const mine = p.keys.filter(has); return !(mine.length > 0 && mine.every(gone)) })
+  if (left.length === bal.pieces.length) return [bal.phrase]
+  if (left.length === 0) return []
+  const words = list(left.map(p => p.words))
+  return left[0] === bal.pieces[0] ? [`${bal.head} balustrade ${bal.where}, with ${words}${bal.note}`] : [`${words} ${bal.where}${bal.note}`]
+}
+
 function priced(i: StairsDescriptionInput) {
   const c = i.cut
   const supplied = new Set(c ? c.ids.filter(id => c.off.has(id) && c.supply?.has(id)) : [])
@@ -77,7 +91,7 @@ function priced(i: StairsDescriptionInput) {
     let main = !s.parts.length ? [] : anyGone ? staircasePart(s.parts[0], k => has(s, k), k => gone(s, k)) : [s.parts[0]]
     // a staircase we fit but do not supply is not called "supplied and fitted"
     if (!!c && !!s.id && supplied.has(`kit|${s.id}`)) main = main.map(p => p.replace(', supplied and fitted', ', fitted (supply not included)').replace(', fitted by us', ', fitted by us (supply not included)'))
-    const rest = anyGone ? s.parts.slice(1).flatMap(p => otherPart(p, k => gone(s, k))) : s.parts.slice(1)
+    const rest = anyGone ? s.parts.slice(1).flatMap(p => (s.bal && p === s.bal.phrase ? pieceWords(s.bal, k => has(s, k), k => gone(s, k)) : otherPart(p, k => gone(s, k)))) : s.parts.slice(1)
     return { stair: { ...s, parts: [...main, ...rest] }, main, rest }
   })
   const listed = worded.filter(w => w.stair.parts.length > 0)
@@ -102,7 +116,7 @@ function priced(i: StairsDescriptionInput) {
     // handrails: a balustrade, a rail on the wall, or a spiral kit with its own
     handrails: balustrade || wallRail || everything.some(p => p.includes('handrail')),
     // who supplies what is fitted (the underside boarding is ours)
-    anyTheirs: everything.some(theirs), anyOurs: everything.some(p => !theirs(p)),
+    anyTheirs: everything.some(p => theirs(p) || partTheirs(p)), anyOurs: everything.some(p => !theirs(p)),
   }
 }
 
