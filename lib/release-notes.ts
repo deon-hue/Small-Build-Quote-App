@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T15:00:00+00:00',
+    title: 'A warning when a scope of works says something is not included and also describes it',
+    detail: 'Under the Scope of Works box (New Quote, Quick Quote and the AI scope writer) an amber warning now appears if the scope lists something under "Not included" or an Exclusions heading and a line of the works also covers it, for example "Not included: scaffold" and "Erect scaffolding to the rear". It names the item and shows the line, and changes nothing: you decide which to remove.',
+  },
+  {
     at: '2026-12-03T13:00:00+00:00',
     title: 'Updating a scope of works now removes an exclusion you have just added the work for',
     detail: 'If a scope said something was "Not included" (or excluded, or by others) and you then asked the AI scope writer to add that work, the exclusion used to stay, so the scope said both. The writer is now told to take that item out of the exclusions (and to put it in the works), and the other way round if you exclude something. It also now works from the text that is in the scope box at that moment, so anything you typed or deleted by hand yourself is no longer undone when you ask for a change.',

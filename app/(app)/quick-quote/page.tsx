@@ -26,6 +26,7 @@ import QuickQuoteItemsEditor, { quickItemsTotals } from '@/components/QuickQuote
 import { reassignQuoteDocuments, reassignDraftDocuments } from '@/lib/quote-documents'
 import type { QuoteDocument, QuoteMiscItem } from '@/lib/types'
 import ScopeEditor from '@/components/ScopeEditor'
+import ScopeContradictionWarning from '@/components/ScopeContradictionWarning'
 import { NewClientModal, clientAddressBlock } from '@/components/NewClientModal'
 import { useLeadOptions } from '@/components/useLeadOptions'
 import LeadPickRows from '@/components/LeadPickRows'
@@ -425,6 +426,7 @@ export default function QuickQuotePage() {
           minHeight={88}
           placeholder="Describe the scope of works for this project…"
         />
+        <ScopeContradictionWarning scope={scope} />
       </div>
 
       {/* ── Section 3b: Attachments ── */}
