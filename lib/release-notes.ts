@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-01T23:30:00+00:00',
+    title: 'Take-off: wall view',
+    detail: 'The new ▥ Wall view button shows one wall straight on, as you would stand in front of it: its length and height, its doors and windows and the symbols against it, with measurements. Walk round with the arrows: each side of every room, walls that are not in a room, and the outside of the house. It also opens from a wall, a symbol or a room. Save or copy the picture, with measurements and names on or off. Window sills start at 900mm and can be changed in the view. It is a simple picture to show the layout, and it changes no prices.',
+  },
+  {
     at: '2026-12-01T23:00:00+00:00',
     title: 'Take-off: select several things at once',
     detail: 'With the Select tool, Shift-click adds or removes one thing, Shift-drag draws a box round several, and Shift double-click on a wall picks every wall joined to it. Ctrl+A or the new Select button picks everything, all walls, one phase or all of one type. The bar at the top moves them (drag or arrow keys), copies them, deletes them (it asks first, and Undo brings them back), or switches them between estimated and drawing only. Only what is showing on the plan is selected.',
