@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T21:00:00+00:00',
+    title: 'Your costs and margins no longer reach a client’s device',
+    detail: 'The client portal showed selling prices, but the figures it worked them out from (line costs and your markup) were still being sent to the client’s browser. The server now removes them first and sends selling prices only, for quotes and variations. What the client sees and the totals are unchanged. Needs the database file portal-safe-data.sql to be run.',
+  },
+  {
     at: '2026-12-03T19:00:00+00:00',
     title: 'A clearer quote for your clients, and you choose what they see each time you send it',
     detail: 'The new standard view shows your scope of works in full, each main phase with its price, and a description of each sub-phase, with no line items. When you send a quote you now choose between that, Full details (every item listed, no line prices), Full with prices, no phase prices, or total only; preview the page and the PDF before it goes; and open a copy of what you sent before. The choice applies to the PDF and to their portal. Also fixed: the PDF now prints the whole scope of works (it printed the headings only) and the sub-phase descriptions, and your logo; a quote keeps its real issue and valid-until dates, and cannot be approved in the portal after it has run out; payment terms show in the portal and no longer print over the contact line; printing from the portal includes the total; switching the scope off now hides it; and working labels such as "(by room)" are no longer shown to clients. Run supabase/client-quote-view.sql for the portal to follow your choice and show your terms.',

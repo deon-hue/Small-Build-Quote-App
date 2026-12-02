@@ -25,6 +25,9 @@ export interface QuoteItem {
   boTaskId?: string
   /** Whether this row is included in totals — default true when not set */
   enabled?: boolean
+  /** Only on the copy of a quote sent to a CLIENT (lib/client-safe-quote.ts): a line to be listed even with no price, and the unlisted row that makes up the sub-phase's total */
+  clientLine?: boolean
+  clientTotal?: boolean
 }
 
 /** A plant/equipment hire line item within a quote sub-phase, sourced from Back Office plant */

@@ -79,8 +79,11 @@ export interface ClientSection {
 
 type BoTask = { id?: string; name?: string }
 
-function lineGroups(p: QuotePhase, markup: number, boTasks: BoTask[]): ClientLineGroup[] {
+export function clientLineGroups(p: QuotePhase, markup: number, boTasks: BoTask[] = []): ClientLineGroup[] {
   const mkp = phaseMarkup(p, markup)
+  // a labour line priced from labour trades already holds its selling price: the same rule as the sub-phase total (calcPhaseSell)
+  const trades = (p.labourTrades?.length ?? 0) > 0
+  const sellOf = (i: QuotePhase['items'][number]) => (trades && i.itemType === 'labour' ? Number(i.labour) || 0 : calcItemSell(i, mkp))
   const byKind = new Map<LineKind, ClientLine[]>()
   const add = (kind: string | undefined, line: ClientLine) => {
     const k = (LINE_KINDS.some(c => c.type === kind) ? kind : 'other') as LineKind
@@ -90,7 +93,7 @@ function lineGroups(p: QuotePhase, markup: number, boTasks: BoTask[]): ClientLin
   const nameOf = (i: { desc?: string; boTaskId?: string; itemType?: string }) =>
     i.desc || boTasks.find(t => t.id && t.id === i.boTaskId)?.name || LINE_KINDS.find(c => c.type === i.itemType)?.label || 'Item'
   // Profit rows are folded into the others and calculator cost notes dropped (lib/client-items.ts): a client never sees profit or a cost rate
-  const rows = clientRows((p.items ?? []).filter(i => (i as { enabled?: boolean }).enabled !== false && calcItemSell(i, mkp) > 0), i => calcItemSell(i, mkp))
+  const rows = clientRows((p.items ?? []).filter(i => i.enabled !== false && !i.clientTotal && (i.clientLine || sellOf(i) > 0)), sellOf)
   for (const { item, sell, notes } of rows) add(item.itemType, { desc: nameOf(item), qty: item.qty, unit: item.unit, notes, sell })
   for (const x of p.products ?? []) if (x.enabled !== false) add('materials', { desc: x.name, qty: x.qty, unit: x.unit, notes: x.notes, sell: x.sellPrice * x.qty })
   for (const x of p.plantItems ?? []) if (x.enabled !== false) add('plant', { desc: x.name, qty: x.qty, unit: x.unit, notes: x.notes, sell: x.sellPrice * x.qty })
@@ -134,7 +137,7 @@ export function clientQuoteSections(quote: Pick<Quote, 'phases' | 'markup'>, vie
       description: short || (flags.detail ? '' : long),
       detail: flags.detail ? long : '',
       price: priced ? calcPhaseSell(p, markup) : null,
-      groups: flags.lines ? lineGroups(p, markup, boTasks) : [],
+      groups: flags.lines ? clientLineGroups(p, markup, boTasks) : [],
     })
   }
   return sections
