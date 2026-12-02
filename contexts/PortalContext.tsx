@@ -159,8 +159,16 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         profileReadyRef.current = true
       }
 
-      // Fetch all portal data in one call
-      const { data, error: rpcError } = await supabase.rpc('get_portal_data')
+      // Fetch all portal data in one call, from the server: it takes the builder's costs and margins out before anything reaches the browser (app/api/portal/data).
+      // Only where the database has not had supabase/portal-safe-data.sql run yet does it ask the database directly, as it used to.
+      const res = await fetch('/api/portal/data', { cache: 'no-store' }).catch(() => null)
+      let data: unknown = res?.ok ? await res.json().catch(() => null) : null
+      let rpcError: unknown = data ? null : true
+      if ((data as { needsSql?: boolean } | null)?.needsSql) {
+        const direct = await supabase.rpc('get_portal_data')
+        data = direct.data
+        rpcError = direct.error
+      }
 
       if (rpcError) {
         setError('rpc_error')
