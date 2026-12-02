@@ -30,7 +30,7 @@ const phases = [
 phases[0].items = [{ id: 1, desc: 'Bricks', qty: 500, unit: 'nr', labour: 0, materials: 4321, plantHire: 0, notes: '' } as never]
 const text = phaseSchedule(phases)
 check('main phase, sub-phase, descriptions, in the order the client sees', text,
-  '**1. External Walls**\n**1.1 External Cavity Wall**\n8.00m long cavity wall.\nBuild the outer leaf in brick.\nNot included: scaffold.\n\n**1.2 Site Clearance**\n\n**2. Electrics**\n**Kitchen**\n**2.1 Electrical Installation (by room)**\nElectrical installation: 1 room, 14 points.')
+  '**1. External Walls**\n**1.1 External Cavity Wall**\n8.00m long cavity wall.\nBuild the outer leaf in brick.\nNot included: scaffold.\n\n**1.2 Site Clearance**\n\n**2. Electrics**\n**Kitchen**\n**2.1 Electrical Installation**\nElectrical installation: 1 room, 14 points.')
 check('no prices or cost lines', /4321|£|Bricks/.test(text), false)
 check('the short line is not repeated when the full one says it', phaseSchedule([ph(1, 'Roof', { taskName: 'Flat roof 5 x 3m', scopeDetail: 'Flat roof 5 x 3m, with firrings.' })]), '**1 Roof**\nFlat roof 5 x 3m, with firrings.')
 check('a name used as the description is not printed twice, and nothing described gives no schedule', phaseSchedule([ph(1, 'Roof', { taskName: 'Roof' })]), '')

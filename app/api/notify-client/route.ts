@@ -68,6 +68,7 @@ export interface NotifyClientPayload {
   // quote_sent fields
   quoteRef?:   string
   quoteTotal?: number
+  quoteValidUntil?: string
   message?:    string   // optional personal message from the builder
 
   // job_report fields — top-line figures only, for the email's at-a-glance summary card.
@@ -196,10 +197,10 @@ function buildEmailHtml(rawPayload: NotifyClientPayload, portalUrl: string): str
         <div style="font-weight:700;font-size:16px;color:${BRAND.ink};margin-bottom:6px">${payload.jobType}</div>
         <div style="font-size:13px;color:${BRAND.muted}">${payload.jobAddress || ''}</div>
         ${total ? amount(total) : ''}`),
-        emailNotice(`📎 <strong>Your quotation PDF is attached</strong> to this email. Please open the attachment to view the full breakdown.`),
+        emailNotice(`📎 <strong>Your quotation PDF is attached</strong> to this email. Please open the attachment to read it.`),
         portalUrl ? emailButton(portalUrl, 'View your quote online →', 'View, track and communicate with us through your secure client portal.') : '',
         portalUrl ? portalExplainerHtml() : '',
-        emailContact('This quotation is valid for 30 days. Please do not hesitate to contact us if you have any questions or would like to discuss anything.', payload.companyPhone, payload.companyEmail),
+        emailContact(`This quotation is valid ${payload.quoteValidUntil ? `until ${payload.quoteValidUntil.replace(/[<>&]/g, '')}` : 'for 30 days'}. Please do not hesitate to contact us if you have any questions or would like to discuss anything.`, payload.companyPhone, payload.companyEmail),
       ].join('\n      '),
       footerHtml: `Kind regards · ${company}${portalUrl ? ` · ${footerLink(portalUrl, 'Client portal')}` : ''}`,
     })

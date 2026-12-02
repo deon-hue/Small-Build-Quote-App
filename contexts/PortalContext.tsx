@@ -14,6 +14,9 @@ export interface PortalSettings {
   phone: string
   address: string
   logo: string
+  /** the builder's payment terms, for the quote a client is approving */
+  terms?: string
+  extra?: string
 }
 
 export interface PortalPayment {
@@ -186,6 +189,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
           customer: r.customer || { name: '', address: '', email: '', phone: '' },
           phases: r.phases || [],
           paymentPlan: visiblePlan(r.payment_plan),   // only a plan the builder has switched on for the client
+          clientView: r.client_view || null,          // the view chosen when it was sent
+          expiryDays: r.expiry_days ?? null,
           clientApprovedAt: r.client_approved_at || null,
           clientApprovedBy: r.client_approved_by || null,
         })))
@@ -270,9 +275,15 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         setPayments([])
       }
 
+      // The builder's payment terms (supabase/client-quote-view.sql). Without that file there are none to show, and the approval wording says so.
+      const { data: termsData } = await supabase.rpc('get_portal_quote_terms')
+      const terms = (termsData ?? {}) as { terms?: string; extra?: string }
+
       // Map settings
       if (result?.settings) {
         setSettings({
+          terms: terms.terms || '',
+          extra: terms.extra || '',
           name: result.settings.name || '',
           tagline: result.settings.tagline || '',
           email: result.settings.email || '',

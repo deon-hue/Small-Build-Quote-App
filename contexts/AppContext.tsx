@@ -190,6 +190,7 @@ const quoteFromRow = (r: { [k: string]: any }): Quote => ({
   vatIncluded: r.vat_included, scope: r.scope, photo: r.photo,
   scopeNotes: 'scope_notes' in r ? (r.scope_notes || '') : undefined,   // undefined = column not added yet
   paymentPlan: 'payment_plan' in r ? cleanPlan(r.payment_plan) : undefined,   // undefined = column not added yet (quote-payment-plan.sql)
+  clientView: 'client_view' in r ? (r.client_view || null) : undefined,   // undefined = column not added yet (client-quote-view.sql)
   convertedToJob: r.converted_to_job, customer: r.customer, phases: r.phases,
   quoteSource: r.quote_source || undefined,
   clientApprovedAt: r.client_approved_at || null,
@@ -613,6 +614,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       quoteSource: data.quote_source || undefined,
       expiryDays: data.expiry_days ?? null,
       paymentPlan: 'payment_plan' in data ? cleanPlan(data.payment_plan) : undefined,
+      clientView: 'client_view' in data ? (data.client_view || null) : undefined,
     }
     setQuotes(prev => [...prev, newQuote])
     return newQuote
@@ -632,11 +634,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...(q.scopeNotes !== undefined ? { scope_notes: q.scopeNotes } : {}),
       // likewise for supabase/quote-payment-plan.sql
       ...(q.paymentPlan !== undefined ? { payment_plan: q.paymentPlan } : {}),
+      // the view chosen when it was sent: only written when there is one, so an edit elsewhere never wipes it
+      ...(q.clientView ? { client_view: q.clientView } : {}),
       last_edited: new Date().toLocaleDateString('en-GB'),
     }).eq('id', q.id).select('id')
     if (error) throw error
     if (!changed || changed.length === 0) throw new QuoteGoneError()
-    setQuotes(prev => prev.map(x => x.id === q.id ? { ...q, lastEdited: new Date().toLocaleDateString('en-GB') } : x))
+    setQuotes(prev => prev.map(x => x.id === q.id ? { ...q, clientView: q.clientView !== undefined ? q.clientView : x.clientView, lastEdited: new Date().toLocaleDateString('en-GB') } : x))
   }, [supabase])
 
   // Delete moves a quote (and any versions made from it) to Recently deleted: its status becomes 'deleted' and the status it had is kept in pre_archive_status, so it can be put back.

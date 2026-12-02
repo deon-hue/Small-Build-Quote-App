@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { Quote } from '@/lib/types'
 import PortalQuoteDetailsModal from '@/components/PortalQuoteDetailsModal'
 import { canClientApproveQuote } from '@/lib/portal-visibility'
+import { quoteDates } from '@/lib/quote-dates'
 import { useDraggableModal } from '@/components/useDraggableModal'
 import ModalResizeHandle from '@/components/ModalResizeHandle'
 import ModalMaximizeButton from '@/components/ModalMaximizeButton'
@@ -92,7 +93,6 @@ export default function PortalQuotesPage() {
             const groupId = q.parentQuoteId || q.id
             const isCurrentVersion = currentVersionMap.get(groupId) === q.id
             const isSuperseded = q.versionNumber && !isCurrentVersion
-            const canApprove = isCurrentVersion && canClientApproveQuote(q.status) && clientSettings.allowOnlineApproval
 
             return (
               <button
@@ -172,6 +172,7 @@ export default function PortalQuotesPage() {
             currentVersionMap.get(selectedQuote.parentQuoteId || selectedQuote.id) === selectedQuote.id
             && canClientApproveQuote(selectedQuote.status)
             && clientSettings.allowOnlineApproval
+            && !quoteDates(selectedQuote).expired
           }
           isPreview={false}
           quoteView={qv}
@@ -223,8 +224,8 @@ export default function PortalQuotesPage() {
               {/* Declaration */}
               <div style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.7, marginBottom: 20, padding: '14px 16px', background: '#fffbf0', border: '1px solid #f0d080', borderRadius: 8 }}>
                 <strong>Please read before signing:</strong><br />
-                By approving this quote, you confirm that you have read and understood the scope of works
-                and agree to proceed on the terms stated. This approval is legally binding.
+                By approving this quote, you confirm that you have read and understood the {clientSettings.showScope === false ? 'quote' : 'scope of works'}
+                {clientSettings.showPaymentTerms !== false && (settings.terms || settings.extra) ? ' and the payment terms shown with it, and agree to proceed on those terms.' : ' and agree to proceed.'} This approval is legally binding.
               </div>
 
               {/* Signature */}
@@ -250,7 +251,7 @@ export default function PortalQuotesPage() {
                   style={{ marginTop: 2, flexShrink: 0, width: 16, height: 16 }}
                 />
                 <span style={{ fontSize: 13, lineHeight: 1.5 }}>
-                  I have read and agree to the quote and scope of works above
+                  I have read and agree to the quote
                 </span>
               </label>
 

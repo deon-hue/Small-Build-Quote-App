@@ -6,6 +6,7 @@ import { useApp } from '@/contexts/AppContext'
 import { buildHtml, buildHtmlClientView } from '@/lib/quoteHtml'
 import type { Quote } from '@/lib/types'
 import { DEFAULT_CLIENT_PORTAL_SETTINGS } from '@/lib/types'
+import { viewForQuote } from '@/lib/client-quote-view'
 import { useDraggableModal } from './useDraggableModal'
 import ModalResizeHandle from './ModalResizeHandle'
 import ModalMaximizeButton from './ModalMaximizeButton'
@@ -18,7 +19,7 @@ interface Props {
 
 export default function QuotePreviewModal({ quote, onClose, boTasks = [] }: Props) {
   const { settings, clients } = useApp()
-  const [view, setView] = useState<'detailed' | 'client'>('detailed')
+  const [view, setView] = useState<'detailed' | 'client'>('client')   // opens on what the client sees; "Detailed" is the builder's own
   const frameRef = useRef<HTMLIFrameElement>(null)
   const [printFullDescriptions, setPrintFullDescriptions] = useState(false)
   const { boxRef, draggableStyle, onHeaderMouseDown, onResizeMouseDown, isInteracting, onOverlayClick, isMaximized, toggleMaximize } = useDraggableModal()
@@ -38,7 +39,7 @@ export default function QuotePreviewModal({ quote, onClose, boTasks = [] }: Prop
   const buildFor = (expandDescriptions: boolean) => view === 'detailed'
     ? buildHtml(quote, settings, { expandDescriptions }, boTasks)
     : buildHtmlClientView(quote, settings, {
-        quoteView:        clientSettings.quoteView,
+        quoteView:        viewForQuote(quote, clientSettings.quoteView),
         showScope:        clientSettings.showScope,
         showPaymentTerms: clientSettings.showPaymentTerms,
         expandDescriptions,

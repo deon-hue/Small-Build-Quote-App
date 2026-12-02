@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T19:00:00+00:00',
+    title: 'A clearer quote for your clients, and you choose what they see each time you send it',
+    detail: 'The new standard view shows your scope of works in full, each main phase with its price, and a description of each sub-phase, with no line items. When you send a quote you now choose between that, Full details (every item listed, no line prices), Full with prices, no phase prices, or total only; preview the page and the PDF before it goes; and open a copy of what you sent before. The choice applies to the PDF and to their portal. Also fixed: the PDF now prints the whole scope of works (it printed the headings only) and the sub-phase descriptions, and your logo; a quote keeps its real issue and valid-until dates, and cannot be approved in the portal after it has run out; payment terms show in the portal and no longer print over the contact line; printing from the portal includes the total; switching the scope off now hides it; and working labels such as "(by room)" are no longer shown to clients. Run supabase/client-quote-view.sql for the portal to follow your choice and show your terms.',
+  },
+  {
     at: '2026-12-03T17:00:00+00:00',
     title: 'A Flooring calculator, under Joinery & Fixtures',
     detail: 'Flooring (by room) prices laminate, engineered wood, solid hardwood, LVT or vinyl plank, sheet vinyl and carpet room by room, or sanding and refinishing the floorboards that are already there. Each room has its size (or the plan\'s true area), how the floor is fitted (floating, glued, nailed or on gripper rods), the layout (herringbone and chevron waste more and take longer), what is under it (concrete or timber, with underfloor heating or not) and the preparation it needs (levelling compound, a plywood overlay, a damp-proof membrane), with underlay, adhesive, door bars and the fitter\'s time. The floor is the client\'s to start and can be ours at an allowance. Sanding prices the sander hire by the day, gap filling, board repairs and the finish. It is in Joinery & Fixtures, not Decoration, and replaces the old Floor Finishes list when you start a new quote. Open Back Office once so it adds the new sub-phase. All the prices and times are samples to check against your own jobs.',

@@ -10,7 +10,7 @@ import { fmt, fmtK, calcPhaseSell, jobDisplayTitle, quoteDiscountPerPhase } from
 import { buildInvoiceHtml } from '@/lib/invoiceHtml'
 import type { Invoice, InvoiceLineItem, PaymentMilestone } from '@/lib/types'
 import { planToMilestones } from '@/lib/payment-plan'
-import { clientPhaseName } from '@/lib/client-items'
+import { clientPhaseName, builderMarksOff } from '@/lib/client-items'
 import { useDraggableModal } from '@/components/useDraggableModal'
 import ModalResizeHandle from '@/components/ModalResizeHandle'
 import ModalMaximizeButton from '@/components/ModalMaximizeButton'
@@ -162,18 +162,20 @@ export default function InvoicesPage() {
     const alreadyInvoicedDescs = new Set(
       invoices.filter(i => i.jobId === jobId).flatMap(i => i.lineItems.map(li => li.desc))
     )
+    // an invoice line may carry the builder's own name, today's client name, or the client name as it used to be written
+    const alreadyInvoiced = (name: string) => [name, clientPhaseName(name), builderMarksOff(name)].some(n => alreadyInvoicedDescs.has(n))
 
     if (linked) {
       setClientEmail(linked.customer.email || '')
       const items: InvoiceLineItem[] = linked.phases
-        .filter(p => !alreadyInvoicedDescs.has(p.phase) && !alreadyInvoicedDescs.has(clientPhaseName(p.phase)))
+        .filter(p => !alreadyInvoiced(p.phase))
         .map(p => {
           const sell = calcPhaseSell(p, linked.markup)
           return { id: ++lineCounter, desc: clientPhaseName(p.phase), qty: 1, unitPrice: Math.round(sell * 100) / 100, total: Math.round(sell * 100) / 100 }
         })
       // the customer discount the quote's payment plan gives on the phases billed here, as its own visible negative line (before VAT, like the other lines)
       const perPhase = quoteDiscountPerPhase(linked)
-      const discIncVat = linked.phases.reduce((s, p, i) => s + (alreadyInvoicedDescs.has(p.phase) || alreadyInvoicedDescs.has(clientPhaseName(p.phase)) ? 0 : perPhase[i]), 0)
+      const discIncVat = linked.phases.reduce((s, p, i) => s + (alreadyInvoiced(p.phase) ? 0 : perPhase[i]), 0)
       if (items.length && discIncVat > 0.004) {
         const exVat = Math.round((linked.vatIncluded ? discIncVat / 1.2 : discIncVat) * 100) / 100
         items.push({ id: ++lineCounter, desc: 'Customer discount', qty: 1, unitPrice: -exVat, total: -exVat })
