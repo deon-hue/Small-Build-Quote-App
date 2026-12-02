@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json() as {
       quote: Quote
       settings: Settings
-      quoteView?: 'full' | 'phase_totals' | 'phases' | 'total_only'
+      quoteView?: import('@/lib/types').QuoteView
       showScope?: boolean
       showPaymentTerms?: boolean
     }
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     }
 
     const buffer = await buildQuotePdf(quote, settings, {
-      quoteView:        quoteView        ?? 'full',
+      quoteView:        quoteView,
       showScope:        showScope        ?? true,
       showPaymentTerms: showPaymentTerms ?? true,
     })

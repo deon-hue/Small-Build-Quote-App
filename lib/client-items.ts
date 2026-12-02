@@ -4,9 +4,18 @@
 // So in anything a client sees, the profit rows are folded into the other rows pro rata (the phase total does not change) and calculator cost notes are dropped.
 // The builder's own screens are untouched and still show the profit row. Pure, so it can be tested.
 
-/** What a sub-phase is called to a client. Back Office names the calculator versions of a sub-phase "... (calculator)", and a take-off sent into a quote that already has a sub-phase of the same name marks
- * it "... (from take-off)": both are for the builder, who needs to tell them apart, never for the client. Only a trailing mark is taken off; any other brackets ("(by room)") stay. */
+// "(by room)", "(by run)" ... say how a calculator is filled in: the builder's business, never the client's. They can sit before a level name ("Floor Tiling (by room) – First floor").
+const HOW_PRICED = /\s*\(by (room|run|item|wall|opening|system|kitchen|staircase|member)\)/gi
+
+/** What a sub-phase is called to a client. Back Office names the calculator versions of a sub-phase "... (calculator)", a take-off sent into a quote that already has a sub-phase of the same name marks
+ * it "... (from take-off)", and many calculators say how they are filled in ("(by room)"): all are for the builder, never for the client. Any other brackets stay. */
 export const clientPhaseName = (name: string): string => {
+  const out = builderMarksOff(name).replace(HOW_PRICED, '').trim()
+  return out || name
+}
+
+/** The name as clients were shown it before "(by room)" and the like came off too: only needed to recognise lines already on an old invoice. */
+export const builderMarksOff = (name: string): string => {
   let out = name
   for (;;) {
     const next = out.replace(/\s*\((calculator|from take-?off)\)\s*$/i, '')

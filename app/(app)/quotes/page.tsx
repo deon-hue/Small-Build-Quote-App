@@ -13,6 +13,7 @@ import { DEFAULT_CLIENT_PORTAL_SETTINGS } from '@/lib/types'
 import QuotePreviewModal from '@/components/QuotePreviewModal'
 import QuoteCommentsModal from '@/components/QuoteCommentsModal'
 import SendQuoteModal from '@/components/SendQuoteModal'
+import { viewForQuote } from '@/lib/client-quote-view'
 import QuoteCommentsSection from '@/components/QuoteCommentsSection'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -231,7 +232,7 @@ export default function SavedQuotesPage() {
     )
     const clientSettings = matchedClient?.portalSettings ?? DEFAULT_CLIENT_PORTAL_SETTINGS
     const html = buildHtmlClientView(q, settings, {
-      quoteView:        clientSettings.quoteView,
+      quoteView:        viewForQuote(q, clientSettings.quoteView),
       showScope:        clientSettings.showScope,
       showPaymentTerms: clientSettings.showPaymentTerms,
     })
@@ -254,7 +255,7 @@ export default function SavedQuotesPage() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           quote: q, settings,
-          quoteView: clientSettings.quoteView,
+          quoteView: viewForQuote(q, clientSettings.quoteView),
           showScope: clientSettings.showScope,
           showPaymentTerms: clientSettings.showPaymentTerms,
         }),
@@ -682,7 +683,7 @@ export default function SavedQuotesPage() {
         <SendQuoteModal
           quote={emailingQuote}
           onClose={() => setEmailingQuote(null)}
-          onSent={() => { void save({ ...emailingQuote, status: 'sent' }) }}
+          onSent={view => { void save({ ...emailingQuote, status: 'sent', ...(emailingQuote.clientView !== undefined ? { clientView: view } : {}) }) }}
         />
       )}
     </>

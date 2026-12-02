@@ -9,13 +9,14 @@
 
 import { PDFDocument, PDFFont, rgb, StandardFonts, PDFPage } from 'pdf-lib'
 import type { Quote, Settings } from './types'
-import { calcPhaseSell, calcItemSell, VAT, phaseMarkup, quoteDiscount } from './utils'
-import { clientRows } from './client-items'
-import { clientPhaseRows } from './client-phase-groups'
+import { calcPhaseSell, VAT, quoteDiscount } from './utils'
+import { VIEW_FLAGS, asQuoteView, clientQuoteSections } from './client-quote-view'
+import { quoteDates } from './quote-dates'
+import type { QuoteView } from './types'
 import { PRODUCT_NAME } from './product-config'
 import { toPdfSafeText } from './pdf-text'
 import { companyLegalParts } from './company-legal'
-import { scopeHeadings, stripScopeMarks } from './scope-format'
+import { parseScope } from './scope-format'
 import { visiblePlan, monthlyTotals } from './payment-plan'
 import { planDiscountLines, planIntro, planLines } from './payment-plan-html'
 
@@ -65,27 +66,6 @@ function safe(s: string | undefined | null): string {
   ).trim()
 }
 
-/**
- * Convert a full scope text into a compact bullet list for PDF display.
- * Extracts **Section:** headings if the text uses markdown bold; falls back
- * to the first sentence of each paragraph for plain text.
- */
-function scopeToBullets(scope: string): string[] {
-  // Bold at the start of a line is a section heading (AI scopes always use this format)
-  const headings = scopeHeadings(scope)
-  if (headings.length >= 2) return headings.map(h => `- ${h}`)
-
-  // Fallback: clean the text and take the first sentence of each paragraph
-  const clean = stripScopeMarks(scope).trim()
-  const paras = clean.split(/\n+/).filter(p => p.trim().length > 0)
-  return paras.slice(0, 10).map(p => {
-    const s = p.trim().replace(/^-\s+/, '').replace(/\s+/g, ' ')
-    const dot = s.search(/\.\s/)
-    const line = dot > 0 && dot < 120 ? s.slice(0, dot + 1) : s.slice(0, 110) + (s.length > 110 ? '...' : '')
-    return `- ${line}`
-  })
-}
-
 /** Word-wrap a string to max `width` points using the given font at `size` */
 async function wrapText(
   text: string,
@@ -116,32 +96,26 @@ export async function buildQuotePdf(
   quote: Quote,
   settings: Settings,
   opts: {
-    quoteView?: 'full' | 'phase_totals' | 'phases' | 'total_only'
+    quoteView?: QuoteView
     showScope?: boolean
     showPaymentTerms?: boolean
   } = {},
 ): Promise<Buffer> {
-  const quoteView        = opts.quoteView        ?? 'full'
+  const quoteView        = asQuoteView(opts.quoteView)
   const showScope        = opts.showScope        ?? true
   const showPaymentTerms = opts.showPaymentTerms ?? true
-  // 'full' shows every price; 'phases' ("list of phases, no amounts") shows the phase names and the item
-  // names, quantities and units with NO phase or item prices (the totals at the foot are shown);
-  // 'total_only' skips the phase/item table entirely, matching the same three levels used by the portal
-  // and HTML-email views.
-  const showItemPrices   = quoteView === 'full'
-  const showPhasePrices  = quoteView === 'full' || quoteView === 'phase_totals'   // 'phase_totals': each phase with its total, no line prices
-  const showPhaseSection = quoteView !== 'total_only'
+  // what each view shows is decided in lib/client-quote-view.ts, the same for the portal and the online quote
+  const flags = VIEW_FLAGS[quoteView]
   const co = settings
   const qMkp = quote.markup || 0
   const qVat = quote.vatIncluded
-  const now = new Date()
+  const dates = quoteDates(quote)
 
   const sub = quote.phases.reduce((s, p) => s + calcPhaseSell(p, qMkp), 0)
   const discount = quoteDiscount(quote).exVat   // the customer discount from the payment plan, before VAT
   const net = sub - discount                    // what VAT is charged on
   const vat = qVat ? net * VAT : 0
   const total = net + vat
-  const validUntil = new Date(now.getTime() + 30 * 864e5)
 
   // ── Create document and embed fonts ──────────────────────────────────────
   const pdfDoc = await PDFDocument.create()
@@ -210,12 +184,26 @@ export async function buildQuotePdf(
   drawRect(page, 0, A4_H - HEADER_H, A4_W, 3, C.moss)               // lime rule under the header
   y = A4_H - HEADER_H
 
-  // Lime square with the company's initial, then name + tagline
-  const MONO = 40
-  const initial = (safe(co.name || 'B').charAt(0) || 'B').toUpperCase()
-  drawRect(page, MARGIN, y + 15, MONO, MONO, C.moss)
-  const initW = fontBold.widthOfTextAtSize(initial, 20)
-  drawText(page, initial, MARGIN + (MONO - initW) / 2, y + 15 + 12, 20, fontBold, C.white)
+  // The company's logo (PNG or JPEG), else a lime square with its initial, then name + tagline
+  let MONO = 40
+  let logoDrawn = false
+  const logo = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(co.logo ?? '')
+  if (logo) {
+    try {
+      const bytes = Buffer.from(logo[2], 'base64')
+      const img = logo[1].toLowerCase() === 'png' ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes)
+      const scale = Math.min(110 / img.width, 48 / img.height)
+      page.drawImage(img, { x: MARGIN, y: y + (HEADER_H - img.height * scale) / 2, width: img.width * scale, height: img.height * scale })
+      MONO = img.width * scale
+      logoDrawn = true
+    } catch { /* a picture that cannot be read: the initial below */ }
+  }
+  if (!logoDrawn) {
+    const initial = (safe(co.name || 'B').charAt(0) || 'B').toUpperCase()
+    drawRect(page, MARGIN, y + 15, MONO, MONO, C.moss)
+    const initW = fontBold.widthOfTextAtSize(initial, 20)
+    drawText(page, initial, MARGIN + (MONO - initW) / 2, y + 15 + 12, 20, fontBold, C.white)
+  }
   const NAME_X = MARGIN + MONO + 12
   drawText(page, safe(co.name || 'Your Company'), NAME_X, y + 38, 18, fontBold, C.body, CONTENT_W - MONO - 140)
   drawText(page, safe(co.tagline || 'Building Extensions & Renovations').toUpperCase(), NAME_X, y + 22, 7.5, fontRegular, C.muted, CONTENT_W - MONO - 140)
@@ -236,8 +224,8 @@ export async function buildQuotePdf(
   const infoData: [string, string][][] = [
     [
       ['QUOTE REFERENCE', safe(quote.ref || '—')],
-      ['DATE ISSUED',     dateStr(now)],
-      ['VALID UNTIL',     dateStr(validUntil)],
+      ['DATE ISSUED',     dateStr(dates.issued)],
+      ['VALID UNTIL',     dateStr(dates.validUntil)],
     ],
     [
       ['PREPARED FOR',  safe(quote.customer.name || '—')],
@@ -262,157 +250,129 @@ export async function buildQuotePdf(
   }
   y -= INFO_H + 14
 
-  // ── Scope ─────────────────────────────────────────────────────────────────
-  // Rendered as a compact bullet list so it fits on page 1 without a gap.
-  // Full scope text is available in the customer portal.
-  if (showScope && quote.scope) {
-    const lineH = 13
-    const bullets = scopeToBullets(quote.scope)
-    // Pre-wrap each bullet in case it's still long, using the font measurer
-    const wrappedBullets: string[] = []
-    for (const b of bullets) {
-      const lines = await wrapText(safe(b), fontRegular, 8.5, CONTENT_W - 24)
-      wrappedBullets.push(...lines)
+  // ── Running text: wraps, keeps its own lines, and carries on to the next page ──
+  /** One line of a shaded block (the shade is drawn line by line, so a block can cross a page) */
+  function shadedLine(text: string, font: PDFFont, size: number, lineH: number, bg: ReturnType<typeof rgb>, bar: ReturnType<typeof rgb> | null, color = C.body) {
+    ensureSpace(lineH)
+    drawRect(page, MARGIN, y - lineH, CONTENT_W, lineH, bg)
+    if (bar) drawRect(page, MARGIN, y - lineH, 3, lineH, bar)
+    if (text) drawText(page, text, MARGIN + 10, y - lineH + 3.5, size, font, color)
+    y -= lineH
+  }
+  async function paragraphs(text: string, x: number, width: number, size: number, color: ReturnType<typeof rgb>, lineH: number) {
+    for (const para of text.split('\n')) {
+      if (!para.trim()) { y -= lineH / 2; continue }
+      for (const l of await wrapText(safe(para), fontRegular, size, width)) {
+        ensureSpace(lineH)
+        drawText(page, l, x, y - size, size, fontRegular, color)
+        y -= lineH
+      }
     }
-    const boxH = 18 + wrappedBullets.length * lineH + 18
-    ensureSpace(boxH + 10)
-    drawRect(page, MARGIN, y - boxH, CONTENT_W, boxH, rgb(0.973, 0.98, 0.949))
-    drawRect(page, MARGIN, y - boxH, 3, boxH, C.moss)
-    drawText(page, 'SCOPE OF WORKS', MARGIN + 10, y - 13, 6.5, fontBold, rgb(0.353, 0.541, 0.125))
-    let sy = y - 26
-    for (const line of wrappedBullets) {
-      drawText(page, line, MARGIN + 10, sy, 8.5, fontRegular, C.body)
-      sy -= lineH
+  }
+
+  // ── Scope of works, in full (it used to print the section headings only, so exclusions never reached the client) ──
+  if (showScope && quote.scope?.trim()) {
+    const bg = rgb(0.973, 0.98, 0.949)
+    ensureSpace(60)
+    shadedLine('', fontRegular, 8.5, 6, bg, C.moss)
+    shadedLine('SCOPE OF WORKS', fontBold, 6.5, 13, bg, C.moss, rgb(0.353, 0.541, 0.125))
+    for (const block of parseScope(quote.scope)) {
+      if (block.kind === 'blank') { shadedLine('', fontRegular, 8.5, 6, bg, C.moss); continue }
+      const text = safe(block.segs.map(x => x.text).join(''))
+      if (!text) continue
+      const heading = block.kind === 'line' && block.segs.every(x => x.bold)
+      const font = heading ? fontBold : fontRegular
+      const bullet = block.kind === 'bullet'
+      const lines = await wrapText(text, font, 8.5, CONTENT_W - (bullet ? 38 : 24))
+      if (heading) ensureSpace(30)   // a heading never sits alone at the foot of a page
+      for (let i = 0; i < lines.length; i++) {
+        shadedLine(bullet ? '' : lines[i], font, 8.5, 12, bg, C.moss)
+        if (bullet) {
+          if (i === 0) drawText(page, '•', MARGIN + 12, y + 3.5, 8.5, fontRegular, C.body)
+          drawText(page, lines[i], MARGIN + 22, y + 3.5, 8.5, fontRegular, C.body)
+        }
+      }
     }
-    y -= boxH + 12
+    shadedLine('', fontRegular, 8.5, 7, bg, C.moss)
+    y -= 14
   }
 
   // ── Changes to the scope (agreed after acceptance) — a second box under the original scope ──
   if (showScope && quote.scopeNotes?.trim()) {
-    const lineH = 13
-    const noteLines: string[] = []
+    const bg = rgb(1, 0.992, 0.961), bar = rgb(0.878, 0.69, 0.125)
+    ensureSpace(50)
+    shadedLine('', fontRegular, 8.5, 6, bg, bar)
+    shadedLine('CHANGES TO THE SCOPE', fontBold, 6.5, 13, bg, bar, rgb(0.541, 0.416, 0.063))
     for (const para of quote.scopeNotes.trim().split(/\n+/)) {
-      noteLines.push(...(await wrapText(safe(para), fontRegular, 8.5, CONTENT_W - 24)))
+      for (const l of await wrapText(safe(para), fontRegular, 8.5, CONTENT_W - 24)) shadedLine(l, fontRegular, 8.5, 12, bg, bar)
     }
-    const boxH = 18 + noteLines.length * lineH + 14
-    ensureSpace(boxH + 10)
-    drawRect(page, MARGIN, y - boxH, CONTENT_W, boxH, rgb(1, 0.992, 0.961))
-    drawRect(page, MARGIN, y - boxH, 3, boxH, rgb(0.878, 0.69, 0.125))
-    drawText(page, 'CHANGES TO THE SCOPE', MARGIN + 10, y - 13, 6.5, fontBold, rgb(0.541, 0.416, 0.063))
-    let ny = y - 26
-    for (const line of noteLines) {
-      drawText(page, line, MARGIN + 10, ny, 8.5, fontRegular, C.body)
-      ny -= lineH
-    }
-    y -= boxH + 12
+    shadedLine('', fontRegular, 8.5, 7, bg, bar)
+    y -= 14
   }
 
-  // ── Table heading + phase/item table — skipped entirely for 'total_only' ──
-  if (showPhaseSection) {
-    ensureSpace(30)
-    drawText(page, `ITEMISED ESTIMATE — ${safe(quote.jobType).toUpperCase()}`, MARGIN, y, 7.5, fontBold, C.charcoal)
+  // ── The phases — left out entirely for 'total_only' ──
+  if (flags.phases) {
+    ensureSpace(70)
+    drawText(page, `${flags.lines ? 'FULL BREAKDOWN OF WORKS' : 'SUMMARY OF WORKS'} — ${safe(quote.jobType).toUpperCase()}`, MARGIN, y, 7.5, fontBold, C.charcoal)
     y -= 8
     page.drawLine({ start: { x: MARGIN, y }, end: { x: MARGIN + CONTENT_W, y }, thickness: 1.5, color: C.charcoal })
-    y -= 10
-
-    // ── Table columns ───────────────────────────────────────────────────────
-    // The amount/VAT columns are reserved here; they are only filled in for 'full' (showItemPrices).
-    const COL = {
-      desc:  MARGIN,
-      descW: qVat ? CONTENT_W - 40 - 36 - 80 - 72 : CONTENT_W - 40 - 36 - 80,
-      qty:   MARGIN + (qVat ? CONTENT_W - 40 - 36 - 80 - 72 : CONTENT_W - 40 - 36 - 80),
-      qtyW:  40,
-      unit:  MARGIN + (qVat ? CONTENT_W - 36 - 80 - 72 : CONTENT_W - 36 - 80),
-      unitW: 36,
-      amt:   MARGIN + (qVat ? CONTENT_W - 80 - 72 : CONTENT_W - 80),
-      amtW:  80,
-      vat:   MARGIN + CONTENT_W - 72,
-      vatW:  72,
+    y -= 6
+    if (qVat && (flags.mainPrices || flags.linePrices)) {
+      drawText(page, 'Prices shown against the work exclude VAT; VAT is added below.', MARGIN, y - 7, 7, fontRegular, C.muted)
+      y -= 14
     }
 
-    const TABLE_ROW_H = 15
-    drawRect(page, MARGIN, y - TABLE_ROW_H, CONTENT_W, TABLE_ROW_H, C.charcoal)
-    drawText(page, 'Description', COL.desc + 4,  y - 10, 7.5, fontBold, C.white)
-    drawText(page, 'Qty',         COL.qty + 4,   y - 10, 7.5, fontBold, C.white)
-    drawText(page, 'Unit',        COL.unit + 2,  y - 10, 7.5, fontBold, C.white)
-    if (showPhasePrices) {
-      drawText(page, 'Sell (ex-VAT)', COL.amt + 2, y - 10, 7.5, fontBold, C.white)
-      if (qVat) drawText(page, 'VAT 20%', COL.vat + 2, y - 10, 7.5, fontBold, C.white)
-    }
-    y -= TABLE_ROW_H
+    const RIGHT = MARGIN + CONTENT_W - 6
+    const rightText = (text: string, size: number, font: PDFFont, color: ReturnType<typeof rgb>, baseline: number) =>
+      drawText(page, text, RIGHT - font.widthOfTextAtSize(safe(text), size), baseline, size, font, color)
+    const QTY_X = MARGIN + CONTENT_W - 170
 
-    // ── Phase rows — the phase total only for 'full' ────────────────────────
-    let rowAlt = false
-    for (const row of clientPhaseRows(quote.phases)) {
-      const p = row.phase
-      const phaseSell = calcPhaseSell(p, qMkp)
-      const phaseVat  = qVat ? phaseSell * VAT : 0
-      const phaseLabel = `${row.number}. ${p.phase}`
-
-      // The main phase, then the room or area, above the sub-phase: the way the quote is built
-      if (row.mainHeading) {
-        const mainSell = row.mainHeading.phases.reduce((s, x) => s + calcPhaseSell(x, qMkp), 0)
-        ensureSpace(TABLE_ROW_H * 3 + 4)
-        drawRect(page, MARGIN, y - TABLE_ROW_H, CONTENT_W, TABLE_ROW_H, C.charcoal)
-        drawText(page, safe(`${row.mainHeading.number}. ${row.mainHeading.name}`.toUpperCase()), COL.desc + 4, y - 10, 7.5, fontBold, C.white, showPhasePrices ? COL.descW - 120 : COL.descW - 8)
-        if (showPhasePrices) {
-          const s = fmtGBP(mainSell)
-          drawText(page, s, COL.amt + 2, y - 10, 7.5, fontBold, C.white, COL.amtW - 4)
-          if (qVat) drawText(page, fmtGBP(qVat ? mainSell * VAT : 0), COL.vat + 2, y - 10, 7.5, fontBold, C.white, COL.vatW - 4)
-        }
-        y -= TABLE_ROW_H
+    for (const section of clientQuoteSections(quote, quoteView)) {
+      if (section.heading) {
+        ensureSpace(70)
+        y -= 6
+        drawRect(page, MARGIN, y - 18, CONTENT_W, 18, C.charcoal)
+        drawText(page, safe(`${section.heading.number}. ${section.heading.name}`.toUpperCase()), MARGIN + 6, y - 12, 8.5, fontBold, C.white, CONTENT_W - 110)
+        if (section.heading.price !== null) rightText(fmtGBP(section.heading.price), 8.5, fontBold, C.white, y - 12)
+        y -= 18
       }
-      if (row.roomHeading) {
-        ensureSpace(TABLE_ROW_H * 2 + 4)
-        drawRect(page, MARGIN, y - TABLE_ROW_H, CONTENT_W, TABLE_ROW_H, C.cream)
-        drawText(page, safe(row.roomHeading), COL.desc + 4, y - 10, 7.5, fontBold, C.body, COL.descW - 8)
-        y -= TABLE_ROW_H
-      }
-
-      ensureSpace(TABLE_ROW_H + 2)
-      drawRect(page, MARGIN, y - TABLE_ROW_H, CONTENT_W, TABLE_ROW_H, C.lightBlue)
-      drawText(page, safe(phaseLabel), COL.desc + 4, y - 10, 7.5, fontBold, C.charcoal, showPhasePrices ? COL.descW - 120 : COL.descW - 8)
-      if (showPhasePrices) {
-        const ptLabel = 'Phase total'
-        const ptLabelW = fontBold.widthOfTextAtSize(ptLabel, 6.5)
-        drawText(page, ptLabel, COL.amt - ptLabelW - 6, y - 10, 6.5, fontBold, C.charcoal)
-        drawText(page, fmtGBP(phaseSell), COL.amt + 2, y - 10, 7.5, fontBold, C.charcoal, COL.amtW - 4)
-        if (qVat) drawText(page, fmtGBP(phaseVat), COL.vat + 2, y - 10, 7.5, fontBold, C.charcoal, COL.vatW - 4)
-      }
-      y -= TABLE_ROW_H
-
-      // Item rows — description/qty/unit always shown; price only if showItemPrices
-      // Profit rows are folded into the other rows and calculator cost notes dropped (lib/client-items.ts): a client never sees profit or cost rates
-      const visibleItems = clientRows(
-        p.items.filter(i => i.enabled !== false && calcItemSell(i, phaseMarkup(p, qMkp)) > 0),
-        i => calcItemSell(i, phaseMarkup(p, qMkp)),
-      )
-
-      for (const { item, sell: rowSell, notes: rowNotes } of visibleItems) {
-        const noteLines = rowNotes
-          ? Math.ceil(fontRegular.widthOfTextAtSize(safe(rowNotes), 7) / (COL.descW - 8)) + 1
-          : 0
-        const rowH = TABLE_ROW_H + noteLines * 9
-
-        ensureSpace(rowH + 2)
-        if (rowAlt) drawRect(page, MARGIN, y - rowH, CONTENT_W, rowH, C.cream)
-
-        drawText(page, safe(item.desc || '—'), COL.desc + 4, y - 10, 8, fontRegular, C.body, COL.descW - 8)
-        if (rowNotes) {
-          drawText(page, safe(rowNotes), COL.desc + 4, y - 10 - 9, 7, fontRegular, C.muted, COL.descW - 8)
+      for (const s of section.subs) {
+        if (s.room) {
+          ensureSpace(60)
+          drawText(page, safe(s.room), MARGIN + 6, y - 12, 8, fontBold, C.muted, CONTENT_W - 12)
+          y -= 16
         }
-        drawText(page, String(item.qty ?? ''), COL.qty + 4,  y - 10, 8, fontRegular, C.body)
-        drawText(page, safe(item.unit || ''),  COL.unit + 2, y - 10, 8, fontRegular, C.body)
-        if (showItemPrices) {
-          const itemSell = rowSell   // the item's full selling price, the same as the quote shows (it used to count labour and materials only)
-          const itemVat  = qVat ? itemSell * VAT : 0
-          drawText(page, fmtGBP(itemSell), COL.amt + 2, y - 10, 8, fontRegular, C.body, COL.amtW - 4)
-          if (qVat) drawText(page, fmtGBP(itemVat), COL.vat + 2, y - 10, 8, fontRegular, C.body, COL.vatW - 4)
-        }
+        ensureSpace(40)
+        y -= 4
+        drawText(page, safe(`${s.number}. ${s.name}`), MARGIN + 6, y - 10, 8.5, fontBold, C.charcoal, CONTENT_W - 110)
+        if (s.price !== null) rightText(fmtGBP(s.price), 8.5, fontBold, C.charcoal, y - 10)
+        y -= 15
+        if (s.description) await paragraphs(s.description, MARGIN + 6, CONTENT_W - 12, 8.5, C.body, 11.5)
+        if (s.detail) { y -= 3; await paragraphs(s.detail, MARGIN + 6, CONTENT_W - 12, 7.5, C.muted, 10) }
 
-        page.drawLine({ start: { x: MARGIN, y: y - rowH }, end: { x: MARGIN + CONTENT_W, y: y - rowH }, thickness: 0.4, color: C.border })
-        y -= rowH
-        rowAlt = !rowAlt
+        for (const group of s.groups) {
+          ensureSpace(34)
+          y -= 5
+          drawText(page, group.label.toUpperCase(), MARGIN + 6, y - 8, 6.5, fontBold, rgb(0.353, 0.541, 0.125))
+          y -= 11
+          for (const line of group.lines) {
+            const width = (flags.linePrices ? QTY_X : MARGIN + CONTENT_W - 90) - MARGIN - 20
+            const descLines = await wrapText(safe(line.desc || '—'), fontRegular, 8, width)
+            const noteLines = line.notes ? await wrapText(safe(line.notes), fontRegular, 7, width) : []
+            const rowH = descLines.length * 10 + noteLines.length * 9 + 4
+            ensureSpace(rowH + 2)
+            let ry = y - 9
+            const qty = line.qty !== undefined && line.qty !== null ? `${line.qty} ${line.unit || ''}`.trim() : ''
+            if (qty) drawText(page, safe(qty), flags.linePrices ? QTY_X : MARGIN + CONTENT_W - 80, ry, 8, fontRegular, C.muted, 78)
+            if (flags.linePrices) rightText(fmtGBP(line.sell), 8, fontRegular, C.body, ry)
+            for (const l of descLines) { drawText(page, l, MARGIN + 12, ry, 8, fontRegular, C.body); ry -= 10 }
+            for (const l of noteLines) { drawText(page, l, MARGIN + 12, ry, 7, fontRegular, C.muted); ry -= 9 }
+            page.drawLine({ start: { x: MARGIN + 6, y: y - rowH }, end: { x: MARGIN + CONTENT_W, y: y - rowH }, thickness: 0.4, color: C.border })
+            y -= rowH
+          }
+        }
+        y -= 6
+        page.drawLine({ start: { x: MARGIN, y: y + 2 }, end: { x: MARGIN + CONTENT_W, y: y + 2 }, thickness: 0.4, color: C.border })
       }
     }
 
@@ -424,12 +384,12 @@ export async function buildQuotePdf(
   const TOTALS_X = MARGIN + CONTENT_W - TOTALS_W
   const TROW_H   = 16
 
-  if (!showPhaseSection) {
+  if (!flags.phases) {
     // 'total_only': grand total only — no subtotal breakdown
     const vatNote = qVat ? ' (inc. VAT)' : ' (ex-VAT)'
     ensureSpace(TROW_H + 20)
     drawRect(page, TOTALS_X, y - TROW_H - 2, TOTALS_W, TROW_H + 2, C.charcoal)
-    drawText(page, `TOTAL${vatNote}`, TOTALS_X + 6, y - 13, 10, fontBold, C.white)
+    drawText(page, `GRAND TOTAL${vatNote}`, TOTALS_X + 6, y - 13, 10, fontBold, C.white)
     const totalStr = fmtGBP(total)
     drawText(page, totalStr, TOTALS_X + TOTALS_W - fontBold.widthOfTextAtSize(totalStr, 10) - 6, y - 13, 10, fontBold, C.white)
     y -= TROW_H + 16
@@ -448,7 +408,7 @@ export async function buildQuotePdf(
       y -= TROW_H
     }
     drawRect(page, TOTALS_X, y - TROW_H - 2, TOTALS_W, TROW_H + 2, C.charcoal)
-    drawText(page, 'TOTAL', TOTALS_X + 6, y - 13, 10, fontBold, C.white)
+    drawText(page, 'GRAND TOTAL', TOTALS_X + 6, y - 13, 10, fontBold, C.white)
     const totalStr = fmtGBP(total)
     drawText(page, totalStr, TOTALS_X + TOTALS_W - fontBold.widthOfTextAtSize(totalStr, 10) - 6, y - 13, 10, fontBold, C.white)
     y -= TROW_H + 16
@@ -502,28 +462,24 @@ export async function buildQuotePdf(
     y -= 8
   }
 
-  // ── Terms ─────────────────────────────────────────────────────────────────
-  if (showPaymentTerms && co.terms) {
-    const termsText = [co.terms, co.extra].filter(Boolean).join('\n')
-    const termsLines = termsText.split('\n')
-    const lineH = 11
-    const boxH  = 18 + termsLines.length * lineH + 8
-    ensureSpace(boxH + 10)
-    drawRect(page, MARGIN, y - boxH, CONTENT_W, boxH, C.cream)
-    drawText(page, 'PAYMENT TERMS & CONDITIONS', MARGIN + 8, y - 13, 6.5, fontBold, C.muted)
-    let ty = y - 25
-    for (const line of termsLines) {
-      const wrapped = await wrapText(safe(line), fontRegular, 8, CONTENT_W - 16)
-      for (const wl of wrapped) {
-        drawText(page, wl, MARGIN + 8, ty, 8, fontRegular, C.body, CONTENT_W - 16)
-        ty -= lineH
-      }
+  // ── Terms: measured AFTER wrapping, so a long paragraph can no longer print over what follows ──
+  if (showPaymentTerms && (co.terms || co.extra)) {
+    const termsLines: string[] = []
+    for (const para of [co.terms, co.extra].filter(Boolean).join('\n').split('\n')) {
+      termsLines.push(...(para.trim() ? await wrapText(safe(para), fontRegular, 8, CONTENT_W - 20) : ['']))
     }
-    y -= boxH + 12
+    ensureSpace(60)
+    shadedLine('', fontRegular, 8, 6, C.cream, null)
+    shadedLine('PAYMENT TERMS & CONDITIONS', fontBold, 6.5, 12, C.cream, null, C.muted)
+    for (const l of termsLines) shadedLine(l, fontRegular, 8, l ? 11 : 6, C.cream, null)
+    shadedLine('', fontRegular, 8, 8, C.cream, null)
+    y -= 16
   }
 
   // ── Contact ───────────────────────────────────────────────────────────────
-  ensureSpace(30)
+  ensureSpace(44)
+  drawText(page, `This quotation is valid until ${dateStr(dates.validUntil)}.`, MARGIN, y, 8.5, fontRegular, C.muted)
+  y -= 14
   const contactParts = [safe(co.contact || co.name || '')]
   if (co.phone) contactParts.push(safe(co.phone))
   if (co.email) contactParts.push(safe(co.email))

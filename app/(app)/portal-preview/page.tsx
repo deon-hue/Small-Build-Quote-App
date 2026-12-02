@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import type { GanttState, Job, Quote } from '@/lib/types'
+import type { GanttState, Job, Quote, QuoteView } from '@/lib/types'
 import PortalBuildPlan from '@/components/PortalBuildPlan'
 import PortalQuoteDetailsModal from '@/components/PortalQuoteDetailsModal'
 import PortalContractsView, { PortalFileList, type PortalJobFile } from '@/components/PortalContractsView'
@@ -13,6 +13,7 @@ import { rowToSelection, type Selection, type SelectionFile } from '@/lib/select
 import PortalIntro from '@/components/PortalIntro'
 import type { PortalContract } from '@/contexts/PortalContext'
 import { useApp } from '@/contexts/AppContext'
+import { asQuoteView } from '@/lib/client-quote-view'
 import { signedAttachmentUrl } from '@/lib/job-attachments'
 import { fmt, Q_BADGE, Q_LABEL, calcPhaseSell, calcItemSell, quoteDiscount } from '@/lib/utils'
 import type { QuotePhase, QuoteItem } from '@/lib/types'
@@ -43,6 +44,7 @@ interface PreviewQuote {
   markup: number; vatIncluded: boolean; scope?: string
   versionNumber?: number; parentQuoteId?: string
   title?: string; paymentPlan?: PaymentPlan | null
+  clientView?: QuoteView | null; expiryDays?: number | null
 }
 interface PreviewInvoice {
   id: string; ref: string; clientName: string; total: number
@@ -111,13 +113,13 @@ function PortalPreviewInner() {
   const [variations, setVariations] = useState<PreviewVariation[]>([])
   const [payments, setPayments] = useState<PreviewPayment[]>([])
   const [settings, setSettings] = useState<PreviewSettings | null>(null)
-  const [clientSettings, setClientSettings] = useState<{ quoteView?: 'full' | 'phase_totals' | 'phases' | 'total_only'; showScope?: boolean; showDashboardProgress?: boolean; showQuotesTab?: boolean; showVariationsTab?: boolean; showInvoicesTab?: boolean; showSelectionsTab?: boolean }>({})
+  const [clientSettings, setClientSettings] = useState<{ quoteView?: QuoteView; showScope?: boolean; showPaymentTerms?: boolean; showDashboardProgress?: boolean; showQuotesTab?: boolean; showVariationsTab?: boolean; showInvoicesTab?: boolean; showSelectionsTab?: boolean }>({})
   const [activeTab, setActiveTab] = useState<Tab>('dashboard')
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null)
 
   // Contracts and the job's plans/documents: read with the builder's own session (they own these rows), shaped exactly like what the
   // client's portal receives, and shown by the same component the real portal uses (components/PortalContractsView.tsx).
-  const { contracts: appContracts, clients: appClients } = useApp()
+  const { contracts: appContracts, clients: appClients, settings: ownSettings } = useApp()
   // What has been sent to this client (the 'Sent to them' records the company has left switched on for the portal), read with the builder's own session and shown by the same component the real portal uses
   const [previewSent, setPreviewSent] = useState<PortalSentItem[]>([])
   useEffect(() => {
@@ -244,8 +246,9 @@ function PortalPreviewInner() {
       // camelCase keys (quoteView/showScope), not snake_case DB columns.
       if (d?.client_settings) {
         setClientSettings({
-          quoteView: d.client_settings.quoteView || 'full',
+          quoteView: asQuoteView(d.client_settings.quoteView),
           showScope: d.client_settings.showScope !== false,
+          showPaymentTerms: d.client_settings.showPaymentTerms !== false,
           showDashboardProgress: d.client_settings.showDashboardProgress !== false,
           showQuotesTab: d.client_settings.showQuotesTab !== false,
           showVariationsTab: d.client_settings.showVariationsTab !== false,
@@ -271,6 +274,7 @@ function PortalPreviewInner() {
           scope: r.scope || '', scopeNotes: r.scope_notes || '',
           versionNumber: r.version_number, parentQuoteId: r.parent_quote_id,
           title: r.title || '', paymentPlan: visiblePlan(r.payment_plan),
+          clientView: r.client_view || null, expiryDays: r.expiry_days ?? null,
         })))
       }
       if (Array.isArray(d?.invoices)) {
@@ -788,10 +792,10 @@ function PortalPreviewInner() {
       {selectedQuote && (
         <PortalQuoteDetailsModal
           quote={selectedQuote as unknown as Quote}
-          settings={settings || { name: '', tagline: '', email: '', phone: '', address: '', logo: '' }}
+          settings={{ ...(settings || { name: '', tagline: '', email: '', phone: '', address: '', logo: '' }), terms: ownSettings.terms, extra: ownSettings.extra }}
           onClose={() => setSelectedQuoteId(null)}
           isPreview={true}
-          quoteView={clientSettings.quoteView ?? 'full'}
+          quoteView={clientSettings.quoteView}
           clientSettings={clientSettings}
         />
       )}

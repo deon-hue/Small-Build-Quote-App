@@ -2,11 +2,12 @@
 
 import { showHtmlDocument } from '@/lib/open-document'
 import { useState } from 'react'
-import { calcItemSell, calcPhaseSell, fmt, phaseMarkup, quoteDiscount } from '@/lib/utils'
-import { clientRows } from '@/lib/client-items'
+import { calcPhaseSell, fmt, quoteDiscount } from '@/lib/utils'
 import { clientPhaseRows } from '@/lib/client-phase-groups'
-import { clientPhaseName } from '@/lib/client-items'
-import type { Quote } from '@/lib/types'
+import { VIEW_FLAGS, viewForQuote, clientQuoteSections } from '@/lib/client-quote-view'
+import { buildHtmlClientView } from '@/lib/quoteHtml'
+import { quoteDates, longDate } from '@/lib/quote-dates'
+import type { Quote, QuoteView, Settings } from '@/lib/types'
 import QuoteCommentsSection from './QuoteCommentsSection'
 import PortalQuoteAttachments from './PortalQuoteAttachments'
 import { useDraggableModal } from './useDraggableModal'
@@ -14,23 +15,19 @@ import ModalResizeHandle from './ModalResizeHandle'
 import ModalMaximizeButton from './ModalMaximizeButton'
 import ScopeView from './ScopeView'
 import AskAboutButton from './AskAboutButton'
-import { scopeToHtml } from '@/lib/scope-format'
 import { visiblePlan } from '@/lib/payment-plan'
-import { paymentPlanHtml } from '@/lib/payment-plan-html'
 import PaymentPlanView from './PaymentPlanView'
 
 interface Props {
   quote: Quote
-  settings: { logo?: string; name?: string; tagline?: string; phone?: string; email?: string; address?: string }
+  settings: { logo?: string; name?: string; tagline?: string; phone?: string; email?: string; address?: string; contact?: string; terms?: string; extra?: string }
   onClose: () => void
   onApproveClick?: () => void
   canApprove?: boolean
   isPreview?: boolean
-  quoteView?: 'full' | 'phase_totals' | 'phases' | 'total_only'
-  clientSettings?: { quoteView?: 'full' | 'phase_totals' | 'phases' | 'total_only'; showScope?: boolean }
+  quoteView?: QuoteView
+  clientSettings?: { quoteView?: QuoteView; showScope?: boolean; showPaymentTerms?: boolean }
 }
-
-const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 function fmtDateTime(iso: string) {
   try {
@@ -55,171 +52,46 @@ export default function PortalQuoteDetailsModal({
   onApproveClick,
   canApprove,
   isPreview = false,
-  quoteView = 'full',
+  quoteView,
   clientSettings,
 }: Props) {
-  // Determine what the client is allowed to see based on their quoteView setting
-  const clientQuoteView = clientSettings?.quoteView || 'full'
-  const clientCanSeeScope = clientSettings?.showScope !== false
-  const clientCanSeeCosts = clientQuoteView === 'full'
-  const clientCanSeePhases = clientQuoteView !== 'total_only'
+  // What the client sees: the choice made when this quote was sent, else their contact's Quote Display setting; and the scope and terms switches on their contact
+  const view = viewForQuote(quote, clientSettings?.quoteView ?? quoteView)
+  const flags = VIEW_FLAGS[view]
+  const showScope = clientSettings?.showScope !== false
+  const showTerms = clientSettings?.showPaymentTerms !== false && !!(settings.terms?.trim() || settings.extra?.trim())
+  const dates = quoteDates(quote)
 
   const mainModal = useDraggableModal()
-  const printOptionsModal = useDraggableModal()
-  const [showPrintOptions, setShowPrintOptions] = useState(false)
   // A question asked from a heading: the Questions & Replies box opens on that heading (n counts the clicks so asking about the same one again still scrolls to it)
   const [askAbout, setAskAbout] = useState<{ label: string; n: number } | undefined>()
   const ask = (label: string) => setAskAbout(a => ({ label, n: (a?.n ?? 0) + 1 }))
   const [downloadingPdf, setDownloadingPdf] = useState(false)
-  const [printOptions, setPrintOptions] = useState({
-    includeScope: clientCanSeeScope,
-    includePhases: clientCanSeePhases,
-    includeCosts: clientCanSeeCosts,
-    includeDescriptions: false,   // the full "What's included" text — off by default, printouts stay short
-  })
 
-  // The main phases, sub-phases and their descriptions are always shown. Only the COST lines fold away: under each sub-phase the lines are grouped by kind (Labour, Materials, Plant,
-  // Subcontractors, Other), each group a bar that starts folded and opens on a click; Expand all / Collapse all open or fold every group. Keys are 'g:<sub-phase id>:<kind>'.
-  // Printing and the PDF are not affected.
-  const phaseRows = clientPhaseRows(quote.phases)
+  // The headings, prices and descriptions are always shown. Only the LINES (the full-details views) fold away: under each sub-phase they are grouped by kind, each group a bar that starts
+  // folded and opens on a click; Show all / Hide all open or fold every group. Keys are 'g:<sub-phase id>:<kind>'. Printing and the PDF show everything the view includes.
+  const sections = clientQuoteSections(quote, view)
   const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set())
   const toggleKey = (k: string) => setOpenKeys(prev => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const keyDown = (k: string) => (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleKey(k) } }
-  const COST_GROUPS: { type: string; label: string; icon: string }[] = [
-    { type: 'labour', label: 'Labour', icon: '🔨' }, { type: 'materials', label: 'Materials', icon: '📦' }, { type: 'plant', label: 'Plant hire', icon: '🚜' },
-    { type: 'subcontractors', label: 'Subcontractors', icon: '👷' }, { type: 'other', label: 'Other', icon: '📋' },
-  ]
-  const lineGroups = (phase: (typeof quote.phases)[number]) => {
-    const rows = clientRows(phase.items.filter(item => calcItemSell(item, phaseMarkup(phase, quote.markup)) > 0), item => calcItemSell(item, phaseMarkup(phase, quote.markup)))
-    return COST_GROUPS.map(g => {
-      const inGroup = rows.filter(r => (COST_GROUPS.some(c => c.type === r.item.itemType) ? r.item.itemType : 'other') === g.type)
-      return { ...g, key: `g:${phase.id}:${g.type}`, rows: inGroup, sell: inGroup.reduce((s, r) => s + r.sell, 0) }
-    }).filter(g => g.rows.length > 0)
-  }
-  const allKeys = phaseRows.flatMap(r => lineGroups(r.phase).map(g => g.key))
+  const allKeys = sections.flatMap(sec => sec.subs.flatMap(sub => sub.groups.map(g => 'g:' + sub.phase.id + ':' + g.type)))
 
   const subtotal = quote.phases.reduce((s, p) => s + calcPhaseSell(p, quote.markup), 0)
   const discount = quoteDiscount(quote).exVat   // the customer discount from the payment plan, before VAT
   const vatAmount = quote.vatIncluded ? (subtotal - discount) * 0.20 : 0
   const total = subtotal - discount + vatAmount
   const isApproved = quote.status === 'accepted'
+  const outOfDate = dates.expired && !isApproved && quote.status !== 'declined'
+  const mayApprove = canApprove && !isPreview && !outOfDate
 
-  const hasFullDescriptions = quote.phases.some(p => p.scopeDetail?.trim())
-
-  // A phase's short description under its heading in the printout; with "full descriptions" ticked, the
-  // part-by-part text too. Nothing at all for a phase with neither (so existing quotes print as before).
-  function phaseDescriptionRow(phase: Quote['phases'][number]) {
-    if (!printOptions.includePhases) return ''
-    const short = phase.taskName?.trim()
-    const full = printOptions.includeDescriptions ? phase.scopeDetail?.trim() : ''
-    if (!short && !full) return ''
-    return `
-      <tr style="background: #fff;">
-        <td colspan="${printOptions.includeCosts ? 2 : 1}" style="padding: 8px 10px; border: 1px solid #ddd; font-size: 12px; color: #555; line-height: 1.5; white-space: pre-line;">${short ? escHtml(short) : ''}${short && full ? '<div style="height: 6px;"></div>' : ''}${full ? `<div style="color: #222;">${escHtml(full)}</div>` : ''}</td>
-      </tr>`
-  }
-
+  // The printout is the same page the builder previews as "Client View", so it can never show more or less than this client is meant to see
   function handlePrint() {
-    const phaseContent = quote.phases.length > 0 ? `
-      <h3 style="margin-top: 24px; margin-bottom: 16px; font-size: 16px; font-weight: 700;">Breakdown</h3>
-      <table style="width: 100%; border-collapse: collapse;">
-        ${clientPhaseRows(quote.phases).map(row => { const phase = row.phase; return `
-          ${row.mainHeading ? `<tr style="background: #dfe5d6;"><td style="padding: 10px; font-weight: 700; border: 1px solid #ddd; text-transform: uppercase; letter-spacing: 0.4px;">${row.mainHeading.number}. ${escHtml(row.mainHeading.name)}</td>${printOptions.includeCosts ? `<td style="padding: 10px; text-align: right; font-weight: 700; border: 1px solid #ddd;">${fmt(row.mainHeading.phases.reduce((s, p) => s + calcPhaseSell(p, quote.markup), 0))}</td>` : ''}</tr>` : ''}
-          ${row.roomHeading ? `<tr style="background: #f6f8f3;"><td colspan="${printOptions.includeCosts ? 2 : 1}" style="padding: 6px 10px; font-weight: 600; color: #16a34a; border: 1px solid #ddd;">&#128205; ${escHtml(row.roomHeading)}</td></tr>` : ''}
-          <tr style="background: #f0f2ee;">
-            <td style="padding: 10px; font-weight: 700; border: 1px solid #ddd;">${row.number}. ${phase.phase}</td>
-            ${printOptions.includeCosts ? `<td style="padding: 10px; text-align: right; font-weight: 700; border: 1px solid #ddd;">${fmt(calcPhaseSell(phase, quote.markup))}</td>` : ''}
-          </tr>
-          ${phaseDescriptionRow(phase)}
-          ${printOptions.includePhases ? clientRows(phase.items.filter(item => calcItemSell(item, phaseMarkup(phase, quote.markup)) > 0), item => calcItemSell(item, phaseMarkup(phase, quote.markup))).map(({ item, sell }) => `
-            <tr style="background: #fff;">
-              <td style="padding: 8px; border: 1px solid #ddd;">${item.desc} (${item.qty} ${item.unit})</td>
-              ${printOptions.includeCosts ? `<td style="padding: 8px; text-align: right; border: 1px solid #ddd;">${fmt(sell)}</td>` : ''}
-            </tr>
-          `).join('') : ''}
-        ` }).join('')}
-      </table>
-    ` : ''
-
-    const scopeContent = printOptions.includeScope && quote.scope ? `
-      <h3 style="margin-top: 24px; margin-bottom: 16px; font-size: 16px; font-weight: 700;">Scope of Works</h3>
-      <div style="line-height: 1.7; padding: 12px; background: #fafaf8; border: 1px solid #ddd; border-radius: 4px;">
-        ${scopeToHtml(quote.scope)}
-      </div>
-    ` : ''
-
-    const notesContent = printOptions.includeScope && quote.scopeNotes?.trim() ? `
-      <h3 style="margin-top: 20px; margin-bottom: 12px; font-size: 16px; font-weight: 700;">Changes to the Scope</h3>
-      <div style="white-space: pre-wrap; line-height: 1.7; padding: 12px; background: #fffdf5; border: 1px solid #f0d080; border-radius: 4px;">
-        ${quote.scopeNotes}
-      </div>
-    ` : ''
-
-    const costContent = printOptions.includeCosts ? `
-      <div style="margin-top: 24px; border: 1px solid #ddd; border-radius: 4px; overflow: hidden;">
-        ${quote.phases.length > 0 ? `
-          <div style="padding: 10px; background: #fafaf8; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between;">
-            <span>Subtotal (ex. VAT)</span>
-            <strong>${fmt(subtotal)}</strong>
-          </div>
-        ` : ''}
-        ${discount > 0.004 ? `
-          <div style="padding: 10px; background: #fafaf8; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between;">
-            <span>Customer discount</span>
-            <strong>-${fmt(discount)}</strong>
-          </div>
-        ` : ''}
-        ${quote.vatIncluded ? `
-          <div style="padding: 10px; background: #fafaf8; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between;">
-            <span>VAT (20%)</span>
-            <strong>${fmt(vatAmount)}</strong>
-          </div>
-        ` : ''}
-        <div style="padding: 14px; background: #2d5f3e; color: #fff; display: flex; justify-content: space-between; font-weight: 700;">
-          <span>Total${quote.vatIncluded ? ' (inc. VAT)' : ''}</span>
-          <strong style="font-size: 18px;">${fmt(total)}</strong>
-        </div>
-      </div>
-    ` : ''
-
-    const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <title>${settings.name || 'Your Builder'} - Quote ${quote.ref}</title>
-        <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', sans-serif; margin: 0; padding: 20px; }
-          .header { background: #2d5f3e; color: #fff; padding: 20px; border-radius: 4px; margin-bottom: 20px; }
-          .header h1 { margin: 0 0 8px 0; font-size: 24px; }
-          .header p { margin: 0 0 4px 0; font-size: 13px; }
-          h2 { font-size: 18px; margin-top: 24px; margin-bottom: 16px; }
-          h3 { font-size: 16px; margin-top: 24px; margin-bottom: 16px; }
-          @media print { body { padding: 0; } }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>${quote.jobType}</h1>
-          <p><strong>Quote Ref:</strong> ${quote.ref}${quote.versionNumber ? ` v${quote.versionNumber}` : ''}</p>
-          <p><strong>Customer:</strong> ${quote.customer.name}</p>
-          <p><strong>Prepared by:</strong> ${settings.name || 'Your Builder'}</p>
-        </div>
-
-        ${scopeContent}
-        ${notesContent}
-        ${phaseContent}
-        ${costContent}
-        ${paymentPlanHtml(quote.paymentPlan)}
-
-        <div style="margin-top: 40px; font-size: 12px; color: #888;">
-          <p>This quote is valid for 30 days from the date of issue.</p>
-          ${settings.email ? `<p>Questions? Contact us at ${settings.email}</p>` : ''}
-        </div>
-      </body>
-      </html>
-    `
-
+    const html = buildHtmlClientView(quote, { contact: '', terms: '', extra: '', ...settings } as Settings, {
+      quoteView: view,
+      showScope,
+      showPaymentTerms: showTerms,
+      expandDescriptions: true,
+    })
     if (showHtmlDocument(html, { title: 'Your quote' })) return
     const printWindow = window.open('', '_blank')
     if (!printWindow) return
@@ -235,9 +107,9 @@ export default function PortalQuoteDetailsModal({
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           quote, settings,
-          quoteView: clientQuoteView,
-          showScope: clientCanSeeScope,
-          showPaymentTerms: true,
+          quoteView: view,
+          showScope,
+          showPaymentTerms: showTerms,
         }),
       })
       if (!res.ok) {
@@ -271,7 +143,7 @@ export default function PortalQuoteDetailsModal({
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
-              onClick={() => setShowPrintOptions(true)}
+              onClick={handlePrint}
               style={{
                 background: '#f0f2ee', border: '1px solid var(--border)', borderRadius: 4,
                 padding: '6px 12px', cursor: 'pointer', fontSize: 13, fontWeight: 500,
@@ -322,7 +194,8 @@ export default function PortalQuoteDetailsModal({
                 {quote.ref}
                 {quote.versionNumber && <span style={{ fontSize: 12, background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: 3, fontWeight: 600 }}>v{quote.versionNumber}</span>}
               </div>
-              {quote.savedDate && <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>Issued {quote.savedDate}</div>}
+              {quote.savedDate && <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>Issued {longDate(dates.issued)}</div>}
+              {quote.savedDate && <div style={{ fontSize: 12, opacity: 0.85 }}>Valid until {longDate(dates.validUntil)}</div>}
             </div>
           </div>
 
@@ -365,8 +238,14 @@ export default function PortalQuoteDetailsModal({
             </div>
           )}
 
+          {outOfDate && (
+            <div role="status" style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 13 }}>
+              This quotation was valid until {longDate(dates.validUntil)}. Please get in touch with us for an up to date price before approving it.
+            </div>
+          )}
+
           {/* ── Scope of works ──────────────────────── */}
-          {quote.scope && (
+          {showScope && quote.scope && (
             <div style={{ marginBottom: 20 }}>
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 8 }}>
                 Scope of Works
@@ -385,7 +264,7 @@ export default function PortalQuoteDetailsModal({
           )}
 
           {/* ── Changes to the scope, agreed after acceptance ───────── */}
-          {quote.scopeNotes?.trim() && (
+          {showScope && quote.scopeNotes?.trim() && (
             <div style={{ marginBottom: 20 }}>
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 8 }}>
                 Changes to the Scope
@@ -399,116 +278,89 @@ export default function PortalQuoteDetailsModal({
           {/* ── Attachments ──────────────────────────── */}
           <PortalQuoteAttachments quoteId={quote.id} useOwnerSession={isPreview} />
 
-          {/* ── Phases & line items ─────────────────── */}
-          {quote.phases.length > 0 && quoteView !== 'total_only' && (
+          {/* ── The works: main phase and its price, then each sub-phase and what will be done ── */}
+          {sections.length > 0 && (
             <>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
-              <button type="button" className="btn btn-outline" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setOpenKeys(new Set(allKeys))}>Show all lines</button>
-              <button type="button" className="btn btn-outline" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setOpenKeys(new Set())}>Hide all lines</button>
-            </div>
+            {allKeys.length > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
+                <button type="button" className="btn btn-outline" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setOpenKeys(new Set(allKeys))}>Show all lines</button>
+                <button type="button" className="btn btn-outline" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setOpenKeys(new Set())}>Hide all lines</button>
+              </div>
+            )}
+            {quote.vatIncluded && (flags.mainPrices || flags.linePrices) && (
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>Prices shown against the work exclude VAT; VAT is added below.</div>
+            )}
             <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden', marginBottom: 16 }}>
-              {phaseRows.map((row, pi) => { const phase = row.phase; return (
-                <div key={phase.id}>
-                  {/* The main phase heading, then the room or area, then the sub-phase: the way the quote is built */}
-                  {row.mainHeading && (
-                    <div style={{ background: '#2f353b', color: '#fff', padding: '10px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: pi > 0 ? '2px solid var(--border)' : undefined }}>
-                      <div style={{ fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.5 }}>{row.mainHeading.number}. {row.mainHeading.name}</div>
-                      {(quoteView === 'full' || quoteView === 'phase_totals') && (
-                        <div style={{ fontFamily: 'DM Mono, monospace', fontSize: 13, fontWeight: 700 }}>{fmt(row.mainHeading.phases.reduce((s, p) => s + calcPhaseSell(p, quote.markup), 0))}</div>
+              {sections.map((section, si) => (
+                <div key={section.subs[0]?.phase.id ?? si}>
+                  {section.heading && (
+                    <div style={{ background: '#2f353b', color: '#fff', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderTop: si > 0 ? '2px solid var(--border)' : undefined }}>
+                      <div style={{ fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.5 }}>{section.heading.number}. {section.heading.name}</div>
+                      {section.heading.price !== null && (
+                        <div style={{ fontFamily: 'DM Mono, monospace', fontSize: 14, fontWeight: 700, whiteSpace: 'nowrap' }}>{fmt(section.heading.price)}</div>
                       )}
                     </div>
                   )}
-                  {row.roomHeading && (
-                    <div style={{ background: '#f6f8f3', padding: '6px 16px', fontSize: 12, fontWeight: 700, color: '#16a34a', borderTop: '1px solid var(--border)' }}>📍 {row.roomHeading}</div>
-                  )}
-                  {/* Phase heading */}
-                  <div style={{
-                    background: pi % 2 === 0 ? '#f0f2ee' : '#e8ebe4',
-                    padding: '10px 16px', display: 'flex',
-                    justifyContent: 'space-between', alignItems: 'center',
-                    borderTop: pi > 0 && !row.mainHeading && !row.roomHeading ? '2px solid var(--border)' : undefined,
-                  }}>
-                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--ink)' }}>
-                      {row.number}. {phase.phase}
-                      {!isPreview && <AskAboutButton label={phase.phase} onAsk={ask} />}
-                    </div>
-                    {/* Phase total — 'full' and 'phase_totals' (each phase with its total); 'phases' is "list of phases, no amounts" (the totals at the foot are shown) */}
-                    {(quoteView === 'full' || quoteView === 'phase_totals') && (
-                      <div style={{ fontFamily: 'DM Mono, monospace', fontSize: 13, fontWeight: 700, color: 'var(--moss)' }}>
-                        {fmt(calcPhaseSell(phase, quote.markup))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Short description, and the full part-by-part "What's included" behind a toggle */}
-                  {(phase.taskName?.trim() || phase.scopeDetail?.trim()) && (
-                    <div style={{ padding: '8px 16px', background: '#fff', borderTop: '1px solid var(--border)' }}>
-                      {phase.taskName?.trim() && (
-                        <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, whiteSpace: 'pre-line' }}>{phase.taskName.trim()}</div>
+                  {section.subs.map((sub, i) => (
+                    <div key={sub.phase.id}>
+                      {sub.room && (
+                        <div style={{ background: '#f6f8f3', padding: '6px 16px', fontSize: 12, fontWeight: 700, color: '#16a34a', borderTop: '1px solid var(--border)' }}>📍 {sub.room}</div>
                       )}
-                      {phase.scopeDetail?.trim() && (
-                        <details style={{ marginTop: phase.taskName?.trim() ? 6 : 0 }}>
-                          <summary style={{ cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--moss)' }}>What&apos;s included</summary>
-                          <div style={{ fontSize: 12, color: 'var(--ink)', lineHeight: 1.6, whiteSpace: 'pre-line', marginTop: 6, padding: '8px 10px', background: '#fafaf8', border: '1px solid var(--border)', borderRadius: 6 }}>
-                            {phase.scopeDetail.trim()}
+                      <div style={{ padding: '10px 16px', background: '#fff', borderTop: i > 0 || sub.room ? '1px solid var(--border)' : undefined }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--ink)' }}>
+                            {sub.number}. {sub.name}
+                            {!isPreview && <AskAboutButton label={sub.name} onAsk={ask} />}
                           </div>
-                        </details>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Line items — shown for every view but 'total_only'; only 'full' shows their prices */}
-                  {(quoteView as string) !== 'total_only' && lineGroups(phase).map(group => { const groupOpen = openKeys.has(group.key); return (
-                  <div key={group.key}>
-                  <div role="button" tabIndex={0} aria-expanded={groupOpen} onClick={() => toggleKey(group.key)} onKeyDown={keyDown(group.key)} style={{
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '8px 16px',
-                    borderTop: '1px solid var(--border)', background: '#fff', cursor: 'pointer', userSelect: 'none',
-                  }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--moss)' }}>
-                      <span aria-hidden="true" style={{ display: 'inline-block', width: 16, fontSize: 12 }}>{groupOpen ? '▾' : '▸'}</span>
-                      {group.icon} {group.label} <span style={{ fontWeight: 400, color: 'var(--muted)' }}>({group.rows.length} {group.rows.length === 1 ? 'line' : 'lines'})</span>
-                    </div>
-                    {quoteView === 'full' && (
-                      <div style={{ fontFamily: 'DM Mono, monospace', fontSize: 12, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap' }}>{fmt(group.sell)}</div>
-                    )}
-                  </div>
-                  {groupOpen && group.rows.map(({ item, sell, notes }, ii) => {
-                    // Backfill description if missing
-                    const itemTypeLabels: Record<string, string> = {
-                      labour: 'Labour', materials: 'Materials', plant: 'Plant Work',
-                      subcontractors: 'Subcontractor Work', other: 'Other Cost'
-                    }
-                    const desc = item.desc || (item.itemType ? itemTypeLabels[item.itemType] : undefined) || 'Item'
-                    return (
-                    <div key={item.id} style={{
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-                      padding: '10px 16px', gap: 12,
-                      borderTop: '1px solid var(--border)',
-                      background: ii % 2 === 0 ? '#fff' : '#fafaf8',
-                    }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink)' }}>{desc}</div>
-                        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
-                          {item.qty} {item.unit}
+                          {sub.price !== null && (
+                            <div style={{ fontFamily: 'DM Mono, monospace', fontSize: 13, fontWeight: 700, color: 'var(--moss)', whiteSpace: 'nowrap' }}>{fmt(sub.price)}</div>
+                          )}
                         </div>
-                        {notes && (
-                          <div style={{ fontSize: 11, color: 'var(--muted)', fontStyle: 'italic', marginTop: 2 }}>
-                            {notes}
-                          </div>
+                        {sub.description && (
+                          <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, whiteSpace: 'pre-line', marginTop: 4 }}>{sub.description}</div>
+                        )}
+                        {sub.detail && (
+                          <details style={{ marginTop: 6 }}>
+                            <summary style={{ cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--moss)' }}>What&apos;s included</summary>
+                            <div style={{ fontSize: 12, color: 'var(--ink)', lineHeight: 1.6, whiteSpace: 'pre-line', marginTop: 6, padding: '8px 10px', background: '#fafaf8', border: '1px solid var(--border)', borderRadius: 6 }}>
+                              {sub.detail}
+                            </div>
+                          </details>
                         )}
                       </div>
-                      {quoteView === 'full' && (
-                        <div style={{ fontFamily: 'DM Mono, monospace', fontSize: 13, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap' }}>
-                          {fmt(sell)}
+
+                      {sub.groups.map(group => { const key = 'g:' + sub.phase.id + ':' + group.type; const groupOpen = openKeys.has(key); return (
+                        <div key={key}>
+                          <div role="button" tabIndex={0} aria-expanded={groupOpen} onClick={() => toggleKey(key)} onKeyDown={keyDown(key)} style={{
+                            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '8px 16px',
+                            borderTop: '1px solid var(--border)', background: '#fff', cursor: 'pointer', userSelect: 'none',
+                          }}>
+                            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--moss)' }}>
+                              <span aria-hidden="true" style={{ display: 'inline-block', width: 16, fontSize: 12 }}>{groupOpen ? '▾' : '▸'}</span>
+                              {group.icon} {group.label} <span style={{ fontWeight: 400, color: 'var(--muted)' }}>({group.lines.length} {group.lines.length === 1 ? 'line' : 'lines'})</span>
+                            </div>
+                            {flags.linePrices && (
+                              <div style={{ fontFamily: 'DM Mono, monospace', fontSize: 12, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap' }}>{fmt(group.sell)}</div>
+                            )}
+                          </div>
+                          {groupOpen && group.lines.map((line, li) => (
+                            <div key={li} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '10px 16px', gap: 12, borderTop: '1px solid var(--border)', background: li % 2 === 0 ? '#fff' : '#fafaf8' }}>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink)' }}>{line.desc}</div>
+                                {line.qty !== undefined && line.qty !== null && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{line.qty} {line.unit}</div>}
+                                {line.notes && <div style={{ fontSize: 11, color: 'var(--muted)', fontStyle: 'italic', marginTop: 2 }}>{line.notes}</div>}
+                              </div>
+                              {flags.linePrices && (
+                                <div style={{ fontFamily: 'DM Mono, monospace', fontSize: 13, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap' }}>{fmt(line.sell)}</div>
+                              )}
+                            </div>
+                          ))}
                         </div>
-                      )}
+                      )})}
                     </div>
-                    )
-                  })}
-                  </div>
-                  )})}
+                  ))}
                 </div>
-              )})}
+              ))}
             </div>
             </>
           )}
@@ -518,19 +370,19 @@ export default function PortalQuoteDetailsModal({
             border: '1px solid var(--border)', borderRadius: 8,
             overflow: 'hidden', marginBottom: 20,
           }}>
-            {quoteView !== 'total_only' && (
+            {flags.phases && (
               <div style={{ padding: '10px 16px', display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', background: '#fafaf8' }}>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>Subtotal (ex. VAT)</span>
                 <span style={{ fontFamily: 'DM Mono, monospace', fontSize: 13 }}>{fmt(subtotal)}</span>
               </div>
             )}
-            {quoteView !== 'total_only' && discount > 0.004 && (
+            {flags.phases && discount > 0.004 && (
               <div style={{ padding: '10px 16px', display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', background: '#fafaf8' }}>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>Customer discount</span>
                 <span style={{ fontFamily: 'DM Mono, monospace', fontSize: 13 }}>-{fmt(discount)}</span>
               </div>
             )}
-            {quoteView !== 'total_only' && quote.vatIncluded && (
+            {flags.phases && quote.vatIncluded && (
               <div style={{ padding: '10px 16px', display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', background: '#fafaf8' }}>
                 <span style={{ fontSize: 13, color: 'var(--muted)' }}>VAT (20%)</span>
                 <span style={{ fontFamily: 'DM Mono, monospace', fontSize: 13 }}>{fmt(vatAmount)}</span>
@@ -541,7 +393,7 @@ export default function PortalQuoteDetailsModal({
               alignItems: 'center', background: 'var(--moss)',
             }}>
               <span style={{ fontWeight: 700, fontSize: 15, color: '#fff' }}>
-                Total{quote.vatIncluded ? ' (inc. VAT)' : ''}
+                Grand total{quote.vatIncluded ? ' (inc. VAT)' : ''}
               </span>
               <span style={{ fontFamily: 'DM Mono, monospace', fontWeight: 700, fontSize: 20, color: '#fff' }}>
                 {fmt(total)}
@@ -554,12 +406,22 @@ export default function PortalQuoteDetailsModal({
             <PaymentPlanView plan={visiblePlan(quote.paymentPlan)!} vatNote={quote.vatIncluded ? 'Amounts include VAT.' : ''} />
           )}
 
+          {/* ── Terms: approving the quote agrees to these, so they are on the page ── */}
+          {showTerms && (
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.8px', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 8 }}>Payment terms &amp; conditions</div>
+              <div style={{ fontSize: 12, color: 'var(--ink)', lineHeight: 1.7, padding: '12px 16px', background: '#fafaf8', border: '1px solid var(--border)', borderRadius: 8, whiteSpace: 'pre-line' }}>
+                {[settings.terms, settings.extra].filter(t => t?.trim()).join('\n\n')}
+              </div>
+            </div>
+          )}
+
           {/* ── Comments section ───────────────────── */}
           {!isPreview && (
             <QuoteCommentsSection
               quoteId={quote.id}
               isPortalView={true}
-              phases={quote.phases.map(p => clientPhaseName(p.phase))}
+              phases={flags.phases ? clientPhaseRows(quote.phases).map(r => r.phase.phase) : []}
               customerName={quote.customer.name}
               askAbout={askAbout}
             />
@@ -568,7 +430,7 @@ export default function PortalQuoteDetailsModal({
         </div>
 
         {/* ── Footer with approve button ─────────────────────── */}
-        {canApprove && !isPreview && (
+        {mayApprove && (
           <div style={{ borderTop: '1px solid var(--border)', padding: '16px 24px', display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
             <button className="btn btn-outline" onClick={onClose}>Cancel</button>
             <button className="btn btn-primary" onClick={onApproveClick} style={{ minWidth: 160 }}>
@@ -578,105 +440,6 @@ export default function PortalQuoteDetailsModal({
         )}
         {!mainModal.isMaximized && <ModalResizeHandle onMouseDown={mainModal.onResizeMouseDown} />}
       </div>
-
-      {/* ── Print options dialog ─────────────────────────────── */}
-      {showPrintOptions && (
-        <div className="modal-overlay" onClick={e => printOptionsModal.onOverlayClick(e, () => setShowPrintOptions(false))}>
-          <div ref={printOptionsModal.boxRef} className="portal-modal" style={{ maxWidth: 400, ...printOptionsModal.draggableStyle }}>
-            <div className="portal-modal-hd" onMouseDown={printOptionsModal.onHeaderMouseDown}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 18 }}>Print Options</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-                  Choose what to include in your print
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ModalMaximizeButton isMaximized={printOptionsModal.isMaximized} onClick={printOptionsModal.toggleMaximize} />
-                <button className="modal-close" onClick={() => setShowPrintOptions(false)}>×</button>
-              </div>
-            </div>
-
-            <div className="portal-modal-bd" style={{ paddingBottom: 0 }}>
-              {clientCanSeeScope && (
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', marginBottom: 16, padding: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={printOptions.includeScope}
-                    onChange={e => setPrintOptions(p => ({ ...p, includeScope: e.target.checked }))}
-                    style={{ marginTop: 2, flexShrink: 0, width: 16, height: 16 }}
-                  />
-                  <span style={{ fontSize: 14, lineHeight: 1.5 }}>
-                    Include Scope of Works
-                  </span>
-                </label>
-              )}
-
-              {clientCanSeePhases && (
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', marginBottom: 16, padding: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={printOptions.includePhases}
-                    onChange={e => setPrintOptions(p => ({ ...p, includePhases: e.target.checked }))}
-                    style={{ marginTop: 2, flexShrink: 0, width: 16, height: 16 }}
-                  />
-                  <span style={{ fontSize: 14, lineHeight: 1.5 }}>
-                    Include Phases Breakdown
-                  </span>
-                </label>
-              )}
-
-              {clientCanSeePhases && hasFullDescriptions && (
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', marginBottom: 16, padding: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={printOptions.includeDescriptions}
-                    onChange={e => setPrintOptions(p => ({ ...p, includeDescriptions: e.target.checked }))}
-                    style={{ marginTop: 2, flexShrink: 0, width: 16, height: 16 }}
-                  />
-                  <span style={{ fontSize: 14, lineHeight: 1.5 }}>
-                    Include full &ldquo;What&rsquo;s included&rdquo; descriptions
-                    <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>Otherwise each phase prints its short description only.</span>
-                  </span>
-                </label>
-              )}
-
-              {clientCanSeeCosts && (
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', marginBottom: 16, padding: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={printOptions.includeCosts}
-                    onChange={e => setPrintOptions(p => ({ ...p, includeCosts: e.target.checked }))}
-                    style={{ marginTop: 2, flexShrink: 0, width: 16, height: 16 }}
-                  />
-                  <span style={{ fontSize: 14, lineHeight: 1.5 }}>
-                    Include Cost Details
-                  </span>
-                </label>
-              )}
-
-              {!clientCanSeeScope && !clientCanSeePhases && !clientCanSeeCosts && (
-                <div style={{ fontSize: 13, color: 'var(--muted)', padding: '8px 0' }}>
-                  No print options available for this client.
-                </div>
-              )}
-            </div>
-
-            <div className="portal-modal-ft">
-              <button className="btn btn-outline" onClick={() => setShowPrintOptions(false)}>Cancel</button>
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  handlePrint()
-                  setShowPrintOptions(false)
-                }}
-              >
-                🖨️ Print
-              </button>
-            </div>
-            {!printOptionsModal.isMaximized && <ModalResizeHandle onMouseDown={printOptionsModal.onResizeMouseDown} />}
-          </div>
-        </div>
-      )}
     </div>
   )
 }

@@ -201,6 +201,8 @@ export interface Quote {
   scopeNotes?: string
   /** The payment plan: when each part of the price falls due (deposit, stages, retention), worked out from rough timescales for each sub-phase (lib/payment-plan.ts). null = none made; undefined = the payment_plan column has not been added yet (supabase/quote-payment-plan.sql). */
   paymentPlan?: PaymentPlan | null
+  /** The view of this quote chosen when it was last sent. null = none yet (the contact's Quote Display setting is used); undefined = the client_view column has not been added yet (supabase/client-quote-view.sql). */
+  clientView?: QuoteView | null
   photo: string
   convertedToJob: boolean
   customer: QuoteCustomer
@@ -403,13 +405,16 @@ export interface Supplier {
 
 export type PortalStatus = 'no_email' | 'not_invited' | 'invited' | 'active'
 
+/** How much of a quote a client is shown (lib/client-quote-view.ts): summary (main phase prices and a description of each sub-phase), phases (the same without phase prices), phase_totals (full details: every item, no line prices), full (every item with its price), total_only */
+export type QuoteView = 'summary' | 'phases' | 'phase_totals' | 'full' | 'total_only'
+
 /**
  * Per-client settings controlling what the client sees in their portal,
  * in emailed PDFs, and in HTML quote views.
  */
 export interface ClientPortalSettings {
-  /** How much quote detail the client sees — in the portal, HTML email, and PDF alike: full (every price), phase_totals (each phase with its total, no line prices), phases (the phases and items with no phase or line prices) or total_only */
-  quoteView: 'full' | 'phase_totals' | 'phases' | 'total_only'
+  /** How much quote detail the client sees, in the portal, online quote and PDF alike */
+  quoteView: QuoteView
   /** Show the Scope of Works section in PDFs and HTML quotes */
   showScope: boolean
   /** Show the Payment Terms & Conditions section in PDFs and HTML quotes */
@@ -437,9 +442,9 @@ export interface ClientPortalSettings {
 }
 
 export const DEFAULT_CLIENT_PORTAL_SETTINGS: ClientPortalSettings = {
-  quoteView:          'full',
+  quoteView:          'summary',
   showScope:          true,
-  showPaymentTerms:   false,
+  showPaymentTerms:   true,
   showQuotesTab:      true,
   showJobsTab:        true,
   showInvoicesTab:    true,

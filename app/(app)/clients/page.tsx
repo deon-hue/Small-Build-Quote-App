@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { fmt, quoteTotal, STAGE_COLOR, STAGE_LABEL, Q_BADGE, Q_LABEL, jobDisplayTitle, quoteDisplayTitle, jobProgress } from '@/lib/utils'
 import type { Client, PortalStatus, ClientPortalSettings } from '@/lib/types'
 import { DEFAULT_CLIENT_PORTAL_SETTINGS, PAYMENT_TERMS_OPTIONS } from '@/lib/types'
+import { QUOTE_VIEW_CHOICES } from '@/lib/client-quote-view'
 import { useRouter } from 'next/navigation'
 import QuotePreviewModal from '@/components/QuotePreviewModal'
 import type { Quote } from '@/lib/types'
@@ -1311,15 +1312,12 @@ function ClientsPageInner() {
 
                 {/* Quote display level */}
                 <div className="fg" style={{ marginBottom: 12 }}>
-                  <label>Quote Display (Portal, HTML email &amp; PDF)</label>
+                  <label>Quote Display (the starting choice when you send a quote)</label>
                   <select
                     value={formPortalSettings.quoteView}
                     onChange={e => setFormPortalSettings(s => ({ ...s, quoteView: e.target.value as ClientPortalSettings['quoteView'] }))}
                   >
-                    <option value="full">Full — all phases with costs</option>
-                    <option value="phase_totals">Phase totals — each phase with its total, no line prices</option>
-                    <option value="phases">Phases only — list of phases, no amounts</option>
-                    <option value="total_only">Total only — grand total, no breakdown</option>
+                    {QUOTE_VIEW_CHOICES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                   </select>
                 </div>
 
