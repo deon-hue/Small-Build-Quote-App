@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T23:30:00+00:00',
+    title: 'Leads become contacts once you act on them, with Lead, Quoted and Client badges',
+    detail: 'A lead you type in is added to your contacts straight away. A website or email enquiry is added once you do something with it, so spam stays out. The contacts list shows where each person has got to and can be filtered by it; lost ones are hidden but kept. A contact made from a lead is not sent to Xero until they accept a quote or are invoiced.',
+  },
+  {
     at: '2026-12-03T23:00:00+00:00',
     title: 'Pictures and plans on a lead now show on the contact card',
     detail: 'The Files section on a client’s contact card now has a folder for each of their leads, with the pictures and plans that came by the enquiry form or email, or that you added to the lead. View them, download them or include them in the zip. Nothing is moved or copied, so files already on your leads show too. A lead is matched by email or phone, or by exact name.',

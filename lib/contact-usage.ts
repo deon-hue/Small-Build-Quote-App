@@ -1,9 +1,12 @@
-// What is a contact used for? Counts the things in the app that point at a contact (quotes and jobs for a customer, bills and costs for a supplier,
+import { phoneKey } from './leads'
+
+// What is a contact used for? Counts the things in the app that point at a contact (leads, quotes and jobs for a customer, bills and costs for a supplier,
 // timesheets, fixed quotes and bookings for a subcontractor), so a "Tidy up contacts" screen can show which contacts are safe to remove. Quotes, jobs,
 // invoices and job costs only know a contact by NAME (or email), so those are matched exactly (capitals ignored), never loosely. Pure, tested on its own.
 
 export interface UsageSources {
   quotes: { customerName?: string | null; customerEmail?: string | null }[]
+  leads?: { name?: string | null; email?: string | null; phone?: string | null }[]
   jobs: { client?: string | null }[]
   invoices: { clientName?: string | null }[]
   bills: { supplierId?: string | null }[]
@@ -26,13 +29,15 @@ export interface UsageIndex {
   quotesByName: Map<string, number[]>; quotesByEmail: Map<string, number[]>; jobsByName: Map<string, number>; invoicesByName: Map<string, number>
   billsById: Map<string, number>; contractsById: Map<string, number>; logsById: Map<string, number>; entriesById: Map<string, number>
   assignById: Map<string, number>; costsByName: Map<string, number>
+  leadsByName: Map<string, number[]>; leadsByEmail: Map<string, number[]>; leadsByPhone: Map<string, number[]>
 }
 
 export function buildUsageIndex(src: UsageSources): UsageIndex {
   const ix: UsageIndex = {
     quotesByName: new Map(), quotesByEmail: new Map(), jobsByName: new Map(), invoicesByName: new Map(),
-    billsById: new Map(), contractsById: new Map(), logsById: new Map(), entriesById: new Map(), assignById: new Map(), costsByName: new Map(),
+    billsById: new Map(), contractsById: new Map(), logsById: new Map(), entriesById: new Map(), assignById: new Map(), costsByName: new Map(), leadsByName: new Map(), leadsByEmail: new Map(), leadsByPhone: new Map(),
   }
+  ;(src.leads ?? []).forEach((l, i) => { push(ix.leadsByName, n(l.name), i); push(ix.leadsByEmail, n(l.email), i); push(ix.leadsByPhone, phoneKey(l.phone || ''), i) })
   src.quotes.forEach((q, i) => { push(ix.quotesByName, n(q.customerName), i); push(ix.quotesByEmail, n(q.customerEmail), i) })
   for (const j of src.jobs) bump(ix.jobsByName, n(j.client))
   for (const i of src.invoices) bump(ix.invoicesByName, n(i.clientName))
@@ -46,12 +51,14 @@ export function buildUsageIndex(src: UsageSources): UsageIndex {
 }
 
 /** Everything in the app that points at this contact (empty = not used anywhere). */
-export function usageOf(ix: UsageIndex, c: { id: string; name?: string | null; email?: string | null }): UsageItem[] {
+export function usageOf(ix: UsageIndex, c: { id: string; name?: string | null; email?: string | null; phone?: string | null }): UsageItem[] {
   const name = n(c.name), email = n(c.email)
   const out: UsageItem[] = []
   const add = (label: string, count: number) => { if (count > 0) out.push({ label, count }) }
   // a quote counts once even if both its name and its email match
   const quoteIds = new Set<number>([...(name ? ix.quotesByName.get(name) ?? [] : []), ...(email ? ix.quotesByEmail.get(email) ?? [] : [])])
+  const leadIds = new Set<number>([...(name ? ix.leadsByName.get(name) ?? [] : []), ...(email ? ix.leadsByEmail.get(email) ?? [] : []), ...(ix.leadsByPhone.get(phoneKey(c.phone || '')) ?? [])])
+  add('lead', leadIds.size)
   add('quote', quoteIds.size)
   add('job', name ? ix.jobsByName.get(name) ?? 0 : 0)
   add('invoice', name ? ix.invoicesByName.get(name) ?? 0 : 0)
