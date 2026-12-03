@@ -8,6 +8,7 @@ import type { Quote } from '@/lib/types'
 import PortalQuoteDetailsModal from '@/components/PortalQuoteDetailsModal'
 import { canClientApproveQuote } from '@/lib/portal-visibility'
 import { quoteDates } from '@/lib/quote-dates'
+import { versionInfo } from '@/lib/quote-versions'
 import { useDraggableModal } from '@/components/useDraggableModal'
 import ModalResizeHandle from '@/components/ModalResizeHandle'
 import ModalMaximizeButton from '@/components/ModalMaximizeButton'
@@ -34,15 +35,8 @@ export default function PortalQuotesPage() {
   const [approveError, setApproveError] = useState('')
   const approvalModal = useDraggableModal()
 
-  // Determine which version is current (latest) for each quote group
-  const currentVersionMap = new Map<string, string>() // groupId -> quoteId of current version
-  quotes.forEach(q => {
-    const groupId = q.parentQuoteId || q.id
-    const existing = currentVersionMap.get(groupId)
-    if (!existing || (q.versionNumber || 1) > (quotes.find(x => x.id === existing)?.versionNumber || 1)) {
-      currentVersionMap.set(groupId, q.id)
-    }
-  })
+  // which quotes are versions of one another, and which have been replaced by a later one that has been sent
+  const versions = versionInfo(quotes)
 
   const selectedQuote = quotes.find(q => q.id === selectedQuoteId)
 
@@ -90,9 +84,7 @@ export default function PortalQuotesPage() {
             const subtotal = q.phases.reduce((s, p) => s + calcPhaseSell(p, q.markup), 0)
             const vatAmount = q.vatIncluded ? (subtotal - quoteDiscount(q).exVat) * 0.20 : 0
             const total = subtotal - quoteDiscount(q).exVat + vatAmount
-            const groupId = q.parentQuoteId || q.id
-            const isCurrentVersion = currentVersionMap.get(groupId) === q.id
-            const isSuperseded = q.versionNumber && !isCurrentVersion
+            const v = versions.get(q.id)!
 
             return (
               <button
@@ -125,7 +117,7 @@ export default function PortalQuotesPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
                     <span style={{ fontFamily: 'DM Mono, monospace', fontSize: 11, color: 'var(--muted)' }}>
                       {q.ref || '—'}
-                      {q.versionNumber && <span style={{ marginLeft: 4, fontSize: 12, background: '#f0f2ee', padding: '2px 6px', borderRadius: 3, fontWeight: 600 }}>v{q.versionNumber}</span>}
+                      {(v.inSeries || v.version > 1) && <span style={{ marginLeft: 4, fontSize: 12, background: '#f0f2ee', padding: '2px 6px', borderRadius: 3, fontWeight: 600 }}>v{v.version}</span>}
                     </span>
                     <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>{q.jobType}</span>
                   </div>
@@ -138,15 +130,17 @@ export default function PortalQuotesPage() {
                     {fmt(total)}
                     {q.vatIncluded && <span style={{ fontSize: 10, fontWeight: 400, color: 'var(--muted)', marginLeft: 4 }}>inc. VAT</span>}
                   </span>
+                  {!(v.superseded && q.status === 'sent') && (
                   <span style={{ background: STATUS_COLOR[q.status] || '#888', color: '#fff', fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>
                     {STATUS_LABEL[q.status] || q.status}
                   </span>
-                  {isSuperseded && (
+                  )}
+                  {v.superseded && (
                     <span style={{ background: '#cbd5e1', color: '#475569', fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>
-                      Superseded
+                      Replaced by a newer version
                     </span>
                   )}
-                  {isCurrentVersion && q.versionNumber && q.versionNumber > 1 && (
+                  {v.current && (
                     <span style={{ background: '#dbeafe', color: '#0c4a6e', fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>
                       Current Version
                     </span>
@@ -164,12 +158,13 @@ export default function PortalQuotesPage() {
           quote={selectedQuote}
           settings={settings}
           onClose={() => setSelectedQuoteId(null)}
+          superseded={versions.get(selectedQuote.id)?.superseded}
           onApproveClick={() => {
             setSelectedQuoteId(null)
             openApproval(selectedQuote)
           }}
           canApprove={
-            currentVersionMap.get(selectedQuote.parentQuoteId || selectedQuote.id) === selectedQuote.id
+            !versions.get(selectedQuote.id)?.superseded
             && canClientApproveQuote(selectedQuote.status)
             && clientSettings.allowOnlineApproval
             && !quoteDates(selectedQuote).expired

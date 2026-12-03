@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import type { Quote } from '@/lib/types'
+import { baseRef, nextVersion } from '@/lib/quote-versions'
 
 export async function POST(req: NextRequest) {
   const sb = await createClient()
@@ -26,25 +26,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Quote not found${fetchError ? `: ${fetchError.message}` : ''}` }, { status: 404 })
     }
 
-    const currentQuote = quote as Quote & { user_id: string }
+    const rawQuote = quote as any
 
-    // Determine parent quote and next version number
-    const parentQuoteId = currentQuote.parentQuoteId || currentQuote.id
-    const { data: versionData } = await sb
-      .from('quotes')
-      .select('version_number')
-      .eq(currentQuote.parentQuoteId ? 'parent_quote_id' : 'id', parentQuoteId)
-      .order('version_number', { ascending: false })
-      .limit(1)
+    // The first quote of the series: walk up the parents (a version made before December 2026 may point at another version)
+    let rootId: string = rawQuote.id
+    let parentId: string | null = rawQuote.parent_quote_id
+    for (let i = 0; parentId && i < 20; i++) {
+      rootId = parentId
+      const { data: up } = await sb.from('quotes').select('parent_quote_id').eq('id', parentId).eq('user_id', user.id).maybeSingle()
+      parentId = up?.parent_quote_id ?? null
+    }
 
-    const nextVersion = ((versionData?.[0]?.version_number as number) ?? 0) + 1
+    // Every version there is, however it is linked, so the new number is never one already used
+    const base = baseRef(rawQuote.ref)
+    const [linked, named] = await Promise.all([
+      sb.from('quotes').select('ref, version_number').eq('user_id', user.id).or(`id.eq.${rootId},parent_quote_id.eq.${rootId}`),
+      sb.from('quotes').select('ref, version_number').eq('user_id', user.id).like('ref', `${base.replace(/[%_\\]/g, '\\$&')}-v%`),
+    ])
+    const next = nextVersion(rawQuote.ref, [rawQuote, ...(linked.data ?? []), ...(named.data ?? [])])
 
     // Create new version by duplicating the quote
     // Map camelCase Quote type to snake_case database columns
-    const rawQuote = quote as any
+    // columns added by later database files are copied only where the database has them
+    const later = Object.fromEntries(['title', 'payment_plan', 'scope_notes', 'client_view', 'expiry_days'].filter(k => k in rawQuote).map(k => [k, rawQuote[k]]))
     const newQuote = {
       user_id: user.id,
-      ref: `${rawQuote.ref}-v${nextVersion}`,
+      ref: next.ref,
       saved_date: new Date().toLocaleDateString('en-GB', { timeZone: 'Europe/London' }),   // the same dd/mm/yyyy the quote list shows, not a raw timestamp
       last_edited: new Date().toLocaleDateString('en-GB', { timeZone: 'Europe/London' }),
       status: 'draft',
@@ -56,8 +63,9 @@ export async function POST(req: NextRequest) {
       converted_to_job: rawQuote.converted_to_job,
       customer: rawQuote.customer,
       phases: rawQuote.phases,
-      version_number: nextVersion,
-      parent_quote_id: parentQuoteId,
+      ...later,
+      version_number: next.number,
+      parent_quote_id: rootId,
       created_from_version_id: rawQuote.id,
     }
 

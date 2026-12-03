@@ -16,6 +16,7 @@ import { useApp } from '@/contexts/AppContext'
 import { asQuoteView } from '@/lib/client-quote-view'
 import { signedAttachmentUrl } from '@/lib/job-attachments'
 import { fmt, Q_BADGE, Q_LABEL, calcPhaseSell, calcItemSell, quoteDiscount } from '@/lib/utils'
+import { versionInfo } from '@/lib/quote-versions'
 import type { QuotePhase, QuoteItem } from '@/lib/types'
 import { isQuoteVisibleToClient, isInvoiceVisibleToClient } from '@/lib/portal-visibility'
 import PortalSentView from '@/components/PortalSentView'
@@ -303,25 +304,8 @@ function PortalPreviewInner() {
     load()
   }, [clientId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Determine current versions ────────────────────────────────
-  // For each parent quote, the highest version number is "current"
-  const currentVersionIds = new Set<string>()
-  const quotesByParent = new Map<string, PreviewQuote[]>()
-
-  quotes.forEach(q => {
-    const parentId = q.parentQuoteId || q.id
-    if (!quotesByParent.has(parentId)) {
-      quotesByParent.set(parentId, [])
-    }
-    quotesByParent.get(parentId)!.push(q)
-  })
-
-  quotesByParent.forEach(versions => {
-    if (versions.length > 0) {
-      const sorted = versions.sort((a, b) => (b.versionNumber || 0) - (a.versionNumber || 0))
-      currentVersionIds.add(sorted[0].id)
-    }
-  })
+  // the same rule as the client's own portal
+  const versions = versionInfo(quotes)
 
   const selectedQuote = quotes.find(q => q.id === selectedQuoteId)
 
@@ -508,10 +492,10 @@ function PortalPreviewInner() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {quotes.map(q => {
                   const subtotal = q.phases.reduce((s: number, p: AnyRecord) => s + phaseNet(p, q.markup), 0)
-                  const vatAmount = q.vatIncluded ? subtotal * 0.20 : 0
-                  const total = subtotal + vatAmount
-                  const isCurrentVersion = currentVersionIds.has(q.id)
-                  const isSuperseded = q.versionNumber && !isCurrentVersion
+                  const discount = quoteDiscount({ phases: q.phases as unknown as QuotePhase[], markup: q.markup || 0, vatIncluded: q.vatIncluded, paymentPlan: q.paymentPlan }).exVat
+                  const vatAmount = q.vatIncluded ? (subtotal - discount) * 0.20 : 0
+                  const total = subtotal - discount + vatAmount
+                  const v = versions.get(q.id)!
 
                   return (
                     <button
@@ -544,7 +528,7 @@ function PortalPreviewInner() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
                           <span style={{ fontFamily: 'DM Mono, monospace', fontSize: 11, color: 'var(--muted)' }}>
                             {q.ref || '—'}
-                            {q.versionNumber && <span style={{ marginLeft: 4, fontSize: 12, background: '#f0f2ee', padding: '2px 6px', borderRadius: 3, fontWeight: 600 }}>v{q.versionNumber}</span>}
+                            {(v.inSeries || v.version > 1) && <span style={{ marginLeft: 4, fontSize: 12, background: '#f0f2ee', padding: '2px 6px', borderRadius: 3, fontWeight: 600 }}>v{v.version}</span>}
                           </span>
                           <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>{q.jobType}</span>
                         </div>
@@ -557,15 +541,17 @@ function PortalPreviewInner() {
                           {fmt(total)}
                           {q.vatIncluded && <span style={{ fontSize: 10, fontWeight: 400, color: 'var(--muted)', marginLeft: 4 }}>inc. VAT</span>}
                         </span>
+                        {!(v.superseded && q.status === 'sent') && (
                         <span style={{ background: QUOTE_STATUS_COLOR[q.status] || '#888', color: '#fff', fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>
                           {QUOTE_STATUS_LABEL[q.status] || q.status}
                         </span>
-                        {isSuperseded && (
+                        )}
+                        {v.superseded && (
                           <span style={{ background: '#cbd5e1', color: '#475569', fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>
-                            Superseded
+                            Replaced by a newer version
                           </span>
                         )}
-                        {isCurrentVersion && q.versionNumber && q.versionNumber > 1 && (
+                        {v.current && (
                           <span style={{ background: '#dbeafe', color: '#0c4a6e', fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>
                             Current Version
                           </span>
@@ -736,7 +722,7 @@ function PortalPreviewInner() {
             <div style={{ background: '#1e2022', color: '#f0c040', borderRadius: 8, padding: '10px 16px', fontSize: 12, fontWeight: 600, marginBottom: 20 }}>
               👁 Preview mode — this is what the client sees. A plan only shows here when it is switched on for the customer in the quote's Payment plan.
             </div>
-            <PortalPaymentPlansView quotes={quotes.map(q => ({ id: q.id, ref: q.ref, status: q.status, jobType: q.jobType, title: q.title, paymentPlan: q.paymentPlan }))} />
+            <PortalPaymentPlansView quotes={quotes.filter(q => !versions.get(q.id)?.superseded).map(q => ({ id: q.id, ref: q.ref, status: q.status, jobType: q.jobType, title: q.title, paymentPlan: q.paymentPlan }))} />
           </>
         )}
 
@@ -794,6 +780,7 @@ function PortalPreviewInner() {
           quote={selectedQuote as unknown as Quote}
           settings={{ ...(settings || { name: '', tagline: '', email: '', phone: '', address: '', logo: '' }), terms: ownSettings.terms, extra: ownSettings.extra }}
           onClose={() => setSelectedQuoteId(null)}
+          superseded={versions.get(selectedQuote.id)?.superseded}
           isPreview={true}
           quoteView={clientSettings.quoteView}
           clientSettings={clientSettings}
