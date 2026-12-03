@@ -22,6 +22,7 @@ import { createSentStore } from '@/lib/sent-items-store'
 import { quotesForClient, jobsForClient } from '@/lib/client-match'
 import { contactStage, STAGE_LABEL as CONTACT_STAGE_LABEL, type ContactStage, type LeadLike } from '@/lib/contacts-from-leads'
 import TidyUpContactsDialog from '@/components/TidyUpContactsDialog'
+import LinkRecordsDialog from '@/components/LinkRecordsDialog'
 import { buildUsageIndex, usageOf, type UsageIndex } from '@/lib/contact-usage'
 import { escapeLike } from '@/lib/email-match'
 import { snippet } from '@/lib/note-attention'
@@ -397,6 +398,7 @@ function ClientsPageInner() {
   // What each contact is used for is worked out when you start a delete or open Tidy up (a few quick looks at the database, read in full pages).
   const [deleteTargets, setDeleteTargets] = useState<DeleteTarget[] | null>(null)
   const [tidyOpen, setTidyOpen] = useState(false)
+  const [linkOpen, setLinkOpen] = useState(false)
   const [tidyBusy, setTidyBusy] = useState(false)
   const [usageIx, setUsageIx] = useState<UsageIndex | null>(null)
   const [usageNotice, setUsageNotice] = useState('')
@@ -507,6 +509,7 @@ function ClientsPageInner() {
           ))}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-outline" onClick={() => setLinkOpen(true)} title="Link older quotes and jobs to their contact, and add contacts for older leads">🔗 Link records</button>
           <button className="btn btn-outline" onClick={openTidy} disabled={tidyBusy} title="Find contacts that are not used anywhere and remove them in one go">{tidyBusy ? 'Checking…' : '🧹 Tidy up contacts'}</button>
           <button className="btn btn-primary" onClick={openNew}>+ New Contact</button>
         </div>
@@ -667,6 +670,7 @@ function ClientsPageInner() {
       )}
       </div>
 
+      {linkOpen && <LinkRecordsDialog onClose={() => setLinkOpen(false)} />}
       {tidyOpen && usageIx && (
         <TidyUpContactsDialog
           rows={clients.map(c => ({ c, usage: usageOf(usageIx, c) }))}
