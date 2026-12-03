@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from 'react'
 import { accountState, neverArrived, portalFor, retryDelayMs, within } from '@/lib/account-check'
 import { createClient } from '@/lib/supabase/client'
+import { contactIdFor, linkAfterSave, linkForNewJob } from '@/lib/contact-link'
 import { CURRENT_TERMS_VERSION } from '@/lib/legal'
 import type { Job, Quote, Client, Supplier, Settings, GanttState, Invoice, JobNote, JobPayment, PaymentMethod, PortalStatus, TemplatePhaseData, Variation, VariationStatus, TeamMember, TeamMemberRole, UserPermissions, ClientPortalSettings, Bill, BillStatus, XeroAccountCodes, Contract, TaskAssignment } from '@/lib/types'
 import { FULL_PERMISSIONS, DEFAULT_CLIENT_PORTAL_SETTINGS } from '@/lib/types'
@@ -55,7 +56,7 @@ interface AppContextType {
   addClient: (client: Omit<Client, 'id'>) => Promise<Client>
   updateClient: (client: Client) => Promise<void>
   deleteClient: (id: string) => Promise<void>
-  upsertClientFromQuote: (customer: Quote['customer']) => Promise<void>
+  upsertClientFromQuote: (customer: Quote['customer'], quoteId?: string) => Promise<void>
   markPortalInvite: (clientId: string) => Promise<void>
 
   suppliers: Supplier[]
@@ -199,6 +200,7 @@ const quoteFromRow = (r: { [k: string]: any }): Quote => ({
   parentQuoteId: r.parent_quote_id || null,
   createdFromVersionId: r.created_from_version_id || null,
   expiryDays: r.expiry_days ?? null,
+  clientId: r.client_id ?? null,
   preArchiveStatus: r.pre_archive_status || null,
 })
 
@@ -337,7 +339,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       if (jobsRes.data) {
         setJobs(jobsRes.data.map(r => ({
-          id: r.id, client: r.client, type: r.type, title: r.title || '', address: r.address,
+          id: r.id, clientId: r.client_id ?? null, client: r.client, type: r.type, title: r.title || '', address: r.address,
           value: Number(r.value), stage: r.stage, start: r.start_date || '',
           weeks: r.weeks, done: r.done, notes: r.notes, quoteId: r.quote_id || undefined,
           archived: !!r.archived, color: r.color || undefined,
@@ -542,6 +544,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => { stopped = true; clearTimeout(timer); window.removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const jobsRef = useRef<Job[]>([])
+  useEffect(() => { jobsRef.current = jobs }, [jobs])
+  const clientsRef = useRef<Client[]>([])
+  useEffect(() => { clientsRef.current = clients }, [clients])
+  // Which contact a quote or job is linked to (lib/contact-link.ts). Written on its own, so a database without supabase/contact-link.sql saves everything else as before.
+  const writeLink = useCallback(async (table: 'quotes' | 'jobs', id: string, clientId: string | null): Promise<boolean> => {
+    const { error } = await supabase.from(table).update({ client_id: clientId }).eq('id', id)
+    return !error
+  }, [supabase])
+
   // ── Jobs ─────────────────────────────────────────────────────
   const addJob = useCallback(async (job: Omit<Job, 'id'>): Promise<Job> => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -559,6 +571,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       weeks: data.weeks, done: data.done, notes: data.notes, quoteId: data.quote_id || undefined,
       archived: !!data.archived, color: data.color || undefined,
     }
+    const link = linkForNewJob(job, quotesRef.current.find(q => q.id === job.quoteId), clientsRef.current)
+    if (link && await writeLink('jobs', newJob.id, link)) newJob.clientId = link
     setJobs(prev => [...prev, newJob])
     return newJob
   }, [supabase])
@@ -570,7 +584,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       done: job.done, notes: job.notes, quote_id: job.quoteId || null,
       archived: !!job.archived, color: job.color || null,
     }).eq('id', job.id)
-    setJobs(prev => prev.map(j => j.id === job.id ? job : j))
+    const before = jobsRef.current.find(j => j.id === job.id)
+    let clientId = before?.clientId ?? null
+    if (before) {
+      const link = linkAfterSave({ name: before.client, clientId }, { name: job.client }, clientsRef.current)
+      if (link !== clientId && await writeLink('jobs', job.id, link)) clientId = link
+    }
+    setJobs(prev => prev.map(j => j.id === job.id ? { ...job, clientId } : j))
   }, [supabase])
 
   const deleteJob = useCallback(async (id: string) => {
@@ -616,6 +636,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       paymentPlan: 'payment_plan' in data ? cleanPlan(data.payment_plan) : undefined,
       clientView: 'client_view' in data ? (data.client_view || null) : undefined,
     }
+    const link = contactIdFor(q.customer, clientsRef.current)
+    if (link && await writeLink('quotes', newQuote.id, link)) newQuote.clientId = link
     setQuotes(prev => [...prev, newQuote])
     return newQuote
   }, [supabase])
@@ -640,7 +662,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }).eq('id', q.id).select('id')
     if (error) throw error
     if (!changed || changed.length === 0) throw new QuoteGoneError()
-    setQuotes(prev => prev.map(x => x.id === q.id ? { ...q, clientView: q.clientView !== undefined ? q.clientView : x.clientView, lastEdited: new Date().toLocaleDateString('en-GB') } : x))
+    const before = quotesRef.current.find(x => x.id === q.id)
+    let clientId = before?.clientId ?? null
+    if (before) {
+      const link = linkAfterSave({ ...before.customer, clientId }, q.customer, clientsRef.current)
+      if (link !== clientId && await writeLink('quotes', q.id, link)) clientId = link
+    }
+    setQuotes(prev => prev.map(x => x.id === q.id ? { ...q, clientId, clientView: q.clientView !== undefined ? q.clientView : x.clientView, lastEdited: new Date().toLocaleDateString('en-GB') } : x))
   }, [supabase])
 
   // Delete moves a quote (and any versions made from it) to Recently deleted: its status becomes 'deleted' and the status it had is kept in pre_archive_status, so it can be put back.
@@ -802,8 +830,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ))
   }, [supabase])
 
-  const upsertClientFromQuote = useCallback(async (customer: Quote['customer']) => {
+  const upsertClientFromQuote = useCallback(async (customer: Quote['customer'], quoteId?: string) => {
     if (!customer.name) return
+    const linkQuote = async (contact: Client) => {
+      const link = quoteId ? contactIdFor(customer, [contact]) : null
+      if (link && await writeLink('quotes', quoteId!, link)) setQuotes(prev => prev.map(x => x.id === quoteId ? { ...x, clientId: link } : x))
+    }
     const nameLower = customer.name.trim().toLowerCase()
     const existing = clients.find(c =>
       (c.name || '').toLowerCase() === nameLower ||
@@ -817,6 +849,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         address: customer.address && !existing.address ? customer.address : existing.address,
       }
       await updateClient(updated)
+      // only when nobody else could be meant
+      if (contactIdFor(customer, clientsRef.current) === existing.id) await linkQuote(updated)
     } else {
       const salutations = ['mr','mrs','ms','miss','dr']
       const parts = customer.name.trim().split(' ')
@@ -824,15 +858,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const useParts = nameParts.length ? nameParts : parts
       const first = useParts.slice(0, -1).join(' ') || useParts[0] || customer.name
       const last = useParts.length > 1 ? useParts[useParts.length - 1] : ''
-      await addClient({
+      const made = await addClient({
         name: customer.name, first, last,
         phone: customer.phone || '', email: customer.email || '',
         address: customer.address || '', notes: '', paymentTerms: 'Payment on receipt',
         clientType: 'client',
         addedFrom: 'quote',
       })
+      await linkQuote(made)
     }
-  }, [clients, addClient, updateClient])
+  }, [clients, addClient, updateClient, writeLink])
 
   // ── Suppliers (now stored in clients table with client_type='supplier') ───────
   const addSupplier = useCallback(async (s: Omit<Supplier, 'id'>) => {

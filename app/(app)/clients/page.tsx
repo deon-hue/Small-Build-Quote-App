@@ -426,9 +426,9 @@ function ClientsPageInner() {
     ])
     const usedLeads = await leadsOf()
     const ix = buildUsageIndex({
-      quotes: quotes.map(q => ({ customerName: q.customer?.name, customerEmail: q.customer?.email })),
+      quotes: quotes.map(q => ({ customerName: q.customer?.name, customerEmail: q.customer?.email, clientId: q.clientId })),
       leads: usedLeads.map(l => ({ name: l.client_name, email: l.client_email, phone: l.client_phone })),
-      jobs: jobs.map(j => ({ client: j.client })),
+      jobs: jobs.map(j => ({ client: j.client, clientId: j.clientId })),
       invoices: (invoices ?? []).map(i => ({ clientName: i.clientName })),
       bills: bills.map(b => ({ supplierId: b.supplierId })),
       subContractContactIds: contracts, subTimeLogContactIds: logs, subEntryContactIds: entries, assignmentContactIds: assigns, costSuppliers: costs,

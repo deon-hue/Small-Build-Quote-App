@@ -18,7 +18,7 @@ import { planProblems, planSum, type PaymentPlan } from '@/lib/payment-plan'
 import { planQuoteTotal } from '@/lib/payment-plan-quote'
 import QuickQuoteItemsEditor from '@/components/QuickQuoteItemsEditor'
 import { reassignQuoteDocuments, reassignDraftDocuments } from '@/lib/quote-documents'
-import { linkLeadToQuote } from '@/lib/leads-db'
+import { linkLeadToQuote, linkOpenLeadForCustomer } from '@/lib/leads-db'
 import { useLeadOptions } from '@/components/useLeadOptions'
 import LeadPickRows from '@/components/LeadPickRows'
 import { filterLeadOptions, type LeadOption } from '@/lib/lead-options'
@@ -1081,10 +1081,12 @@ export default function NewQuotePage() {
         alert('Draft updated.')
       } else {
         const newQuote = await addQuote(qData)
-        await upsertClientFromQuote(customer)
+        await upsertClientFromQuote(customer, newQuote.id)
         if (attachments.length) await reassignQuoteDocuments(createClient(), attachments.map(a => a.id), newQuote.id)
         await reassignDraftDocuments(createClient(), draftKey, newQuote.id)
-        await linkLeadToQuote(createClient(), leadIdRef.current, newQuote.id); leadIdRef.current = null
+        if (leadIdRef.current) await linkLeadToQuote(createClient(), leadIdRef.current, newQuote.id)
+        else await linkOpenLeadForCustomer(createClient(), customer, newQuote.id)
+        leadIdRef.current = null
         alert('Saved as draft — ref: ' + newQuote.ref)
       }
     } finally {
@@ -1840,10 +1842,12 @@ export default function NewQuotePage() {
         alert(statusBefore === 'sent' ? 'Quote updated. It has already been sent, so your client sees the changes in their portal now. Use Send Quote if you also want to email them to say it has changed.' : 'Quote updated successfully.')
       } else {
         const newQuote = await addQuote(qData)
-        await upsertClientFromQuote(customer)
+        await upsertClientFromQuote(customer, newQuote.id)
         if (attachments.length) await reassignQuoteDocuments(createClient(), attachments.map(a => a.id), newQuote.id)
         await reassignDraftDocuments(createClient(), draftKey, newQuote.id)
-        await linkLeadToQuote(createClient(), leadIdRef.current, newQuote.id); leadIdRef.current = null
+        if (leadIdRef.current) await linkLeadToQuote(createClient(), leadIdRef.current, newQuote.id)
+        else await linkOpenLeadForCustomer(createClient(), customer, newQuote.id)
+        leadIdRef.current = null
         alert('Quote saved! Reference: ' + newQuote.ref)
       }
       setCustName(''); setCustAddr(''); setCustEmail(''); setCustPhone('')

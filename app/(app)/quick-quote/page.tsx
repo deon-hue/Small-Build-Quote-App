@@ -20,6 +20,7 @@ import { useApp } from '@/contexts/AppContext'
 import { JOB_TYPES, fmt, uid } from '@/lib/utils'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { linkOpenLeadForCustomer } from '@/lib/leads-db'
 import ScopeChat from '@/components/ScopeChat'
 import QuoteAttachments from '@/components/QuoteAttachments'
 import QuickQuoteItemsEditor, { quickItemsTotals } from '@/components/QuickQuoteItemsEditor'
@@ -185,7 +186,8 @@ export default function QuickQuotePage() {
         phases:         [lumpPhase],
         quoteSource:    'quick',
       })
-      await upsertClientFromQuote(customer)
+      await upsertClientFromQuote(customer, newQuote.id)
+      await linkOpenLeadForCustomer(createClient(), customer, newQuote.id)
       if (attachments.length) await reassignQuoteDocuments(createClient(), attachments.map(a => a.id), newQuote.id)
       await reassignDraftDocuments(createClient(), draftKey, newQuote.id)
       alert(`Quick quote saved! Reference: ${newQuote.ref}`)

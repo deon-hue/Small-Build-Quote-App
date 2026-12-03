@@ -46,8 +46,8 @@ export function contactFromLead(lead: LeadLike) {
 export type ContactStage = 'lead' | 'quoted' | 'client' | 'lost' | ''
 export const STAGE_LABEL: Record<Exclude<ContactStage, ''>, string> = { lead: 'Lead', quoted: 'Quoted', client: 'Client', lost: 'Lost' }
 
-type StageQuote = { id?: string; status?: string | null; customer?: { name?: string | null; email?: string | null } | null }
-type StageJob = { client?: string | null; quoteId?: string | null }
+type StageQuote = { id?: string; clientId?: string | null; status?: string | null; customer?: { name?: string | null; email?: string | null } | null }
+type StageJob = { client?: string | null; quoteId?: string | null; clientId?: string | null }
 
 const ACCEPTED = ['accepted', 'approved']
 const SENT = ['sent', 'declined', 'rejected']
@@ -69,7 +69,7 @@ export function contactStage(contact: MatchContact, quotes: StageQuote[], jobs: 
 export function leadContactReadyForXero(
   contact: MatchContact,
   invoices: { client_name?: string | null; client_email?: string | null }[],
-  quotes: { status?: string | null; customer?: { name?: string | null; email?: string | null } | null }[],
+  quotes: { status?: string | null; clientId?: string | null; customer?: { name?: string | null; email?: string | null } | null }[],
 ): boolean {
   return invoices.some(i => isContactEmail(contact, i.client_email) || isContactName(contact, i.client_name))
     || quotesForClient(contact, quotes).some(q => ACCEPTED.includes(q.status || ''))

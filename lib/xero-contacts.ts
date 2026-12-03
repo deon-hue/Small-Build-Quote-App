@@ -162,18 +162,18 @@ export async function syncContacts(sb: SupabaseClient, userId: string): Promise<
 
   // a contact made from a lead is not a customer yet: it stays out of Xero until they accept a quote or are invoiced
   let invoices: { client_name?: string; client_email?: string }[] = []
-  let quoteRows: { status?: string; customer?: { name?: string; email?: string } }[] = []
+  let quoteRows: { status?: string; customer?: { name?: string; email?: string }; clientId?: string | null }[] = []
   if (toPush.some(r => r.added_from === 'lead')) {
     const [inv, qts] = await Promise.all([
       sb.from('invoices').select('client_name, client_email').eq('user_id', userId),
-      sb.from('quotes').select('status, customer').eq('user_id', userId).in('status', ['accepted', 'approved']),
+      sb.from('quotes').select('*').eq('user_id', userId).in('status', ['accepted', 'approved']),
     ])
     invoices = inv.data ?? []
-    quoteRows = qts.data ?? []
+    quoteRows = (qts.data ?? []).map(q => ({ status: q.status, customer: q.customer, clientId: q.client_id }))
   }
 
   for (const r of toPush) {
-    if (r.added_from === 'lead' && !leadContactReadyForXero({ name: r.name as string, first: r.first_name as string, last: r.last_name as string, email: r.email as string }, invoices, quoteRows)) { summary.skipped++; continue }
+    if (r.added_from === 'lead' && !leadContactReadyForXero({ id: r.id as string, name: r.name as string, first: r.first_name as string, last: r.last_name as string, email: r.email as string }, invoices, quoteRows)) { summary.skipped++; continue }
     const name = (r.name as string) || [r.first_name, r.last_name].filter(Boolean).join(' ')
     if (!name) continue
     const t = (r.client_type as string) || 'client'

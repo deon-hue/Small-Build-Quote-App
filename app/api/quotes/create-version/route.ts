@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     // Create new version by duplicating the quote
     // Map camelCase Quote type to snake_case database columns
     // columns added by later database files are copied only where the database has them
-    const later = Object.fromEntries(['title', 'payment_plan', 'scope_notes', 'client_view', 'expiry_days'].filter(k => k in rawQuote).map(k => [k, rawQuote[k]]))
+    const later = Object.fromEntries(['title', 'payment_plan', 'scope_notes', 'client_view', 'expiry_days', 'client_id'].filter(k => k in rawQuote).map(k => [k, rawQuote[k]]))
     const newQuote = {
       user_id: user.id,
       ref: next.ref,

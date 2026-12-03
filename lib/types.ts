@@ -174,6 +174,8 @@ export interface QuoteCustomer {
 }
 
 export interface Quote {
+  /** the contact this quote is linked to (supabase/contact-link.sql); empty or missing = matched by name and email */
+  clientId?: string | null
   id: string
   ref: string
   savedDate: string
@@ -240,6 +242,8 @@ export interface QuoteComment {
 }
 
 export interface Job {
+  /** the contact this job is linked to (supabase/contact-link.sql); empty or missing = matched by name */
+  clientId?: string | null
   id: string
   client: string
   type: string
