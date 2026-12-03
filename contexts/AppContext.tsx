@@ -57,6 +57,8 @@ interface AppContextType {
   updateClient: (client: Client) => Promise<void>
   deleteClient: (id: string) => Promise<void>
   upsertClientFromQuote: (customer: Quote['customer'], quoteId?: string) => Promise<void>
+  /** links (or unlinks) one existing quote or job; false when the database would not take it */
+  setContactLink: (kind: 'quote' | 'job', id: string, clientId: string | null) => Promise<boolean>
   markPortalInvite: (clientId: string) => Promise<void>
 
   suppliers: Supplier[]
@@ -553,6 +555,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.from(table).update({ client_id: clientId }).eq('id', id)
     return !error
   }, [supabase])
+
+  const setContactLink = useCallback(async (kind: 'quote' | 'job', id: string, clientId: string | null): Promise<boolean> => {
+    if (!(await writeLink(kind === 'quote' ? 'quotes' : 'jobs', id, clientId))) return false
+    if (kind === 'quote') setQuotes(prev => prev.map(q => q.id === id ? { ...q, clientId } : q))
+    else setJobs(prev => prev.map(j => j.id === id ? { ...j, clientId } : j))
+    return true
+  }, [writeLink])
 
   // ── Jobs ─────────────────────────────────────────────────────
   const addJob = useCallback(async (job: Omit<Job, 'id'>): Promise<Job> => {
@@ -1460,7 +1469,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       teamMembers, currentMember, isOwner, hasCompany, loadFailed, permissions,
       addJob, updateJob, deleteJob,
       addQuote, updateQuote, deleteQuote, restoreQuote, purgeQuote,
-      addClient, updateClient, deleteClient, upsertClientFromQuote, markPortalInvite,
+      addClient, updateClient, deleteClient, upsertClientFromQuote, setContactLink, markPortalInvite,
       suppliers, addSupplier, updateSupplier, deleteSupplier,
       saveSettings,
       acceptTerms,
