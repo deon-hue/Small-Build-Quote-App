@@ -24,6 +24,8 @@ interface Props {
   onClose: () => void
   onApproveClick?: () => void
   canApprove?: boolean
+  /** a later version of this quote has been sent: it can be read but not approved */
+  superseded?: boolean
   isPreview?: boolean
   quoteView?: QuoteView
   clientSettings?: { quoteView?: QuoteView; showScope?: boolean; showPaymentTerms?: boolean }
@@ -51,6 +53,7 @@ export default function PortalQuoteDetailsModal({
   onClose,
   onApproveClick,
   canApprove,
+  superseded = false,
   isPreview = false,
   quoteView,
   clientSettings,
@@ -82,7 +85,7 @@ export default function PortalQuoteDetailsModal({
   const total = subtotal - discount + vatAmount
   const isApproved = quote.status === 'accepted'
   const outOfDate = dates.expired && !isApproved && quote.status !== 'declined'
-  const mayApprove = canApprove && !isPreview && !outOfDate
+  const mayApprove = canApprove && !isPreview && !outOfDate && !superseded
 
   // The printout is the same page the builder previews as "Client View", so it can never show more or less than this client is meant to see
   function handlePrint() {
@@ -192,7 +195,7 @@ export default function PortalQuoteDetailsModal({
               <div style={{ fontSize: 11, opacity: 0.75, letterSpacing: '0.8px', textTransform: 'uppercase' }}>Quotation</div>
               <div style={{ fontFamily: 'DM Mono, monospace', fontWeight: 700, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
                 {quote.ref}
-                {quote.versionNumber && <span style={{ fontSize: 12, background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: 3, fontWeight: 600 }}>v{quote.versionNumber}</span>}
+                {(quote.versionNumber ?? 1) > 1 && <span style={{ fontSize: 12, background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: 3, fontWeight: 600 }}>v{quote.versionNumber}</span>}
               </div>
               {quote.savedDate && <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>Issued {longDate(dates.issued)}</div>}
               {quote.savedDate && <div style={{ fontSize: 12, opacity: 0.85 }}>Valid until {longDate(dates.validUntil)}</div>}
@@ -238,7 +241,12 @@ export default function PortalQuoteDetailsModal({
             </div>
           )}
 
-          {outOfDate && (
+          {superseded && (
+            <div role="status" style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#334155', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 13 }}>
+              This quotation has been replaced by a newer version. Please look at that one: this one can no longer be approved.
+            </div>
+          )}
+          {outOfDate && !superseded && (
             <div role="status" style={{ background: '#fef3c7', border: '1px solid #fcd34d', color: '#92400e', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 13 }}>
               This quotation was valid until {longDate(dates.validUntil)}. Please get in touch with us for an up to date price before approving it.
             </div>

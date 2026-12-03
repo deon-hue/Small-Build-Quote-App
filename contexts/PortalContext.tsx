@@ -196,6 +196,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
           convertedToJob: r.converted_to_job,
           customer: r.customer || { name: '', address: '', email: '', phone: '' },
           phases: r.phases || [],
+          versionNumber: r.version_number || undefined,
+          parentQuoteId: r.parent_quote_id || null,
           paymentPlan: visiblePlan(r.payment_plan),   // only a plan the builder has switched on for the client
           clientView: r.client_view || null,          // the view chosen when it was sent
           expiryDays: r.expiry_days ?? null,

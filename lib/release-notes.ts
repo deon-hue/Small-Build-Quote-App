@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T23:50:00+00:00',
+    title: 'Older versions of a quote are now marked as replaced for the client',
+    detail: 'When you send a newer version of a quote, the client portal now shows the older one as replaced and it can no longer be approved. A new version also now keeps the payment plan and any customer discount, the changes to the scope, the client view and the expiry, and versions are numbered v2, v3 in order.',
+  },
+  {
     at: '2026-12-03T23:30:00+00:00',
     title: 'Leads become contacts once you act on them, with Lead, Quoted and Client badges',
     detail: 'A lead you type in is added to your contacts straight away. A website or email enquiry is added once you do something with it, so spam stays out. The contacts list shows where each person has got to and can be filtered by it; lost ones are hidden but kept. A contact made from a lead is not sent to Xero until they accept a quote or are invoiced.',
