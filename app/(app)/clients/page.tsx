@@ -376,11 +376,11 @@ function ClientsPageInner() {
   }
 
   function getClientQuotes(c: Client) {
-    return quotesForClient(c.name, quotes)
+    return quotesForClient(c, quotes)
   }
 
   function getClientJobs(c: Client) {
-    return jobsForClient(c.name, jobs)
+    return jobsForClient(c, jobs, quotes)
   }
 
   // ── Deleting contacts, and tidying up ────────────────────────────────────

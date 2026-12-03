@@ -86,8 +86,8 @@ export default function ClientFilePicker({ open, onClose, takeoffClient, onPick 
   }, [open, takeoffClient?.id, takeoffClient?.name, customers])
 
   const client = customers.find(c => c.id === clientId)
-  const clientQuotes = useMemo(() => (client ? quotesForClient(client.name, quotes).filter(q => q.status !== 'deleted').map(q => ({ id: q.id, ref: q.ref, title: quoteDisplayTitle(q) })) : []), [client, quotes])
-  const clientJobs = useMemo(() => (client ? jobsForClient(client.name, jobs).map(j => ({ id: j.id, title: jobDisplayTitle(j) + (j.address ? ' — ' + j.address : '') })) : []), [client, jobs])
+  const clientQuotes = useMemo(() => (client ? quotesForClient(client, quotes).filter(q => q.status !== 'deleted').map(q => ({ id: q.id, ref: q.ref, title: quoteDisplayTitle(q) })) : []), [client, quotes])
+  const clientJobs = useMemo(() => (client ? jobsForClient(client, jobs, quotes).map(j => ({ id: j.id, title: jobDisplayTitle(j) + (j.address ? ' — ' + j.address : '') })) : []), [client, jobs, quotes])
   const quoteKey = clientQuotes.map(q => q.id).join(',')
   const jobKey = clientJobs.map(j => j.id).join(',')
 
