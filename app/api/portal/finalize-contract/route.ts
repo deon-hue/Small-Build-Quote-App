@@ -45,16 +45,19 @@ export async function POST(req: NextRequest) {
   // Confirm this authenticated portal user actually has access to this contract's
   // job (the same rule the portal's database functions use: their exact name on the job, or the job's quote was sent to their email) before doing anything else.
   const email = user.email?.toLowerCase()
-  const { data: job } = await sb.from('jobs').select('id, user_id, client, quote_id').eq('id', contract.job_id).maybeSingle()
+  const { data: job } = await sb.from('jobs').select('*').eq('id', contract.job_id).maybeSingle()
   if (!job || !email) return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
-  const { data: matchingClients } = await sb.from('clients').select('name, first_name, last_name, email')
+  const { data: matchingClients } = await sb.from('clients').select('id, name, first_name, last_name, email')
     .eq('user_id', job.user_id).ilike('email', escapeLike(email))
   const { data: quote } = job.quote_id
     ? await sb.from('quotes').select('customer').eq('id', job.quote_id).eq('user_id', job.user_id).maybeSingle()
     : { data: null }
   const quoteIsTheirs = ((quote?.customer as { email?: string } | null)?.email || '').trim().toLowerCase() === email
-  const hasAccess = (matchingClients || []).length > 0 &&
-    (quoteIsTheirs || (matchingClients || []).some(c => isContactName({ name: c.name, first: c.first_name, last: c.last_name }, job.client)))
+  // a job linked to a contact goes by that link alone (supabase/contact-link.sql)
+  const hasAccess = job.client_id
+    ? (matchingClients || []).some(c => c.id === job.client_id)
+    : (matchingClients || []).length > 0 &&
+      (quoteIsTheirs || (matchingClients || []).some(c => isContactName({ name: c.name, first: c.first_name, last: c.last_name }, job.client)))
   if (!hasAccess) return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
 
   if (!contract.draft_attachment_id) return NextResponse.json({ error: 'No draft contract PDF on file' }, { status: 400 })

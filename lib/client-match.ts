@@ -4,10 +4,13 @@
 
 import { emailKey, phoneKey } from './leads'
 
-export interface MatchContact { name?: string | null; first?: string | null; last?: string | null; email?: string | null; phone?: string | null }
+export interface MatchContact { id?: string; name?: string | null; first?: string | null; last?: string | null; email?: string | null; phone?: string | null }
 type MatchLead = { client_name?: string | null; client_email?: string | null; client_phone?: string | null }
-type MatchQuote = { id?: string; customer?: { name?: string | null; email?: string | null } | null }
-type MatchJob = { client?: string | null; quoteId?: string | null }
+type MatchQuote = { id?: string; clientId?: string | null; customer?: { name?: string | null; email?: string | null } | null }
+type MatchJob = { client?: string | null; quoteId?: string | null; clientId?: string | null }
+
+/** A record linked to a contact is theirs and nobody else's; undefined when it is not linked, so the name and email rules decide */
+const byLink = (contact: MatchContact, record: { clientId?: string | null }) => (record.clientId && contact.id ? record.clientId === contact.id : undefined)
 
 const key = (s: string | null | undefined) => (s || '').toLowerCase().split(/\s+/).filter(Boolean).join(' ')
 
@@ -24,7 +27,7 @@ export function isContactEmail(contact: MatchContact, email: string | null | und
 }
 
 export function quotesForClient<Q extends MatchQuote>(contact: MatchContact, quotes: Q[]): Q[] {
-  return quotes.filter(q => isContactEmail(contact, q.customer?.email) || isContactName(contact, q.customer?.name))
+  return quotes.filter(q => byLink(contact, q) ?? (isContactEmail(contact, q.customer?.email) || isContactName(contact, q.customer?.name)))
 }
 
 /** A lead is theirs if it has their email or phone number; or their exact name, unless it carries an email or phone that says it is somebody else with that name. */
@@ -39,6 +42,6 @@ export function leadsForClient<L extends MatchLead>(contact: MatchContact, leads
 }
 
 export function jobsForClient<J extends MatchJob>(contact: MatchContact, jobs: J[], quotes: MatchQuote[]): J[] {
-  const theirQuotes = new Set(quotes.filter(q => q.id && isContactEmail(contact, q.customer?.email)).map(q => q.id))
-  return jobs.filter(j => isContactName(contact, j.client) || (!!j.quoteId && theirQuotes.has(j.quoteId)))
+  const theirQuotes = new Set(quotes.filter(q => q.id && (byLink(contact, q) ?? isContactEmail(contact, q.customer?.email))).map(q => q.id))
+  return jobs.filter(j => byLink(contact, j) ?? (isContactName(contact, j.client) || (!!j.quoteId && theirQuotes.has(j.quoteId))))
 }

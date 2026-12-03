@@ -5,9 +5,9 @@ import { phoneKey } from './leads'
 // invoices and job costs only know a contact by NAME (or email), so those are matched exactly (capitals ignored), never loosely. Pure, tested on its own.
 
 export interface UsageSources {
-  quotes: { customerName?: string | null; customerEmail?: string | null }[]
+  quotes: { customerName?: string | null; customerEmail?: string | null; clientId?: string | null }[]
   leads?: { name?: string | null; email?: string | null; phone?: string | null }[]
-  jobs: { client?: string | null }[]
+  jobs: { client?: string | null; clientId?: string | null }[]
   invoices: { clientName?: string | null }[]
   bills: { supplierId?: string | null }[]
   /** contact ids found on each kind of subcontractor record (one entry per record) */
@@ -29,6 +29,7 @@ export interface UsageIndex {
   quotesByName: Map<string, number[]>; quotesByEmail: Map<string, number[]>; jobsByName: Map<string, number>; invoicesByName: Map<string, number>
   billsById: Map<string, number>; contractsById: Map<string, number>; logsById: Map<string, number>; entriesById: Map<string, number>
   assignById: Map<string, number>; costsByName: Map<string, number>
+  quotesById: Map<string, number[]>; jobsById: Map<string, number>
   leadsByName: Map<string, number[]>; leadsByEmail: Map<string, number[]>; leadsByPhone: Map<string, number[]>
 }
 
@@ -36,10 +37,12 @@ export function buildUsageIndex(src: UsageSources): UsageIndex {
   const ix: UsageIndex = {
     quotesByName: new Map(), quotesByEmail: new Map(), jobsByName: new Map(), invoicesByName: new Map(),
     billsById: new Map(), contractsById: new Map(), logsById: new Map(), entriesById: new Map(), assignById: new Map(), costsByName: new Map(), leadsByName: new Map(), leadsByEmail: new Map(), leadsByPhone: new Map(),
+    quotesById: new Map(), jobsById: new Map(),
   }
   ;(src.leads ?? []).forEach((l, i) => { push(ix.leadsByName, n(l.name), i); push(ix.leadsByEmail, n(l.email), i); push(ix.leadsByPhone, phoneKey(l.phone || ''), i) })
-  src.quotes.forEach((q, i) => { push(ix.quotesByName, n(q.customerName), i); push(ix.quotesByEmail, n(q.customerEmail), i) })
-  for (const j of src.jobs) bump(ix.jobsByName, n(j.client))
+  // a linked record counts for the contact it is linked to, and for nobody by its text
+  src.quotes.forEach((q, i) => { if (q.clientId) push(ix.quotesById, q.clientId, i); else { push(ix.quotesByName, n(q.customerName), i); push(ix.quotesByEmail, n(q.customerEmail), i) } })
+  for (const j of src.jobs) { if (j.clientId) bump(ix.jobsById, j.clientId); else bump(ix.jobsByName, n(j.client)) }
   for (const i of src.invoices) bump(ix.invoicesByName, n(i.clientName))
   for (const b of src.bills) bump(ix.billsById, b.supplierId || '')
   for (const id of src.subContractContactIds) bump(ix.contractsById, id || '')
@@ -56,11 +59,11 @@ export function usageOf(ix: UsageIndex, c: { id: string; name?: string | null; e
   const out: UsageItem[] = []
   const add = (label: string, count: number) => { if (count > 0) out.push({ label, count }) }
   // a quote counts once even if both its name and its email match
-  const quoteIds = new Set<number>([...(name ? ix.quotesByName.get(name) ?? [] : []), ...(email ? ix.quotesByEmail.get(email) ?? [] : [])])
+  const quoteIds = new Set<number>([...(ix.quotesById.get(c.id) ?? []), ...(name ? ix.quotesByName.get(name) ?? [] : []), ...(email ? ix.quotesByEmail.get(email) ?? [] : [])])
   const leadIds = new Set<number>([...(name ? ix.leadsByName.get(name) ?? [] : []), ...(email ? ix.leadsByEmail.get(email) ?? [] : []), ...(ix.leadsByPhone.get(phoneKey(c.phone || '')) ?? [])])
   add('lead', leadIds.size)
   add('quote', quoteIds.size)
-  add('job', name ? ix.jobsByName.get(name) ?? 0 : 0)
+  add('job', (ix.jobsById.get(c.id) ?? 0) + (name ? ix.jobsByName.get(name) ?? 0 : 0))
   add('invoice', name ? ix.invoicesByName.get(name) ?? 0 : 0)
   add('bill', ix.billsById.get(c.id) ?? 0)
   add('fixed quote', ix.contractsById.get(c.id) ?? 0)
