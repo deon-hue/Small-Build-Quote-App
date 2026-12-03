@@ -20,6 +20,7 @@ import SentHistory from '@/components/SentHistory'
 import { addDays, todayUk, findSamePerson, leadStatusOf, LEAD_STATUS_LABEL } from '@/lib/leads'
 import { createSentStore } from '@/lib/sent-items-store'
 import { quotesForClient, jobsForClient } from '@/lib/client-match'
+import { contactStage, STAGE_LABEL as CONTACT_STAGE_LABEL, type ContactStage, type LeadLike } from '@/lib/contacts-from-leads'
 import TidyUpContactsDialog from '@/components/TidyUpContactsDialog'
 import { buildUsageIndex, usageOf, type UsageIndex } from '@/lib/contact-usage'
 import { escapeLike } from '@/lib/email-match'
@@ -102,6 +103,15 @@ function ClientsPageInner() {
   const router = useRouter()
   const [filter, setFilter] = useState<'all' | 'client' | 'supplier' | 'subcontractor'>('all')
   const [search, setSearch] = useState('') // phone/tablet only: the search box is hidden on desktop by CSS
+  // where each client has got to (Lead, Quoted, Client, Lost), from their leads, quotes and jobs
+  const [stage, setStage] = useState<ContactStage | 'any'>('any')
+  const [leadRows, setLeadRows] = useState<LeadLike[]>([])
+  useEffect(() => {
+    let live = true
+    createClient().from('quote_requests').select('client_name, client_email, client_phone, status').order('created_at', { ascending: false }).limit(1000)
+      .then(({ data }) => { if (live && data) setLeadRows(data as LeadLike[]) })
+    return () => { live = false }
+  }, [])
   const BLANK_SUB_RATES = { subHourlyRate: '', subDayRate: '', subHalfDayRate: '', cisRegistered: false, cisPercentage: '', subPaymentType: 'invoice', isPaye: false, paidViaPayroll: false }
   const [formSubRates, setFormSubRates] = useState(BLANK_SUB_RATES)
   const detailModal = useDraggableModal()
@@ -394,6 +404,11 @@ function ClientsPageInner() {
 
   async function loadUsage(): Promise<UsageIndex> {
     let uncertain = ''
+    const leadsOf = async () => {
+      const { data, error } = await supabase.from('quote_requests').select('client_name, client_email, client_phone').limit(5000)
+      if (error || !data) uncertain = uncertain || 'Part of the check (leads) could not be read, so a contact may be used somewhere that is not shown here. Check before deleting.'
+      return (data ?? []) as { client_name: string; client_email: string; client_phone: string }[]
+    }
     const all = async (table: string, col: string): Promise<(string | null)[]> => {
       const out: (string | null)[] = []
       for (let from = 0; from < 50000; from += 1000) {
@@ -409,8 +424,10 @@ function ClientsPageInner() {
       all('sub_contracts', 'contact_id'), all('sub_admin_time_logs', 'contact_id'), all('sub_time_entries', 'contact_id'),
       all('task_assignments', 'assignee_id'), all('job_costs', 'supplier'),
     ])
+    const usedLeads = await leadsOf()
     const ix = buildUsageIndex({
       quotes: quotes.map(q => ({ customerName: q.customer?.name, customerEmail: q.customer?.email })),
+      leads: usedLeads.map(l => ({ name: l.client_name, email: l.client_email, phone: l.client_phone })),
       jobs: jobs.map(j => ({ client: j.client })),
       invoices: (invoices ?? []).map(i => ({ clientName: i.clientName })),
       bills: bills.map(b => ({ supplierId: b.supplierId })),
@@ -436,7 +453,11 @@ function ClientsPageInner() {
   const TYPE_COLOR: Record<string, string> = { client: '#2563eb', supplier: '#7c3aed', subcontractor: '#b45309' }
 
   const term = search.trim().toLowerCase()
+  const stageOf = new Map<string, ContactStage>(clients.filter(c => (c.clientType || 'client') === 'client').map(c => [c.id, contactStage(c, quotes, jobs, leadRows)]))
+  const showStages = filter === 'all' || filter === 'client'
   const filtered = (filter === 'all' ? clients : clients.filter(c => (c.clientType || 'client') === filter))
+    // lost leads are kept but hidden, unless you ask for them or search
+    .filter(c => !showStages || (stage === 'any' ? stageOf.get(c.id) !== 'lost' || !!term : stageOf.get(c.id) === stage))
     .filter(c => !term || [c.name, c.email, c.phone].some(v => (v || '').toLowerCase().includes(term)))
 
   // the list in A to Z order, and a letter strip down its side to jump through a long list (touch or drag along it, as in a phone's contacts)
@@ -491,6 +512,20 @@ function ClientsPageInner() {
         </div>
       </div>
 
+      {showStages && (
+        <div data-testid="stage-chips" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+          <span style={{ fontSize: 12, color: 'var(--muted)' }}>Stage:</span>
+          {(['any', 'lead', 'quoted', 'client', 'lost'] as const).map(s => (
+            <button key={s} type="button" aria-pressed={stage === s} onClick={() => setStage(s)} style={{
+              padding: '4px 11px', borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: 'pointer',
+              border: `1px solid ${stage === s ? 'var(--slate)' : 'var(--border)'}`, background: stage === s ? 'var(--slate)' : 'transparent', color: stage === s ? 'white' : 'var(--muted)',
+            }}>
+              {s === 'any' ? 'Everyone' : `${CONTACT_STAGE_LABEL[s]} ${[...stageOf.values()].filter(v => v === s).length}`}
+            </button>
+          ))}
+        </div>
+      )}
+
       {appLinkError && (
         <div style={{ background: '#fff0f0', border: '1px solid #e88', borderRadius: 8, padding: '12px 16px', marginBottom: 12, fontSize: 13, color: '#c00', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span>⚠️ App link not sent: {appLinkError}</span>
@@ -513,7 +548,7 @@ function ClientsPageInner() {
           </thead>
           <tbody>
             {!filtered.length
-              ? <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)', padding: 32 }}>No contacts yet</td></tr>
+              ? <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)', padding: 32 }}>{clients.length ? 'No contacts to show here.' : 'No contacts yet'}</td></tr>
               : sortedContacts.map(c => {
                   const ini = (c.name[0] || '').toUpperCase() + ((c.name.split(' ').pop() || '')[0] || '').toUpperCase()
                   const cJ = getClientJobs(c)
@@ -522,7 +557,7 @@ function ClientsPageInner() {
                   return (
                     <tr key={c.id} id={'contact-' + c.id} className="contact-row">
                       <td className="col-hide-mobile">
-                        <span style={{
+                        {stageOf.get(c.id) ? <StageBadge stage={stageOf.get(c.id)!} /> : <span style={{
                           display: 'inline-block', padding: '2px 8px', borderRadius: 4,
                           fontSize: 10, fontWeight: 700,
                           background: (TYPE_COLOR[cType] || '#64748b') + '18',
@@ -530,7 +565,7 @@ function ClientsPageInner() {
                           border: `1px solid ${(TYPE_COLOR[cType] || '#64748b')}33`,
                         }}>
                           {TYPE_LABEL[cType] || cType}
-                        </span>
+                        </span>}
                       </td>
                       <td onClick={() => setSelected(c)} style={{ cursor: 'pointer' }}>
                         <span style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--slate)', color: 'white', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 600, marginRight: 8, verticalAlign: 'middle', flexShrink: 0 }}>{ini}</span>
@@ -1600,6 +1635,13 @@ function ClientsPageInner() {
       )}
     </>
   )
+}
+
+const STAGE_COLOUR = { lead: '#b45309', quoted: '#2563eb', client: '#15803d', lost: '#64748b' } as const
+function StageBadge({ stage }: { stage: ContactStage }) {
+  if (!stage) return null
+  const col = STAGE_COLOUR[stage]
+  return <span style={{ display: 'inline-block', padding: '1px 7px', borderRadius: 10, fontSize: 10, fontWeight: 700, color: col, background: col + '18', border: `1px solid ${col}44`, verticalAlign: 'middle' }}>{CONTACT_STAGE_LABEL[stage]}</span>
 }
 
 export default function ClientsPage() {

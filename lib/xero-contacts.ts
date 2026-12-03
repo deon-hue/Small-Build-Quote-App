@@ -5,6 +5,7 @@
 // Server-only.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { leadContactReadyForXero } from './contacts-from-leads'
 import { getValidConnection, xeroFetch, type XeroConn } from './xero'
 import { buildTombstones, isTombstoned } from './contact-tombstones'
 
@@ -159,7 +160,20 @@ export async function syncContacts(sb: SupabaseClient, userId: string): Promise<
     && !xByComp.get(normCompany(r.name as string))
   )
 
+  // a contact made from a lead is not a customer yet: it stays out of Xero until they accept a quote or are invoiced
+  let invoices: { client_name?: string; client_email?: string }[] = []
+  let quoteRows: { status?: string; customer?: { name?: string; email?: string } }[] = []
+  if (toPush.some(r => r.added_from === 'lead')) {
+    const [inv, qts] = await Promise.all([
+      sb.from('invoices').select('client_name, client_email').eq('user_id', userId),
+      sb.from('quotes').select('status, customer').eq('user_id', userId).in('status', ['accepted', 'approved']),
+    ])
+    invoices = inv.data ?? []
+    quoteRows = qts.data ?? []
+  }
+
   for (const r of toPush) {
+    if (r.added_from === 'lead' && !leadContactReadyForXero({ name: r.name as string, first: r.first_name as string, last: r.last_name as string, email: r.email as string }, invoices, quoteRows)) { summary.skipped++; continue }
     const name = (r.name as string) || [r.first_name, r.last_name].filter(Boolean).join(' ')
     if (!name) continue
     const t = (r.client_type as string) || 'client'

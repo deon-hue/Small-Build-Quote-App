@@ -24,6 +24,7 @@ import LeadFilesBox, { type FileTile } from '@/components/LeadFilesBox'
 import { cleanLeadFiles, addLeadFiles, removeLeadFile, nameForPasted, leadFileProblem, LEAD_FILES_MAX, type LeadFile } from '@/lib/lead-files'
 import { uploadLeadFile, signLeadFiles, removeLeadFiles } from '@/lib/lead-files-upload'
 import SentHistory from '@/components/SentHistory'
+import { contactForLead, namesakeOf, shouldMakeContact, contactFromLead } from '@/lib/contacts-from-leads'
 import { createSentStore } from '@/lib/sent-items-store'
 import './touch.css'
 
@@ -89,26 +90,19 @@ function failText(error: { message?: string } | null): string {
   return 'That could not be saved: ' + (m || 'unknown error')
 }
 
-/** The contact (a client, not a supplier or subcontractor) this lead already is: the same email or phone number, or the same name (a quote saved for them matches a contact by name) */
-function contactForLead<C extends { name?: string; email?: string; phone?: string; clientType?: string }>(lead: { client_name: string; client_email: string; client_phone: string }, contacts: C[]): C | null {
-  const clients = contacts.filter(c => (c.clientType ?? 'client') === 'client')
-  const byPerson = findSamePerson({ email: lead.client_email, phone: lead.client_phone }, clients)
-  if (byPerson) return byPerson
-  const n = (lead.client_name || '').trim().toLowerCase()
-  return n ? clients.find(c => (c.name || '').trim().toLowerCase() === n) ?? null : null
-}
-
-/** Whether this lead is already one of the contacts (so they can have a client portal), with a button to add them when they are not */
-function ContactRow({ lead, contacts, onAdd }: { lead: { client_name: string; client_email: string; client_phone: string }; contacts: { name?: string; email?: string; phone?: string; clientType?: string }[]; onAdd: () => Promise<string | null> }) {
+/** Whether this lead is already one of the contacts (one is made as soon as you act on a lead), with a button to add them now when they are not */
+function ContactRow({ lead, contacts, onAdd }: { lead: { client_name: string; client_email: string; client_phone: string; status?: string }; contacts: { name?: string; email?: string; phone?: string; clientType?: string }[]; onAdd: () => Promise<string | null> }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const c = contactForLead(lead, contacts)
   const box: React.CSSProperties = { marginBottom: 12, border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', background: '#fff', fontSize: 12.5, lineHeight: 1.5, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }
-  if (c) return <div style={box} data-testid="lead-contact-row">👤 <span>In your contacts as <strong>{c.name}</strong>. They have a client portal: they sign in with {c.email || 'their email address'} to see quotes and what you send them.</span></div>
+  if (c) return <div style={box} data-testid="lead-contact-row">👤 <span>In your contacts as <strong>{c.name}</strong>. {c.email ? `They have a client portal: they sign in with ${c.email} to see quotes and what you send them.` : 'Add their email address on the contact to give them a client portal.'}</span></div>
+  const other = namesakeOf(lead, contacts)
+  if (other) return <div style={box} data-testid="lead-contact-row">👤 <span>You already have a contact called <strong>{other.name}</strong> with a different email or phone number, so no contact has been added. If it is the same person, update the details on the contact. If not, change this lead&apos;s name a little (for example add the town) and save.</span></div>
   const hasEmail = !!lead.client_email.trim()
   return (
     <div style={box} data-testid="lead-contact-row">
-      <span style={{ flex: 1, minWidth: 220 }}>👤 Not in your contacts yet. {hasEmail ? 'Add them to give them a client portal (they sign in with their email address) where they can see quotes, design ideas and, if the job goes ahead, the rest.' : 'Add an email address to this lead first, so they can have a client portal.'}</span>
+      <span style={{ flex: 1, minWidth: 220 }}>👤 Not in your contacts yet. They are added as soon as you act on this lead (change its stage, set a chase date, book a visit, add a file, save it or start a quote). {hasEmail ? 'Or add them now.' : ''}</span>
       {hasEmail && <button type="button" className="btn-sm btn-outline" style={{ fontSize: 12 }} disabled={busy} onClick={async () => { setBusy(true); setNote(''); try { const id = await onAdd(); setNote(id ? 'Added to your contacts.' : 'They could not be added just now.') } catch { setNote('They could not be added just now.') } setBusy(false) }}>{busy ? 'Adding…' : '＋ Add to my contacts'}</button>}
       {note && <span role="status" style={{ color: 'var(--muted)' }}>{note}</span>}
     </div>
@@ -117,21 +111,31 @@ function ContactRow({ lead, contacts, onAdd }: { lead: { client_name: string; cl
 
 export default function LeadsPage() {
   const sb = createClient()
-  const { quotes, clients, settings, addClient } = useApp()
+  const { quotes, clients, settings, addClient, loading: appLoading } = useApp()
   const sentStore = useMemo(() => createSentStore(createClient()), [])
   const contactFor = (l: Lead) => contactForLead(l, clients)
   /** Makes this lead a contact (if they are not one already) so they can sign in to the client portal, and gives back the contact's id. A quote saved for them later finds the same contact by name, so nothing is doubled. */
   async function ensureContactFor(l: Lead): Promise<string | null> {
     const have = contactFor(l)
     if (have) return have.id
-    const email = (l.client_email || '').trim().toLowerCase()
-    if (!email) return null
-    const parts = (l.client_name || '').trim().split(/\s+/)
-    const made = await addClient({
-      name: l.client_name.trim(), first: parts.length > 1 ? parts.slice(0, -1).join(' ') : parts[0] || '', last: parts.length > 1 ? parts[parts.length - 1] : '',
-      phone: (l.client_phone || '').trim(), email, address: (l.project_address || '').trim(), notes: '', paymentTerms: 'Payment on receipt', clientType: 'client', addedFrom: 'lead',
-    })
-    return made.id
+    if (!(l.client_email || '').trim() || namesakeOf(l, clients)) return null
+    return makeContact(l)
+  }
+  const making = useRef(new Map<string, Promise<string | null>>())
+  function makeContact(l: Lead): Promise<string | null> {
+    const key = ((l.client_email || '').trim() || (l.client_phone || '').replace(/\D/g, '') || l.client_name).toLowerCase()
+    let p = making.current.get(key)
+    if (!p) {
+      p = addClient(contactFromLead(l)).then(c => c.id)
+      p.catch(() => making.current.delete(key))
+      making.current.set(key, p)
+    }
+    return p
+  }
+  /** Something has just been done with this lead: it becomes a contact if it is not one. Never stops the thing that was done. */
+  async function actedOn(l: Lead) {
+    if (appLoading || !shouldMakeContact(l, clients)) return
+    try { await makeContact(l) } catch { setError(`That was saved, but ${l.client_name} could not be added to your contacts just now.`) }
   }
   const [leads, setLeads] = useState<Lead[]>([])
   const [loading, setLoading] = useState(true)
@@ -193,25 +197,28 @@ export default function LeadsPage() {
 
   async function setStage(l: Lead, status: LeadStatus, lostReason = '') {
     const closed = status === 'won' || status === 'lost'
-    await patch(l.id, { status, lost_reason: status === 'lost' ? lostReason : '', ...(closed ? { chase_on: null } : {}) })
+    const ok = await patch(l.id, { status, lost_reason: status === 'lost' ? lostReason : '', ...(closed ? { chase_on: null } : {}) })
     setLostPick(false)
+    if (ok && status !== 'pending') await actedOn({ ...l, status })
   }
-  async function setChase(l: Lead, date: string | null) { await patch(l.id, { chase_on: date }) }
+  async function setChase(l: Lead, date: string | null) { if (await patch(l.id, { chase_on: date }) && date) await actedOn(l) }
   /** "Spoke to them": notes the day, moves a New lead to Contacted, and sets the next chase three days on unless one is already set for later */
   async function spoke(l: Lead) {
     const s = leadStatusOf(l.status)
-    await patch(l.id, {
+    const ok = await patch(l.id, {
       last_contact_at: new Date().toISOString(),
       ...(s === 'pending' ? { status: 'contacted' } : {}),
       ...(isOpenLead(l.status) && !(l.chase_on && l.chase_on > today) ? { chase_on: addDays(today, 3) } : {}),
     })
+    if (ok) await actedOn(l)
   }
   async function saveDetails(l: Lead) {
     if (!draft.name.trim()) { setError('A lead needs a name.'); return }
-    await patch(l.id, {
+    const fields = {
       client_name: draft.name.trim(), client_phone: draft.phone.trim(), client_email: draft.email.trim().toLowerCase(), project_address: joinAddress(draft.address, draft.postcode),
       project_type: draft.type.trim(), scope_text: draft.want, admin_notes: draft.notes, source: draft.source,
-    })
+    }
+    if (await patch(l.id, fields)) await actedOn({ ...l, ...fields })
   }
   async function deleteLead(id: string) {
     if (!confirm('Delete this lead? This cannot be undone.')) return
@@ -259,6 +266,7 @@ export default function LeadsPage() {
       const next = addLeadFiles(have, added).files
       const ok = await patch(l.id, { client_files: next })
       if (!ok) { await removeLeadFiles(sb, added); setFileBusy(false); return }   // patch() has said why; nothing is left behind in storage
+      await actedOn(l)
     }
     setFileNote({
       text: [added.length ? `${added.length} file${added.length === 1 ? '' : 's'} added.` : '', ...problems].filter(Boolean).join('\n'),
@@ -281,6 +289,7 @@ export default function LeadsPage() {
 
   /** Hands the lead to New Quote. One that already has the website's AI estimate carries its phases and files (as it always did); any other starts the quote from scratch with the customer filled in. */
   async function startQuote(l: Lead) {
+    await actedOn({ ...l, client_name: draft.name || l.client_name, client_email: draft.email || l.client_email, client_phone: draft.phone || l.client_phone })
     const hasAi = (l.ai_phases?.length ?? 0) > 0
     // files you added are private: New Quote gets links that work for a day
     const have = cleanLeadFiles(l.client_files)
@@ -418,14 +427,14 @@ export default function LeadsPage() {
       {setupOpen && <EnquiryFormSetup onClose={() => setSetupOpen(false)} />}
 
       {visitMode && selected && (
-        <LeadVisitModal lead={{ ...selected, project_address: joinAddress(draft.address, draft.postcode) || selected.project_address }} mode={visitMode} today={today} onClose={() => setVisitMode(null)} onDone={f => applyVisitFields(selected.id, f)} />
+        <LeadVisitModal lead={{ ...selected, project_address: joinAddress(draft.address, draft.postcode) || selected.project_address }} mode={visitMode} today={today} onClose={() => setVisitMode(null)} onDone={f => { applyVisitFields(selected.id, f); if (f.visit_status === 'booked') void actedOn({ ...selected, status: 'visit' }) }} />
       )}
 
       {adding && (
         <AddLeadModal
           leads={leads} clients={clients} today={today}
           onClose={() => setAdding(false)}
-          onSaved={l => { setLeads(prev => [l, ...prev]); setAdding(false); setFilter('open'); openLead(l) }}
+          onSaved={l => { setLeads(prev => [l, ...prev]); setAdding(false); setFilter('open'); openLead(l); void actedOn(l) }}
           onOpenExisting={l => { setAdding(false); setFilter('all'); openLead(l) }}
         />
       )}
