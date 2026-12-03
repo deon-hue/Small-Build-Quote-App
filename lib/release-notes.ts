@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T23:55:00+00:00',
+    title: 'Quotes and jobs are now linked to the contact itself',
+    detail: 'A new quote or job is linked to the contact, not only to the name typed on it, so a spelling difference later does not lose it, and a linked record never shows under somebody else with the same name. Existing records are left as they are until a tidy-up you approve. Needs the database file contact-link.sql to be run.',
+  },
+  {
     at: '2026-12-03T23:50:00+00:00',
     title: 'Older versions of a quote are now marked as replaced for the client',
     detail: 'When you send a newer version of a quote, the client portal now shows the older one as replaced and it can no longer be approved. A new version also now keeps the payment plan and any customer discount, the changes to the scope, the client view and the expiry, and versions are numbered v2, v3 in order.',
