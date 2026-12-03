@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T23:00:00+00:00',
+    title: 'Pictures and plans on a lead now show on the contact card',
+    detail: 'The Files section on a client’s contact card now has a folder for each of their leads, with the pictures and plans that came by the enquiry form or email, or that you added to the lead. View them, download them or include them in the zip. Nothing is moved or copied, so files already on your leads show too. A lead is matched by email or phone, or by exact name.',
+  },
+  {
     at: '2026-12-03T22:00:00+00:00',
     title: 'Clients are no longer matched to records by surname',
     detail: 'A client could be matched to a job because its name contained their surname, so two people with the same surname could be mixed up. Now a quote belongs to a contact only if it carries their email or exact name, and a job only if the name is exactly theirs or it came from a quote sent to their email. The contact card, the file pickers and contract signing follow this. The client portal follows it once the database file portal-surname-fix.sql has been run.',

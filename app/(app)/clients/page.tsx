@@ -880,7 +880,7 @@ function ClientsPageInner() {
               {/* Files: the customer's own files, and the files on their quotes and jobs, with downloads */}
               <div style={{ marginTop: 20 }}>
                 <ClientFilesSection
-                  client={{ id: selected.id, name: selected.name }}
+                  client={{ id: selected.id, name: selected.name, first: selected.first, last: selected.last, email: selected.email, phone: selected.phone }}
                   quotes={selQuotes.filter(q => q.status !== 'deleted').map(q => ({ id: q.id, ref: q.ref, title: quoteDisplayTitle(q) }))}
                   jobs={selJobs.map(j => ({ id: j.id, title: jobDisplayTitle(j) + (j.address ? ' — ' + j.address : '') }))}
                 />

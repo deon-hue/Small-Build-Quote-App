@@ -3,6 +3,7 @@
 /**
  * The Files section on a customer's contact card: everything filed against that customer in one place, with downloads.
  *   Customer files   files added to the contact itself (a first set of plans, ID, photos...), added and removed here (table client_files, supabase/client-files.sql)
+ *   Leads            the pictures and plans on each of their leads (quote_requests.client_files), added and removed in the lead
  *   Quotes           the files attached to each of the customer's quotes (read from quote_documents: not copied, no extra space), managed in the quote
  *   Jobs             the files on each of the customer's jobs (read from job_attachments), managed in the job
  * Each file can be viewed or downloaded, each folder downloaded, and everything downloaded as one zip (built in the browser from the files themselves; lib/zip-store.ts).
@@ -16,7 +17,7 @@ import { uploadClientFile, deleteClientFile, CLIENT_FILE_MAX_BYTES, type ClientF
 import { fetchClientFileGroups, type FileItem, type FileGroup as Group } from '@/lib/client-file-groups'
 
 interface Props {
-  client: { id: string; name: string }
+  client: { id: string; name: string; first?: string; last?: string; email?: string; phone?: string }
   quotes: { id: string; ref: string; title: string }[]
   jobs: { id: string; title: string }[]
 }
@@ -56,12 +57,12 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
   const jobKey = jobs.map(j => j.id).join(',')
 
   const load = useCallback(async () => {
-    const r = await fetchClientFileGroups(sb, client, quotes, jobs)
+    const r = await fetchClientFileGroups(sb, client, quotes, jobs, client)
     setNotSetUp(r.notSetUp)
     setReadErr(r.readError)
     setGroups(r.groups)
     setLoading(false)
-  }, [sb, client.id, quoteKey, jobKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sb, client.id, client.name, client.email, client.phone, quoteKey, jobKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setLoading(true); load() }, [load])
 
@@ -87,7 +88,22 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
     await load()
   }
 
+  /** the file itself, from our storage or from the address a lead's file arrived with */
+  async function fetchBlob(f: FileItem): Promise<Blob | null> {
+    if (!f.url) { const { data, error } = await sb.storage.from(f.bucket).download(f.path); return error ? null : data }
+    try { const r = await fetch(f.url); return r.ok ? await r.blob() : null } catch { return null }
+  }
+
   async function open(f: FileItem, download: boolean) {
+    if (f.url) {
+      if (!download) { if (!showUrlDocument(f.url, { title: f.name, mime: f.mime })) window.open(f.url, '_blank', 'noopener'); return }
+      const blob = await fetchBlob(f)
+      if (!blob) { setZipMsg('Could not open that file. It may have been removed.'); return }
+      const u = URL.createObjectURL(blob)
+      const a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 60000)
+      return
+    }
     const { data } = await sb.storage.from(f.bucket).createSignedUrl(f.path, download ? 120 : 3600, download ? { download: f.name } : undefined)
     if (!data?.signedUrl) { setZipMsg('Could not open that file. It may have been removed.'); return }
     if (download) { const a = document.createElement('a'); a.href = data.signedUrl; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); return }
@@ -104,7 +120,7 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
     setZipBusy(busyKey); setZipMsg('')
     const root = folderName(client.name)
     const paths = uniquePaths(files.map(({ g, f }) => {
-      const dir = g.kind === 'customer' ? 'Customer files' : g.kind === 'quote' ? `Quotes/${folderName(g.title.replace(/^Quote\s*/, ''))}` : `Jobs/${folderName(g.title.replace(/^Job\s*—\s*/, ''))}`
+      const dir = g.kind === 'customer' ? 'Customer files' : g.kind === 'lead' ? `Leads/${folderName(g.title.replace(/^Lead(\s*—\s*)?/, ''))}` : g.kind === 'quote' ? `Quotes/${folderName(g.title.replace(/^Quote\s*/, ''))}` : `Jobs/${folderName(g.title.replace(/^Job\s*—\s*/, ''))}`
       return `${root}/${dir}/${f.name}`
     }))
     const entries: { path: string; data: Blob }[] = []
@@ -112,8 +128,8 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
     try {
       for (let i = 0; i < files.length; i++) {
         setZipMsg(`Getting file ${i + 1} of ${files.length}: ${files[i].f.name}`)
-        const { data, error } = await sb.storage.from(files[i].f.bucket).download(files[i].f.path)
-        if (error || !data) { skipped.push(files[i].f.name); continue }
+        const data = await fetchBlob(files[i].f)
+        if (!data) { skipped.push(files[i].f.name); continue }
         entries.push({ path: paths[i], data })
       }
       if (entries.length === 0) { setZipMsg('None of the files could be fetched, so no zip was made.'); return }
@@ -137,7 +153,7 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
     <div style={{ marginBottom: 20 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
         <div style={{ fontWeight: 600, fontSize: 12 }}>Files</div>
-        {!loading && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{allFiles.length} file{allFiles.length === 1 ? '' : 's'}{allFiles.length > 0 ? `, ${fmtSize(totalBytes)}` : ''}</div>}
+        {!loading && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{allFiles.length} file{allFiles.length === 1 ? '' : 's'}{totalBytes > 0 ? `, ${fmtSize(totalBytes)}` : ''}</div>}
         <div style={{ flex: 1 }} />
         {allFiles.length > 0 && (
           <button type="button" disabled={!!zipBusy} onClick={() => downloadZip(groups, `${client.name} - all files`, 'all')} style={{ ...smallBtn, background: 'var(--moss, #7ab533)', color: '#fff', border: 'none', fontWeight: 600, opacity: zipBusy ? 0.6 : 1 }}>
@@ -152,7 +168,7 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
       {/* Add files to the customer */}
       {notSetUp ? (
         <div style={{ fontSize: 11.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '8px 10px', marginBottom: 10 }}>
-          Adding files straight to a customer is not switched on yet: the database step (<code>supabase/client-files.sql</code>) still has to be run. The files on this customer's quotes and jobs are shown below as normal.
+          Adding files straight to a customer is not switched on yet: the database step (<code>supabase/client-files.sql</code>) still has to be run. The files on this customer's leads, quotes and jobs are shown below as normal.
         </div>
       ) : (
         <div
@@ -169,7 +185,7 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
             </select>
             <input value={label} onChange={e => setLabel(e.target.value)} placeholder="Label (optional)" style={{ fontSize: 11, padding: '3px 8px', flex: 1, minWidth: 120 }} />
           </div>
-          <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 5 }}>Click, or drag files here. Plans, photos and documents, up to {CLIENT_FILE_MAX_BYTES / 1024 / 1024} MB each. Files on this customer's quotes and jobs are listed below and are added from the quote or job itself.</div>
+          <div style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 5 }}>Click, or drag files here. Plans, photos and documents, up to {CLIENT_FILE_MAX_BYTES / 1024 / 1024} MB each. Files on this customer's leads, quotes and jobs are listed below and are added from the lead, quote or job itself.</div>
           <input ref={fileInputRef} type="file" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.dwg,.dxf,.zip" style={{ display: 'none' }} onChange={e => handleFiles(e.target.files)} />
           {uploadErr && <div style={{ fontSize: 11, color: '#c0392b', marginTop: 5 }}>{uploadErr}</div>}
         </div>
@@ -180,8 +196,8 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
       ) : groups.filter(g => g.files.length > 0).map(g => (
         <div key={g.id} style={{ border: '1px solid var(--border)', borderRadius: 8, marginBottom: 10, overflow: 'hidden' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 12px', background: '#f6f7f4', borderBottom: '1px solid var(--border)' }}>
-            <div style={{ fontWeight: 600, fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.kind === 'quote' ? '📋 ' : g.kind === 'job' ? '🏗 ' : '📁 '}{g.title}</div>
-            <div style={{ fontSize: 11, color: 'var(--muted)' }}>{g.files.length} · {fmtSize(g.files.reduce((s, f) => s + f.size, 0))}</div>
+            <div style={{ fontWeight: 600, fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.kind === 'lead' ? '📨 ' : g.kind === 'quote' ? '📋 ' : g.kind === 'job' ? '🏗 ' : '📁 '}{g.title}</div>
+            <div style={{ fontSize: 11, color: 'var(--muted)' }}>{g.files.length}{g.files.some(f => f.size > 0) ? ` · ${fmtSize(g.files.reduce((s, f) => s + f.size, 0))}` : ''}</div>
             <button type="button" disabled={!!zipBusy} onClick={() => downloadZip([g], `${client.name} - ${g.title}`, g.id)} style={{ ...smallBtn, opacity: zipBusy ? 0.6 : 1 }}>{zipBusy === g.id ? '⏳' : '⬇ Folder'}</button>
           </div>
           {g.files.map(f => (
@@ -191,7 +207,7 @@ export default function ClientFilesSection({ client, quotes, jobs }: Props) {
                 <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>{f.name}</div>
                 {f.label && <div style={{ fontSize: 10.5, color: 'var(--muted)' }}>{f.label}</div>}
               </div>
-              <span style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmtSize(f.size)}{f.at ? ` · ${fmtDate(f.at)}` : ''}</span>
+              <span style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{[f.size > 0 ? fmtSize(f.size) : '', fmtDate(f.at)].filter(Boolean).join(' · ')}</span>
               <button type="button" onClick={() => open(f, false)} style={smallBtn}>View</button>
               <button type="button" onClick={() => open(f, true)} style={smallBtn}>⬇</button>
               {f.own && <button type="button" onClick={() => remove(f)} title="Delete this file" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}>×</button>}
