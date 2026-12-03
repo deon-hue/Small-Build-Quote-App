@@ -2,7 +2,10 @@
 // or a shared surname (that put one Smith's records on another's). A quote is theirs if it carries their email or their exact name; a job if its name is exactly theirs
 // or it came from a quote carrying their email. The portal's database functions use the same rule (supabase/portal-surname-fix.sql). Pure.
 
-export interface MatchContact { name?: string | null; first?: string | null; last?: string | null; email?: string | null }
+import { emailKey, phoneKey } from './leads'
+
+export interface MatchContact { name?: string | null; first?: string | null; last?: string | null; email?: string | null; phone?: string | null }
+type MatchLead = { client_name?: string | null; client_email?: string | null; client_phone?: string | null }
 type MatchQuote = { id?: string; customer?: { name?: string | null; email?: string | null } | null }
 type MatchJob = { client?: string | null; quoteId?: string | null }
 
@@ -22,6 +25,17 @@ export function isContactEmail(contact: MatchContact, email: string | null | und
 
 export function quotesForClient<Q extends MatchQuote>(contact: MatchContact, quotes: Q[]): Q[] {
   return quotes.filter(q => isContactEmail(contact, q.customer?.email) || isContactName(contact, q.customer?.name))
+}
+
+/** A lead is theirs if it has their email or phone number; or their exact name, unless it carries an email or phone that says it is somebody else with that name. */
+export function leadsForClient<L extends MatchLead>(contact: MatchContact, leads: L[]): L[] {
+  const email = emailKey(contact.email || ''), phone = phoneKey(contact.phone || '')
+  return leads.filter(l => {
+    const e = emailKey(l.client_email || ''), p = phoneKey(l.client_phone || '')
+    if ((e && e === email) || (p && p === phone)) return true
+    const someoneElse = (e && email && e !== email) || (p && phone && p !== phone)
+    return !someoneElse && isContactName(contact, l.client_name)
+  })
 }
 
 export function jobsForClient<J extends MatchJob>(contact: MatchContact, jobs: J[], quotes: MatchQuote[]): J[] {
