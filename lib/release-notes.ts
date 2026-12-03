@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T23:59:00+00:00',
+    title: 'Link records: tidy your older quotes, jobs and leads onto contacts',
+    detail: 'A new Link records button on the Contacts page (on a computer) lists older leads that are not contacts yet, and older quotes and jobs not linked to a contact. Certain matches are ticked for you, nothing changes until you press the button, and links can be undone while the window is open. It warns in red if linking a job would stop someone seeing it in their portal.',
+  },
+  {
     at: '2026-12-03T23:55:00+00:00',
     title: 'Quotes and jobs are now linked to the contact itself',
     detail: 'A new quote or job is linked to the contact, not only to the name typed on it, so a spelling difference later does not lose it, and a linked record never shows under somebody else with the same name. Existing records are left as they are until a tidy-up you approve. Needs the database file contact-link.sql to be run.',
