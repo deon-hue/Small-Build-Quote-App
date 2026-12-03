@@ -81,8 +81,8 @@ export default function QuoteFilePicker({ open, onClose, customer, leadId, exclu
   }, [open, started, leads, leadId, customer?.email, customer?.phone])
 
   const client = customers.find(c => c.id === clientId)
-  const clientQuotes = useMemo(() => (client ? quotesForClient(client.name, quotes).filter(q => q.status !== 'deleted' && q.id !== excludeQuoteId).map(q => ({ id: q.id, ref: q.ref, title: quoteDisplayTitle(q) })) : []), [client, quotes, excludeQuoteId])
-  const clientJobs = useMemo(() => (client ? jobsForClient(client.name, jobs).map(j => ({ id: j.id, title: jobDisplayTitle(j) + (j.address ? ' — ' + j.address : '') })) : []), [client, jobs])
+  const clientQuotes = useMemo(() => (client ? quotesForClient(client, quotes).filter(q => q.status !== 'deleted' && q.id !== excludeQuoteId).map(q => ({ id: q.id, ref: q.ref, title: quoteDisplayTitle(q) })) : []), [client, quotes, excludeQuoteId])
+  const clientJobs = useMemo(() => (client ? jobsForClient(client, jobs, quotes).map(j => ({ id: j.id, title: jobDisplayTitle(j) + (j.address ? ' — ' + j.address : '') })) : []), [client, jobs, quotes])
   const quoteKey = clientQuotes.map(q => q.id).join(',')
   const jobKey = clientJobs.map(j => j.id).join(',')
   const lead = leads.find(l => l.id === leadPick)
