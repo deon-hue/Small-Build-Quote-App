@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-03T22:00:00+00:00',
+    title: 'Clients are no longer matched to records by surname',
+    detail: 'A client could be matched to a job because its name contained their surname, so two people with the same surname could be mixed up. Now a quote belongs to a contact only if it carries their email or exact name, and a job only if the name is exactly theirs or it came from a quote sent to their email. The contact card, the file pickers and contract signing follow this. The client portal follows it once the database file portal-surname-fix.sql has been run.',
+  },
+  {
     at: '2026-12-03T21:00:00+00:00',
     title: 'Your costs and margins no longer reach a client’s device',
     detail: 'The client portal showed selling prices, but the figures it worked them out from (line costs and your markup) were still being sent to the client’s browser. The server now removes them first and sends selling prices only, for quotes and variations. What the client sees and the totals are unchanged. Needs the database file portal-safe-data.sql to be run.',
