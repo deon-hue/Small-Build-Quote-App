@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-04T23:30:00+00:00',
+    title: 'Invoice numbers now run in order',
+    detail: 'New invoices are numbered one higher than your highest, instead of a random number, and a number is not used again after an invoice is deleted. Before a new invoice is sent, Xero is checked for that number so an invoice already there cannot be written over. Existing invoices keep their numbers. Needs the database file invoice-numbers.sql to be run.',
+  },
+  {
     at: '2026-12-04T23:00:00+00:00',
     title: 'Editing an invoice now updates it in Xero',
     detail: 'Saving a change to the lines, prices, name, dates or VAT of an invoice already in Xero updates that same invoice. Xero is not changed if it holds a payment or credit note against it, or has voided or deleted it, and you are told so. Notes, email and address are not sent. Save & re-send sends what is on screen. Sending a new invoice that fails no longer makes a second copy when you press save again.',
