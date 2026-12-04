@@ -3,13 +3,15 @@ import { createClient } from '@/lib/supabase/server'
 import { getValidConnection, xeroFetch } from '@/lib/xero'
 import type { Invoice, XeroAccountCodes } from '@/lib/types'
 import { DEFAULT_XERO_ACCOUNT_CODES } from '@/lib/types'
-import { invoiceLineView } from '@/lib/invoice-lines'
+import { xeroInvoiceBody, newXeroStatus, updateXeroInvoice, type XeroHeld } from '@/lib/xero-invoice'
 
 interface XeroValidationError { Message: string }
 interface XeroElement { ValidationErrors?: XeroValidationError[] }
 interface XeroErrorResponse { Detail?: string; Elements?: XeroElement[] }
-interface XeroInvoiceResponse { InvoiceID?: string }
+interface XeroInvoiceResponse { InvoiceID?: string; Status?: string }
 interface XeroResponse { Invoices?: XeroInvoiceResponse[] }
+
+const RECONNECT = 'Xero connection needs updating — go to Settings → Integrations, disconnect Xero, then reconnect to grant invoice permissions.'
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,30 +30,21 @@ export async function POST(req: NextRequest) {
     const invoice = body.invoice
     if (!invoice) return NextResponse.json({ error: 'No invoice provided' }, { status: 400 })
 
-    const xeroStatus = invoice.status === 'draft' ? 'DRAFT' : 'AUTHORISED'
-
-    // a stage payment line is a PERCENTAGE of its price: Xero only takes quantity x unit amount, so send the part, not the whole price
-    const lineItems = invoice.lineItems.map(invoiceLineView).map(l => ({
-      Description: l.desc || 'Works',
-      Quantity: l.qty,
-      UnitAmount: l.unitPrice,
-      AccountCode: accountCodes.invoiceSales || DEFAULT_XERO_ACCOUNT_CODES.invoiceSales,
-      TaxType: invoice.vatIncluded ? 'OUTPUT2' : 'NONE',
-    }))
-
     const xeroPayload: Record<string, unknown> = {
-      Type: 'ACCREC',
-      Contact: { Name: invoice.clientName || 'Unknown Client' },
-      Date: invoice.issueDate,
-      DueDate: invoice.dueDate || invoice.issueDate,
-      InvoiceNumber: invoice.ref,
-      LineItems: lineItems,
-      Status: xeroStatus,
+      ...xeroInvoiceBody(invoice, accountCodes.invoiceSales || DEFAULT_XERO_ACCOUNT_CODES.invoiceSales),
+      Status: newXeroStatus(invoice.status),
     }
 
-    // Include InvoiceID to update an existing Xero invoice rather than create a duplicate
+    // Already in Xero: update that same invoice, after asking Xero what state it is in (a paid or voided one cannot be rewritten)
     if (invoice.xeroInvoiceId) {
+      const now = await xeroFetch(conn, `/Invoices/${encodeURIComponent(invoice.xeroInvoiceId)}`)
+      if (now.status === 404) return NextResponse.json({ error: 'This invoice is no longer in the connected Xero organisation, so it was not updated there.' }, { status: 404 })
+      if (!now.ok) return NextResponse.json({ error: now.status === 401 || now.status === 403 ? RECONNECT : `Could not read the invoice from Xero (${now.status}), so it was not updated there.` }, { status: now.status })
+      const held = ((await now.json()) as { Invoices?: XeroHeld[] }).Invoices?.[0]
+      const may = updateXeroInvoice(invoice.status, held ?? {})
+      if ('refuse' in may) return NextResponse.json({ error: may.refuse }, { status: 409 })
       xeroPayload.InvoiceID = invoice.xeroInvoiceId
+      xeroPayload.Status = may.status
     }
 
     const res = await xeroFetch(conn, '/Invoices', {
@@ -71,7 +64,7 @@ export async function POST(req: NextRequest) {
       } catch { friendlyMsg += `: ${errText.slice(0, 200)}` }
       // 401 = token expired or missing scope, 403 = scope not granted
       if (res.status === 401 || res.status === 403) {
-        friendlyMsg = 'Xero connection needs updating — go to Settings → Integrations, disconnect Xero, then reconnect to grant invoice permissions.'
+        friendlyMsg = RECONNECT
       }
       return NextResponse.json({ error: friendlyMsg }, { status: res.status })
     }
@@ -88,7 +81,7 @@ export async function POST(req: NextRequest) {
       .eq('id', invoice.id)
       .eq('user_id', user.id)
 
-    return NextResponse.json({ xeroInvoiceId: xeroInvoice.InvoiceID })
+    return NextResponse.json({ xeroInvoiceId: xeroInvoice.InvoiceID, xeroStatus: xeroInvoice.Status ?? xeroPayload.Status })
   } catch (err) {
     console.error('push-invoice error:', err)
     return NextResponse.json({ error: `Server error: ${err instanceof Error ? err.message : String(err)}` }, { status: 500 })
