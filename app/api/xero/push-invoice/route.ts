@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getValidConnection, xeroFetch } from '@/lib/xero'
 import type { Invoice, XeroAccountCodes } from '@/lib/types'
 import { DEFAULT_XERO_ACCOUNT_CODES } from '@/lib/types'
-import { xeroInvoiceBody, newXeroStatus, updateXeroInvoice, type XeroHeld } from '@/lib/xero-invoice'
+import { xeroInvoiceBody, newXeroStatus, updateXeroInvoice, numberTaken, type XeroHeld, type XeroNumbered } from '@/lib/xero-invoice'
 
 interface XeroValidationError { Message: string }
 interface XeroElement { ValidationErrors?: XeroValidationError[] }
@@ -45,6 +45,12 @@ export async function POST(req: NextRequest) {
       if ('refuse' in may) return NextResponse.json({ error: may.refuse }, { status: 409 })
       xeroPayload.InvoiceID = invoice.xeroInvoiceId
       xeroPayload.Status = may.status
+    } else {
+      // A new one: make sure Xero has nothing under this number, because it would be written over
+      const same = await xeroFetch(conn, `/Invoices?InvoiceNumbers=${encodeURIComponent(invoice.ref)}`)
+      if (!same.ok) return NextResponse.json({ error: same.status === 401 || same.status === 403 ? RECONNECT : `Could not check the invoice number in Xero (${same.status}), so nothing was sent.` }, { status: same.status })
+      const taken = numberTaken(((await same.json()) as { Invoices?: XeroNumbered[] }).Invoices ?? [], invoice.ref)
+      if (taken) return NextResponse.json({ error: taken }, { status: 409 })
     }
 
     const res = await xeroFetch(conn, '/Invoices', {

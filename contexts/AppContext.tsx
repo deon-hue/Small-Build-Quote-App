@@ -13,6 +13,7 @@ import { escapeLike } from '@/lib/email-match'
 import { QuoteGoneError } from '@/lib/quote-errors'
 import { removeAllClientFiles } from '@/lib/client-files'
 import { cleanPlan } from '@/lib/payment-plan'
+import { invoiceRef, nextInvoiceRef } from '@/lib/invoice-number'
 
 interface AppContextType {
   jobs: Job[]
@@ -986,7 +987,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const addInvoice = useCallback(async (inv: Omit<Invoice, 'id' | 'ref' | 'createdAt'>): Promise<Invoice> => {
     const { data: { user } } = await supabase.auth.getUser()
     const ownerId = dataOwnerIdRef.current || user!.id
-    const ref = 'INV-' + String(Math.floor(Math.random() * 9000) + 1000)
+    // numbers run in order: the database counter, or (before supabase/invoice-numbers.sql is run) one more than the highest there is
+    let ref: string
+    const counted = await supabase.rpc('next_invoice_number')
+    if (!counted.error && Number(counted.data) > 0) ref = invoiceRef(Number(counted.data))
+    else {
+      const had = await supabase.from('invoices').select('ref').eq('user_id', ownerId)
+      if (had.error) throw had.error
+      ref = nextInvoiceRef(had.data.map(r => r.ref as string))
+    }
     const { data, error } = await supabase.from('invoices').insert({
       user_id: ownerId, ref,
       job_id: inv.jobId || '', quote_id: inv.quoteId || '',

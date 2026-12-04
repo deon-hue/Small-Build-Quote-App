@@ -54,3 +54,13 @@ export function xeroWhere(xeroStatus: string | undefined): string {
   if (xeroStatus === 'SUBMITTED') return 'as awaiting approval'
   return ''
 }
+
+export interface XeroNumbered { InvoiceNumber?: string; Type?: string; Status?: string; Total?: number; Contact?: { Name?: string } }
+
+/** Before a NEW invoice is sent: Xero takes a number it already has to mean that invoice, and would write over it. '' when the number is free. */
+export function numberTaken(found: XeroNumbered[], ref: string): string {
+  const other = found.find(i => i.Type === 'ACCREC' && i.Status !== 'DELETED' && (i.InvoiceNumber || '').toLowerCase() === ref.toLowerCase())
+  if (!other) return ''
+  const about = [other.Contact?.Name && `for ${other.Contact.Name}`, typeof other.Total === 'number' && `£${other.Total.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, other.Status === 'VOIDED' ? 'voided' : xeroWhere(other.Status)].filter(Boolean).join(', ')
+  return `Xero already has an invoice numbered ${ref}${about ? ` (${about})` : ''}, so nothing was sent. If that is this same invoice, it is already there. If it is a different one, delete this one here and make it again to get the next number.`
+}
