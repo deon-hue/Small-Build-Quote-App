@@ -10,6 +10,7 @@ import { fmt, fmtK, calcPhaseSell, jobDisplayTitle, quoteDiscountPerPhase } from
 import { buildInvoiceHtml } from '@/lib/invoiceHtml'
 import type { Invoice, InvoiceLineItem, PaymentMilestone } from '@/lib/types'
 import { planToMilestones } from '@/lib/payment-plan'
+import { changedForXero, xeroWhere } from '@/lib/xero-invoice'
 import { clientPhaseName, builderMarksOff } from '@/lib/client-items'
 import { useDraggableModal } from '@/components/useDraggableModal'
 import ModalResizeHandle from '@/components/ModalResizeHandle'
@@ -70,6 +71,8 @@ export default function InvoicesPage() {
   const [xeroTenantName, setXeroTenantName] = useState('')
   const [xeroError, setXeroError] = useState<string | null>(null)
   const [xeroPushing, setXeroPushing] = useState(false)
+  const [xeroUnsent, setXeroUnsent] = useState(false) // the last send failed, so the next save tries again
+  const [xeroNotice, setXeroNotice] = useState('')
   const [xeroPulling, setXeroPulling] = useState<string | null>(null) // invoice id being pulled
   const [xeroAutoSyncing, setXeroAutoSyncing] = useState(false)
   const hasAutoSynced = useRef(false)
@@ -128,7 +131,7 @@ export default function InvoicesPage() {
     setNotes(settings.invoiceDefaultNotes ?? '')
     setStatus('draft'); setFromJobId('')
     setPayPlanOn(false); setMilestones([]); setSelectedMilestoneIds(new Set())
-    setSyncToXero(false); setXeroInvoiceId(''); setXeroError(null)
+    setSyncToXero(false); setXeroInvoiceId(''); setXeroError(null); setXeroUnsent(false); setXeroNotice('')
     setShowModal(true)
   }
 
@@ -142,7 +145,8 @@ export default function InvoicesPage() {
     setPayPlanOn(pp.length > 0)
     setMilestones(pp.map(m => ({ ...m, id: ++milestoneCounter })))
     setSelectedMilestoneIds(new Set())
-    setSyncToXero(inv.syncToXero ?? false); setXeroInvoiceId(inv.xeroInvoiceId ?? ''); setXeroError(null)
+    // one already in Xero is ticked, however it got there (the card's Xero Push never set the tick), so an edit reaches it
+    setSyncToXero(!!inv.syncToXero || !!inv.xeroInvoiceId); setXeroInvoiceId(inv.xeroInvoiceId ?? ''); setXeroError(null); setXeroUnsent(false); setXeroNotice('')
     setShowModal(true)
   }
 
@@ -263,7 +267,13 @@ export default function InvoicesPage() {
   const milestonesTotal = milestones.reduce((s, m) => s + (m.amount || 0), 0)
   const milestoneDiff = Math.round((total - milestonesTotal) * 100) / 100
 
-  async function handleSave() {
+  // an invoice already in Xero is updated there when saved, if something Xero holds has changed (or the last try failed)
+  const xeroUpdateDue = !!editing && !!xeroInvoiceId && syncToXero && xeroConnected && (
+    xeroUnsent || (payPlanOn && selectedMilestoneIds.size > 0)
+    || changedForXero(editing, { ...editing, clientName, issueDate, dueDate, lineItems, vatIncluded: vatOn, status })
+  )
+
+  async function handleSave(resend = false) {
     setSaving(true)
     setXeroError(null)
     try {
@@ -322,30 +332,30 @@ export default function InvoicesPage() {
         }
       }
 
-      // Push to Xero if toggle is ON, Xero is connected, and not already pushed
-      if (syncToXero && xeroConnected && !xeroInvoiceId) {
+      // Send to Xero if the toggle is on: a new one there, or an update of the same one when it has changed (or Re-send was pressed)
+      if (syncToXero && xeroConnected && (!xeroInvoiceId || resend || xeroUpdateDue)) {
+        const updating = !!xeroInvoiceId
+        // on a failure the window stays open on the SAVED invoice, so pressing save again retries it and does not make a second one
+        const failed = (why: string) => {
+          setEditing(savedInv); setXeroUnsent(true)
+          setXeroError(`Saved here, but Xero was not ${updating ? 'updated' : 'sent it'}. ${why}`)
+          setXeroPushing(false); setSaving(false)
+        }
         setXeroPushing(true)
+        setXeroError(null)
         try {
           const res = await fetch('/api/xero/push-invoice', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ invoice: savedInv }),
+            body: JSON.stringify({ invoice: { ...savedInv, xeroInvoiceId: xeroInvoiceId || undefined } }),
           })
-          const result = await res.json() as { xeroInvoiceId?: string; error?: string }
-          if (result.xeroInvoiceId) {
-            setXeroInvoiceId(result.xeroInvoiceId)
-            await updateInvoice({ ...savedInv, xeroInvoiceId: result.xeroInvoiceId })
-          } else {
-            setXeroError(result.error ?? 'Xero push failed — invoice saved locally, you can retry from the card.')
-            setXeroPushing(false)
-            setSaving(false)
-            return // stay in modal so user can see the error
-          }
+          const result = await res.json() as { xeroInvoiceId?: string; xeroStatus?: string; error?: string }
+          if (!result.xeroInvoiceId) return failed(result.error ?? 'Press save to try again.')
+          setXeroInvoiceId(result.xeroInvoiceId)
+          await updateInvoice({ ...savedInv, xeroInvoiceId: result.xeroInvoiceId })
+          setXeroNotice(`${savedInv.ref} ${updating ? 'updated in' : 'sent to'} Xero ${xeroWhere(result.xeroStatus)}`.trim() + '. Xero can take a moment to show it.')
         } catch {
-          setXeroError('Could not reach Xero — invoice saved locally.')
-          setXeroPushing(false)
-          setSaving(false)
-          return
+          return failed('Could not reach Xero. Press save to try again.')
         }
         setXeroPushing(false)
       }
@@ -367,7 +377,7 @@ export default function InvoicesPage() {
       })
       const result = await res.json() as { xeroInvoiceId?: string; error?: string }
       if (result.xeroInvoiceId) {
-        await updateInvoice({ ...inv, xeroInvoiceId: result.xeroInvoiceId })
+        await updateInvoice({ ...inv, syncToXero: true, xeroInvoiceId: result.xeroInvoiceId })
       } else {
         alert(result.error ?? 'Xero push failed')
       }
@@ -441,6 +451,12 @@ export default function InvoicesPage() {
       {xeroAutoSyncing && (
         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
           ⟳ Syncing invoice statuses with Xero…
+        </div>
+      )}
+      {xeroNotice && (
+        <div role="status" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, background: '#e8f5e9', color: '#1b5e20', border: '1px solid #a5d6a7', borderRadius: 6, padding: '8px 12px', marginBottom: 12, fontSize: 13 }}>
+          <span>{xeroNotice}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setXeroNotice('')} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'inherit', fontSize: 16, lineHeight: 1 }}>×</button>
         </div>
       )}
       {/* Phone/tablet header + status chips (hidden on desktop by CSS) */}
@@ -886,20 +902,13 @@ export default function InvoicesPage() {
                           <span style={{ color: 'var(--muted)', fontSize: 11, fontFamily: 'DM Mono, monospace' }}>{xeroInvoiceId.slice(0, 8)}…</span>
                           <button
                             type="button"
-                            onClick={async () => {
-                              if (!editing) return
-                              setXeroError(null); setXeroPushing(true)
-                              try {
-                                const res = await fetch('/api/xero/push-invoice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoice: { ...editing, xeroInvoiceId } }) })
-                                const r = await res.json() as { xeroInvoiceId?: string; error?: string }
-                                if (r.xeroInvoiceId) setXeroInvoiceId(r.xeroInvoiceId)
-                                else setXeroError(r.error ?? 'Re-sync failed')
-                              } catch { setXeroError('Could not reach Xero') }
-                              setXeroPushing(false)
-                            }}
-                            disabled={xeroPushing}
+                            onClick={() => handleSave(true)}
+                            disabled={xeroPushing || saving}
                             style={{ fontSize: 11, padding: '3px 10px', borderRadius: 5, border: '1px solid #a5d6a7', background: '#e8f5e9', color: '#2e7d32', cursor: 'pointer' }}
-                          >{xeroPushing ? 'Syncing…' : '↻ Re-sync'}</button>
+                          >{xeroPushing ? 'Sending…' : '↻ Save & re-send'}</button>
+                          <span style={{ flexBasis: '100%', color: 'var(--muted)', fontSize: 12 }}>
+                            Saving a change to the lines, name, dates or VAT updates this invoice in Xero{xeroTenantName ? ` (${xeroTenantName})` : ''}. Lines edited directly in Xero are replaced. Notes, email and address are not sent.
+                          </span>
                         </div>
                       ) : (
                         <div style={{ color: 'var(--muted)' }}>
@@ -938,10 +947,10 @@ export default function InvoicesPage() {
             </div>
             <div className="form-modal-ft">
               <button className="btn btn-outline" onClick={() => setShowModal(false)}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleSave} disabled={saving || xeroPushing}>
+              <button className="btn btn-primary" onClick={() => handleSave()} disabled={saving || xeroPushing}>
                 {xeroPushing ? '🔗 Syncing to Xero…' : saving ? 'Saving…' : payPlanOn && selectedMilestoneIds.size > 0
                   ? `📄 Invoice ${selectedMilestoneIds.size} selected`
-                  : editing ? 'Update Invoice' : 'Create Invoice'}
+                  : editing ? (xeroUpdateDue ? 'Update Invoice & Xero' : 'Update Invoice') : 'Create Invoice'}
               </button>
             </div>
             {!isMaximized && <ModalResizeHandle onMouseDown={onResizeMouseDown} />}

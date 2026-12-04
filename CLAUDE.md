@@ -711,6 +711,10 @@ Deon, 2026-11-30 (asked the best way to price a kitchen; agreed: separate trade 
 
 A row with details and a set of buttons beside them MUST wrap (`.job-card-inner`, `.sq-card` in `app/globals.css`): the details have a minimum width (`flex: 1 1 420px` for a job, `320px` for a quote or invoice) and the buttons drop underneath when that does not fit. Without it a flex row gives the buttons their full one-line width and leaves the details nothing (Deon's split screen, 2026-11-29: adding one more job button drew the buttons over the job). After adding a button to such a row, look at it at about 960px wide with the 230px sidebar, not only full screen.
 
+## Editing an invoice that is already in Xero (Deon, 2026-12-04)
+
+Saving an invoice that has a `xeroInvoiceId` (and the Sync to Xero tick) updates THAT invoice in Xero when something Xero holds has changed: lines, client name, dates, VAT, or draft to sent. Notes, email, address, the payment plan and marking it paid send nothing. `lib/xero-invoice.ts` is the one rule (pure, tested: `__tests__/xero-invoice.test.ts`): the body sent, `changedForXero`, and `updateXeroInvoice`: the route reads the invoice from Xero first and refuses a paid, part-paid, credited, voided or deleted one (the app keeps the edit and says Xero was not updated); an approved one is never turned back into a draft. **A new field sent to Xero goes in `xeroInvoiceBody`**, or edits to it will not be noticed. 'Save & re-send' saves what is on screen first. A failed send leaves the window open on the SAVED invoice (a second press used to make a duplicate). An invoice with a Xero id opens with the tick on (the card's Xero Push never set it). The invoice's lines replace Xero's, so account codes changed in Xero are lost. NOT remembered: a failed update once the window is closed (use Save & re-send). Checked against a pretend Xero only, never the real one. Not fixed: refs are random `INV-` plus 4 digits.
+
 ## Tech Stack
 - Next.js 14 App Router, TypeScript strict
 - Supabase PostgreSQL + RLS

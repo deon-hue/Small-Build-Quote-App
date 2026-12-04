@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-04T23:00:00+00:00',
+    title: 'Editing an invoice now updates it in Xero',
+    detail: 'Saving a change to the lines, prices, name, dates or VAT of an invoice already in Xero updates that same invoice. Xero is not changed if it holds a payment or credit note against it, or has voided or deleted it, and you are told so. Notes, email and address are not sent. Save & re-send sends what is on screen. Sending a new invoice that fails no longer makes a second copy when you press save again.',
+  },
+  {
     at: '2026-12-03T23:59:00+00:00',
     title: 'Link records: tidy your older quotes, jobs and leads onto contacts',
     detail: 'A new Link records button on the Contacts page (on a computer) lists older leads that are not contacts yet, and older quotes and jobs not linked to a contact. Certain matches are ticked for you, nothing changes until you press the button, and links can be undone while the window is open. It warns in red if linking a job would stop someone seeing it in their portal.',
