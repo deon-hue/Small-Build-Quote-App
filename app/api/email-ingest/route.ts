@@ -8,6 +8,7 @@ import { normaliseInbound, readableAttachments, describeAttachments, looksAutoma
 import { parseLeadEmail, hasLeadTag } from '@/lib/lead-from-message'
 import { saveLeadFromEmail, uploadLeadFiles } from '@/lib/lead-email-submit'
 import { notifyBuilderOfEnquiry } from '@/lib/enquiry-notify'
+import { companyDetails } from '@/lib/email-company'
 import { siteOrigin } from '@/lib/site-origin'
 
 // reading a quote with the AI can take a while; give the request room to finish
@@ -58,6 +59,7 @@ async function handleLeadEmail(req: NextRequest, userId: string, email: Normalis
 
     if (res.outcome === 'lead_created' && res.notify && notifyOn) {
       await notifyBuilderOfEnquiry({
+        details: await companyDetails(sb, userId, siteOrigin(req)),
         to: ((st?.email as string) || ownerEmail).trim(), companyName: (st?.company_name as string) || 'Your company', origin: siteOrigin(req), ownerId: userId, hasLogo: false, via: 'email',
         input: { name: parsed.name || res.detail.replace(/^New lead: /, '').split(' <')[0] || 'Someone', email: parsed.email, phone: parsed.phone, address: '', postcode: '', jobType: '', description: parsed.message || parsed.subject || '(no words, files only)', timing: '', files: res.files ?? [], src: 'email', ref: '' },
       })

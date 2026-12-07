@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { senderFrom, withPoweredBy, escapeHtml } from '@/lib/email-brand'
 import { BRAND, emailShell, emailPara, emailButton, emailCallout, emailContact } from '@/lib/email-layout'
+import { withCompany } from '@/lib/email-company'
 import { callerIsPortalOnly } from '@/lib/caller-role'
 import { escapeLike } from '@/lib/email-match'
 import { usageGuard } from '@/lib/usage'
@@ -82,7 +83,7 @@ export async function POST(req: NextRequest) {
         from: senderFrom(fromEmail, companyName),
         to: clientEmail,
         subject: `${company}: Access your client portal on your phone`,
-        html: withPoweredBy(buildEmail({ firstName: escapeHtml(firstName), company: escapeHtml(company), portalUrl })),
+        html: withPoweredBy(await withCompany(sb, ((await sb.rpc('get_effective_owner_id')).data as string) || user.id, appUrl, buildEmail({ firstName: escapeHtml(firstName), company: escapeHtml(company), portalUrl }))),
         ...(body.companyEmail ? { reply_to: body.companyEmail } : {}),
       }),
     })

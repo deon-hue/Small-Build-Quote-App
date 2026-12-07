@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { senderFrom, withPoweredBy } from '@/lib/email-brand'
+import { withCompany } from '@/lib/email-company'
 import { callerIsPortalOnly } from '@/lib/caller-role'
 import { usageGuard } from '@/lib/usage'
 import { createPortalSignInLink } from '@/lib/portal-magic-link'
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
         from: senderFrom(fromEmail, body.companyName),
         to: email,
         subject: subInviteSubject(company),
-        html: withPoweredBy(buildSubInviteEmail({ firstName, company, signInUrl: link.url, loginUrl, companyPhone: body.companyPhone, companyEmail: body.companyEmail })),
+        html: withPoweredBy(await withCompany(sb, ((await sb.rpc('get_effective_owner_id')).data as string) || user.id, appUrl, buildSubInviteEmail({ firstName, company, signInUrl: link.url, loginUrl, companyPhone: body.companyPhone, companyEmail: body.companyEmail }))),
         ...(body.companyEmail ? { reply_to: body.companyEmail } : {}),
       }),
     })

@@ -41,6 +41,7 @@ import { portalExplainerHtml, portalWhatsAppLines } from '@/lib/portal-welcome'
 import { buildFollowUpEmail } from '@/lib/quote-follow-up-email'
 import { followUpSubject } from '@/lib/quote-follow-up'
 import { BRAND, emailShell, emailPara, emailButton, emailCard, emailCallout, emailNotice, emailContact } from '@/lib/email-layout'
+import { withCompany } from '@/lib/email-company'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -537,7 +538,8 @@ export async function POST(req: NextRequest) {
   const shouldEmail = clientEmail && resendKey && (!results.whatsapp || clientEmail)
   if (shouldEmail && clientEmail && resendKey) {
     try {
-      const html    = buildEmailHtml(payload, portalUrl)
+      const { data: ownerForBrand } = await sb.rpc('get_effective_owner_id')
+      const html    = await withCompany(sb, (ownerForBrand as string) || user.id, appUrl, buildEmailHtml(payload, portalUrl))
       const subject = buildEmailSubject(payload)
 
       // PDF attachment (a quote, or the job financial summary)

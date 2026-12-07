@@ -11,6 +11,7 @@ import { checkEnquiry } from '@/lib/enquiry'
 import { companyForSlug, saveEnquiry } from '@/lib/enquiry-submit'
 import { notifyBuilderOfEnquiry, sendEnquiryThanks } from '@/lib/enquiry-notify'
 import { websiteLink, phoneLink } from '@/lib/sub-share'
+import { companyDetails } from '@/lib/email-company'
 
 export const maxDuration = 30
 
@@ -61,10 +62,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
   if (!company.enabled) return NextResponse.json({ error: 'This company is not taking enquiries through this form at the moment.' }, { status: 403 })
 
   const result = await saveEnquiry(sb, company, check.value)
+  const details = result.created ? await companyDetails(sb, company.ownerId, siteOrigin(req)) : null
 
   // the enquirer's own thank-you: only if the company switched it on, and only to an address that passed the checks
   if (result.created && company.thanks && check.value.email) {
-    await sendEnquiryThanks({ companyName: company.companyName, companyEmail: company.email, input: check.value, origin: siteOrigin(req), ownerId: company.ownerId, hasLogo: company.hasLogo })
+    await sendEnquiryThanks({ details, companyName: company.companyName, companyEmail: company.email, input: check.value, origin: siteOrigin(req), ownerId: company.ownerId, hasLogo: company.hasLogo })
   }
 
   if (result.created && company.notify) {
@@ -73,7 +75,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (!to) {
       try { to = (await sb.auth.admin.getUserById(company.ownerId)).data?.user?.email || '' } catch { to = '' }
     }
-    await notifyBuilderOfEnquiry({ to, companyName: company.companyName, input: check.value, origin: siteOrigin(req), ownerId: company.ownerId, hasLogo: company.hasLogo })
+    await notifyBuilderOfEnquiry({ details, to, companyName: company.companyName, input: check.value, origin: siteOrigin(req), ownerId: company.ownerId, hasLogo: company.hasLogo })
   }
   return NextResponse.json(result.body, { status: result.status })
 }

@@ -19,6 +19,7 @@ import { usageGuard } from '@/lib/usage'
 import { createPortalSignInLink } from '@/lib/portal-magic-link'
 import { portalExplainerHtml, portalWhatsAppLines } from '@/lib/portal-welcome'
 import { emailShell, emailPara, emailButton, emailContact, emailLink } from '@/lib/email-layout'
+import { withCompany } from '@/lib/email-company'
 
 function esc(s: string): string {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -103,7 +104,7 @@ export async function POST(req: NextRequest) {
         from: senderFrom(fromEmail, body.companyName),
         to: clientEmail,
         subject: `${company}: Your client portal`,
-        html: withPoweredBy(buildEmail({ firstName, company, signInUrl: link.url, loginUrl, companyPhone, companyEmail })),
+        html: withPoweredBy(await withCompany(sb, ((await sb.rpc('get_effective_owner_id')).data as string) || user.id, appUrl, buildEmail({ firstName, company, signInUrl: link.url, loginUrl, companyPhone, companyEmail }))),
         ...(companyEmail ? { reply_to: companyEmail } : {}),
       }),
     })

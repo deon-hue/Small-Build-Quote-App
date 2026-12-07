@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { usageGuard } from '@/lib/usage'
 import { senderFrom, withPoweredBy } from '@/lib/email-brand'
+import { withCompany } from '@/lib/email-company'
 import { siteOrigin } from '@/lib/site-origin'
 import { mapsUrl } from '@/lib/leads'
 import { checkVisitInput, buildVisitIcs, visitUid, visitWhenLong, visitMessageText, type VisitWords } from '@/lib/lead-visit'
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
             from: senderFrom(process.env.NOTIFY_FROM_EMAIL || 'noreply@resend.dev', companyName),
             to,
             ...(companyEmail ? { reply_to: companyEmail, bcc: [companyEmail] } : {}),   // replies come to the company, and a copy is kept as a record of what was sent
-            subject: mail.subject, html: withPoweredBy(mail.html), text: mail.text,
+            subject: mail.subject, html: withPoweredBy(await withCompany(sb, user.id, origin, mail.html)), text: mail.text,
             attachments: [{ filename: 'site-visit.ics', content: Buffer.from(ics, 'utf8').toString('base64'), content_type: 'text/calendar; charset=UTF-8; method=PUBLISH' }],
           }),
         })

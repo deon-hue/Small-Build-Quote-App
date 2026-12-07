@@ -7,6 +7,7 @@ import { senderFrom, withPoweredBy, escapeHtml } from '@/lib/email-brand'
 import { usageGuard } from '@/lib/usage'
 import { callerIsPortalOnly } from '@/lib/caller-role'
 import { emailShell } from '@/lib/email-layout'
+import { withCompany } from '@/lib/email-company'
 import { priceRequestBody } from '@/lib/price-request-email'
 import { rowToOrder, rowToQuote, areaOnly, poRef, quoteLink, quoteRequestText, requestDetails, amendedSince, asksIfCanDo } from '@/lib/job-orders'
 import { withCode } from '@/lib/mail-address'
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
       from: senderFrom(fromEmail, b.companyName),
       to: q.supplierEmail.trim(),
       subject: `${amended ? 'Amended price request' : 'Price request'} ${ref}: ${o.title}`,
-      html: withPoweredBy(html),
+      html: withPoweredBy(await withCompany(sb, (ownerForMail as string) || user.id, appUrl, html)),
       text: quoteRequestText(o, q, link, { name: b.senderName || '', company: b.companyName || 'Your builder' }, inboxEmail, amended, account) + (pics.names.length > 0 ? `\n\n${pics.names.length === 1 ? 'A picture of this item is' : 'Pictures of these items are'} attached to this email: ${pics.names.join('; ')}.` : ''),
     }
     if (pics.attachments.length > 0) payload.attachments = pics.attachments

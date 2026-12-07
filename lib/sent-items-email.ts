@@ -1,8 +1,8 @@
 // The email a lead or contact gets when the company sends them something from the app (design ideas, photographs, a scope of works, a brief): the company's own message, with the files attached.
 // Everything typed by the builder is escaped. Replies go to the company. It never adds a price, a quote or a link to anything else.
 
-import { BRAND, emailQuotePage, emailPara, emailButton, emailLink, type EmailDetail } from './email-layout'
-import { websiteLink } from './sub-share'
+import { BRAND, emailQuotePage, emailPara, emailButton, type EmailDetail } from './email-layout'
+import { companyLines, companyFootLines } from './email-company'
 import { escapeHtml } from './email-brand'
 import { emailParagraphs } from './sent-items'
 
@@ -25,13 +25,7 @@ export function buildSentEmail(o: {
   const files = o.fileNames.length
     ? `<div style="margin:0 0 18px;padding:12px 16px;border-left:3px solid ${BRAND.lime};background:${BRAND.card};font-size:13px;line-height:1.7;color:${BRAND.ink}"><strong>Attached (${o.fileNames.length})</strong><br>${o.fileNames.map(n => escapeHtml(n)).join('<br>')}</div>`
     : ''
-  const site = websiteLink(o.website)
-  const web = site ? emailLink(escapeHtml(site.href), escapeHtml(site.label)) : ''
-  const companyLines = [
-    o.tagline ? escapeHtml(o.tagline) : '',
-    o.address ? `📍 ${escapeHtml(o.address)}` : '',
-    [o.email ? `📧 ${escapeHtml(o.email)}` : '', o.phone ? `📞 ${escapeHtml(o.phone)}` : '', web ? `🌐 ${web}` : ''].filter(Boolean).join(' · '),
-  ].filter(Boolean)
+  const details = { tagline: o.tagline, address: o.address, email: o.email, phone: o.phone, website: o.website, legal: o.legal }
   const toLines = [o.toName || o.firstName, o.jobAddress || ''].filter(Boolean).map(x => escapeHtml(x))
   const left: EmailDetail[] = toLines.length ? [{ heading: 'For', text: toLines.join('<br>') }] : []
   const right: EmailDetail[] = [
@@ -39,7 +33,7 @@ export function buildSentEmail(o: {
     ...(o.jobType && !/^(other|not sure)/i.test(o.jobType) ? [{ heading: 'Your enquiry', text: escapeHtml(o.jobType) }] : []),
   ]
   const html = emailQuotePage({
-    company, logoUrl: o.logoUrl, companyLines, title: escapeHtml(title), left, right,
+    company, logoUrl: o.logoUrl, companyLines: companyLines(details), title: escapeHtml(title), left, right,
     body: [
       ...paras.map((p, i) => emailPara(escapeHtml(p).replace(/\n/g, '<br>'), i === paras.length - 1 ? 14 : 10)),
       files,
@@ -47,7 +41,7 @@ export function buildSentEmail(o: {
       `<p style="margin:18px 0 0;font-size:13px;color:${BRAND.muted};line-height:1.6">If you have any questions, just reply to this email${o.phone ? ` or call us on <strong>${escapeHtml(o.phone)}</strong>` : ''}.</p>`,
       `<p style="margin:22px 0 0;font-size:15px;line-height:1.6;color:${BRAND.ink}">Kind regards,<br><strong>${company}</strong></p>`,
     ].filter(Boolean).join('\n      '),
-    footerLines: [`<strong style="color:#ffffff">${company}</strong>`, [o.address || '', ...(o.legal ?? [])].filter(Boolean).map(x => escapeHtml(x)).join(' · '), web.replace(`color:${BRAND.limeDark}`, 'color:#a3d65c')],
+    footerLines: [`<strong style="color:#ffffff">${company}</strong>`, ...companyFootLines(details)],
   })
   const text = [...paras, o.fileNames.length ? `Attached: ${o.fileNames.join(', ')}` : '', o.portalUrl ? `You can also see this, and everything else we have sent you, in your online portal: ${o.portalUrl} (sign in with this email address).` : '', `Kind regards, ${o.companyName}`].filter(Boolean).join('\n\n')
   return { subject: oneLine(title).slice(0, 200), html, text }
