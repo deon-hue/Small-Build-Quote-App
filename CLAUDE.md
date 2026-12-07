@@ -717,6 +717,10 @@ Saving an invoice that has a `xeroInvoiceId` (and the Sync to Xero tick) updates
 
 **Invoice numbers run in order** (2026-12-04; they were random): `INV-0001` style, carrying on from the highest the company has. `supabase/invoice-numbers.sql` (staging, then live) adds `next_invoice_number()` with a counter, so a number is never reused or given twice; without it `addInvoice` takes one more than the highest invoice (`lib/invoice-number.ts`). **Anything that creates an invoice must go through `addInvoice`.** Before a NEW invoice is sent, the push route asks Xero whether it already has that number and refuses if so (Xero would write over it). Tested: `__tests__/invoice-number.test.ts`.
 
+## A subcontractor's QR code, and who brought a lead in (Deon, 2026-12-07; `supabase/sub-referrals.sql` must be run first)
+
+The sub portal home has **Share our details** (`/sub-portal/share`, `components/SubShareScreen.tsx`): a QR code for the company's enquiry form (only when that form is set up and on) with `?src=via-<name>&ref=<their contact id>` (`lib/sub-share.ts`), and under it the people they have brought in. The enquiry form shows the company's website and phone from Company Setup. **`ref` is what ties a lead to them**: `saveEnquiry` accepts only a subcontractor of that company and names them from their contact; without the SQL the lead is still saved with 'Via <name>'. The lead has **Brought in by**, a typed bonus and a Paid tick (`components/LeadReferralBox.tsx`, also settable by hand; warns when the person was a lead before), the Leads list shows a 🤝 chip and the job card says who (`components/useJobReferrals.ts`, through `lead.quote_id`). **The subcontractor is shown only a first name, date, plain stage and bonus** (`lib/referrals.ts` `broughtList`, from `/api/sub-portal/share`): never add contact details or prices to it. The app pays nothing. Tests: `__tests__/sub-share.test.ts`, `sub-referrals.test.ts`. Not built: a percentage bonus, a message to the subcontractor when a bonus is set, a total owed to each subcontractor on the office side.
+
 ## Tech Stack
 - Next.js 14 App Router, TypeScript strict
 - Supabase PostgreSQL + RLS

@@ -9,6 +9,7 @@ import SubHomeTiles, { type SubTileKey } from '@/components/SubHomeTiles'
 import { useSubLook } from '@/contexts/SubLookContext'
 import SubInstallGuide from '@/components/SubInstallGuide'
 import SubWeekEarnings from '@/components/SubWeekEarnings'
+import { useSubShare } from '@/components/useSubShare'
 import { portalHours } from '@/lib/sub-pay'
 import { SubQueryCard, SubAlertsCard } from '@/components/SubQueryAlert'
 import { expandSchedule } from '@/lib/task-days'
@@ -39,7 +40,7 @@ function SignedInAs() {
 
 const TILE_ROUTES: Record<SubTileKey, string> = {
   time: '/sub-portal/add-time', notes: '/sub-portal/notes', schedule: '/sub-portal/schedule',
-  calendar: '/sub-portal/calendar', timesheets: '/sub-portal/timesheets', invoices: '/sub-portal/invoices', payments: '/sub-portal/payments', roof: '/sub-portal/roof-cuts',
+  calendar: '/sub-portal/calendar', timesheets: '/sub-portal/timesheets', invoices: '/sub-portal/invoices', payments: '/sub-portal/payments', roof: '/sub-portal/roof-cuts', share: '/sub-portal/share',
 }
 
 function ErrorScreen({ error, subName, reload }: { error: string; subName: string; reload: () => void }) {
@@ -89,6 +90,7 @@ export default function SubPortalDashboard() {
   const { contracts, timeEntries, paymentStages, subRates, subName, schedule, companyCalendarStatus, loading, error, reload } = useSubPortal()
   const { look } = useSubLook()
   // the Roof cutting list tile is only for a subcontractor the office has switched it on for
+  const share = useSubShare()
   const [roofOn, setRoofOn] = useState(false)
   useEffect(() => {
     let live = true
@@ -157,7 +159,7 @@ export default function SubPortalDashboard() {
       <div style={{ marginBottom: 18 }}><SubInstallGuide /></div>
 
       {/* The big tiles: each opens its own page (Add my time is the one they use most) */}
-      <SubHomeTiles style={look.style} showRoof={roofOn} calendarLabel={companyCalendarStatus === 'off' ? 'Calendar' : 'Company calendar'} onSelect={k => router.push(TILE_ROUTES[k])} />
+      <SubHomeTiles style={look.style} showRoof={roofOn} showShare={!!share} calendarLabel={companyCalendarStatus === 'off' ? 'Calendar' : 'Company calendar'} onSelect={k => router.push(TILE_ROUTES[k])} />
 
       {/* What they are due for the time put in this week */}
       <div style={{ marginTop: 20 }}><SubWeekEarnings entries={timeEntries} rates={subRates} contracts={contracts} /></div>

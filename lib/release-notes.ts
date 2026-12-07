@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T23:55:00+00:00',
+    title: 'A QR code for subcontractors, and a bonus record for the leads they bring in',
+    detail: 'Subcontractors have a Share our details tile with a QR code that opens your enquiry form, which now shows your website and phone number. A lead sent in through their code is tied to them: on the lead you can type a bonus and tick it paid, the job card says who brought it in, and they see the people they have brought in (first name and progress only) with their bonus. The app does not pay anyone. Needs the database file sub-referrals.sql to be run, and the enquiry form switched on.',
+  },
+  {
     at: '2026-12-07T23:45:00+00:00',
     title: 'A number on the subcontractor app icon when you message them',
     detail: 'When you query a timesheet, the subcontractor\'s phone shows a notification, and on an iPhone a number on the app icon for how many messages are waiting (Android shows its own dot). They need to have pressed Turn on alerts in their app.',

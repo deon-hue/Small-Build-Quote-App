@@ -59,7 +59,7 @@ async function handleLeadEmail(req: NextRequest, userId: string, email: Normalis
     if (res.outcome === 'lead_created' && res.notify && notifyOn) {
       await notifyBuilderOfEnquiry({
         to: ((st?.email as string) || ownerEmail).trim(), companyName: (st?.company_name as string) || 'Your company', origin: siteOrigin(req), ownerId: userId, hasLogo: false, via: 'email',
-        input: { name: parsed.name || res.detail.replace(/^New lead: /, '').split(' <')[0] || 'Someone', email: parsed.email, phone: parsed.phone, address: '', postcode: '', jobType: '', description: parsed.message || parsed.subject || '(no words, files only)', timing: '', files: res.files ?? [], src: 'email' },
+        input: { name: parsed.name || res.detail.replace(/^New lead: /, '').split(' <')[0] || 'Someone', email: parsed.email, phone: parsed.phone, address: '', postcode: '', jobType: '', description: parsed.message || parsed.subject || '(no words, files only)', timing: '', files: res.files ?? [], src: 'email', ref: '' },
       })
     }
     return NextResponse.json({ lead: res.outcome })
