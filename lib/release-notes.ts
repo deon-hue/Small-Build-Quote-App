@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T23:45:00+00:00',
+    title: 'A number on the subcontractor app icon when you message them',
+    detail: 'When you query a timesheet, the subcontractor\'s phone shows a notification, and on an iPhone a number on the app icon for how many messages are waiting (Android shows its own dot). They need to have pressed Turn on alerts in their app.',
+  },
+  {
     at: '2026-12-07T23:00:00+00:00',
     title: 'Query a timesheet and have the subcontractor answer in their app',
     detail: 'When you query a timesheet, the subcontractor sees an orange message card on their app, and gets an alert on their phone if they have turned alerts on. They can reply and correct their start, finish and lunch, and the same timesheet comes back to you. A queried timesheet now stays on your list with the conversation, instead of disappearing. Needs the database file sub-query-thread.sql to be run.',
