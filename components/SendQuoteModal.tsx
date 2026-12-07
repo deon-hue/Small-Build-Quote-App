@@ -26,6 +26,7 @@ import { quoteDates, longDate } from '@/lib/quote-dates'
 import { saveSentCopy, listSentCopies, sentCopyUrl, type SentCopy } from '@/lib/quote-sent-copies'
 import { createClient } from '@/lib/supabase/client'
 import QuoteSendPreview from './QuoteSendPreview'
+import { useQuoteWithPhoto } from './useQuoteWithPhoto'
 
 interface Props {
   quote: Quote
@@ -36,6 +37,7 @@ interface Props {
 
 export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
   const { settings, clients } = useApp()
+  const withPhoto = useQuoteWithPhoto(quote)   // only the preview of the page shows the photo
 
   // Look up this client's portal settings to pre-select the right PDF type
   const matchedClient = clients.find(
@@ -249,7 +251,7 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
                   </div>
                 )}
                 {previewing && (
-                  <QuoteSendPreview quote={quote} settings={settings} view={view} viewLabel={choice.label} showScope={clientSettings.showScope} showPaymentTerms={clientSettings.showPaymentTerms} onClose={() => setPreviewing(false)} />
+                  <QuoteSendPreview quote={withPhoto} settings={settings} view={view} viewLabel={choice.label} showScope={clientSettings.showScope} showPaymentTerms={clientSettings.showPaymentTerms} onClose={() => setPreviewing(false)} />
                 )}
               </div>
 

@@ -8,6 +8,7 @@ import type { Quote } from '@/lib/types'
 import { DEFAULT_CLIENT_PORTAL_SETTINGS } from '@/lib/types'
 import { viewForQuote } from '@/lib/client-quote-view'
 import { useDraggableModal } from './useDraggableModal'
+import { useQuoteWithPhoto } from './useQuoteWithPhoto'
 import ModalResizeHandle from './ModalResizeHandle'
 import ModalMaximizeButton from './ModalMaximizeButton'
 
@@ -17,8 +18,9 @@ interface Props {
   boTasks?: any[]
 }
 
-export default function QuotePreviewModal({ quote, onClose, boTasks = [] }: Props) {
+export default function QuotePreviewModal({ quote: given, onClose, boTasks = [] }: Props) {
   const { settings, clients } = useApp()
+  const quote = useQuoteWithPhoto(given)
   const [view, setView] = useState<'detailed' | 'client'>('client')   // opens on what the client sees; "Detailed" is the builder's own
   const frameRef = useRef<HTMLIFrameElement>(null)
   const [printFullDescriptions, setPrintFullDescriptions] = useState(false)

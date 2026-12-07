@@ -18,6 +18,7 @@ import { planProblems, planSum, type PaymentPlan } from '@/lib/payment-plan'
 import { planQuoteTotal } from '@/lib/payment-plan-quote'
 import QuickQuoteItemsEditor from '@/components/QuickQuoteItemsEditor'
 import { reassignQuoteDocuments, reassignDraftDocuments } from '@/lib/quote-documents'
+import { shrinkImage } from '@/lib/image-shrink'
 import { linkLeadToQuote, linkOpenLeadForCustomer } from '@/lib/leads-db'
 import { useLeadOptions } from '@/components/useLeadOptions'
 import LeadPickRows from '@/components/LeadPickRows'
@@ -323,7 +324,7 @@ async function backupQuoteBeforeReplace(quoteId: string): Promise<void> {
 }
 
 export default function NewQuotePage() {
-  const { quotes, clients, addQuote, updateQuote, upsertClientFromQuote, getTemplate, loading, setPageTitle } = useApp()
+  const { quotes, clients, addQuote, updateQuote, upsertClientFromQuote, getTemplate, loading, setPageTitle, loadQuotePhoto } = useApp()
   const router = useRouter()
 
   const [custName, setCustName] = useState('')
@@ -340,7 +341,8 @@ export default function NewQuotePage() {
   // The payment plan (deposit, stages, retention). null = none made; undefined = the payment_plan column has not been added yet (supabase/quote-payment-plan.sql)
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan | null | undefined>(undefined)
   const [planOpen, setPlanOpen] = useState(false)
-  const [photo, setPhoto] = useState('')
+  // the photo as CHANGED on this screen: undefined = not touched, '' = removed. The saved one belongs to the quote and is fetched when the quote is opened
+  const [photoChange, setPhotoChange] = useState<string | undefined>(undefined)
   const [phases, setPhases] = useState<QuotePhase[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   // sending a take-off INTO this quote: what it will add, refresh and clash with, shown for the estimator to answer (keep both or replace) before anything changes
@@ -355,6 +357,12 @@ export default function NewQuotePage() {
   /** files the AI scope chat saves are added to the quote's Attachments list too */
   const mergeChatFiles = (docs: QuoteDocument[]) => setAttachments(prev => { const have = new Set(prev.map(a => a.id)); const add = docs.filter(d => !have.has(d.id)); return add.length ? [...prev, ...add] : prev })
   const [isLockedQuote, setIsLockedQuote] = useState(false)
+  const savedPhoto = editingId ? quotes.find(q => q.id === editingId)?.photo : ''   // undefined = still to be fetched
+  const photo = photoChange ?? savedPhoto                                           // what the screen shows
+  const photoEdit = photoChange !== savedPhoto ? photoChange : undefined             // what a save writes: only a real change
+  useEffect(() => {
+    if (editingId && savedPhoto === undefined) loadQuotePhoto(editingId).catch(() => { /* shown as none for now; nothing is written */ })
+  }, [editingId, savedPhoto, loadQuotePhoto])
   const [showPreview, setShowPreview] = useState(false)
   const [saving, setSaving] = useState(false)
   const [autoSaving,  setAutoSaving]  = useState(false)
@@ -615,7 +623,7 @@ export default function NewQuotePage() {
     // The edits are kept on this computer (a safety copy) and reach the client when Update Quote is pressed.
     const existingNow = quotes.find(q => q.id === editingId)
     if (existingNow && isQuoteVisibleToClient(existingNow.status)) {
-      const values = (): QuoteEditValues => ({ phases, custName, custAddr, custEmail, custPhone, jobType, jobTitle, markup, vatOn, scope, photo, paymentPlan: paymentPlan ?? null })
+      const values = (): QuoteEditValues => ({ phases, custName, custAddr, custEmail, custPhone, jobType, jobTitle, markup, vatOn, scope, photo: photoEdit, paymentPlan: paymentPlan ?? null })
       if (baselineRef.current.id !== editingId) { baselineRef.current = { id: editingId, sig: unpublishedSignature(values()) }; setUnpublished(false) }
       // A safety copy left from an earlier visit that was never published is offered back, once for each time the quote is opened
       if (draftOfferedFor.current !== editingId) {
@@ -629,7 +637,7 @@ export default function NewQuotePage() {
             if (confirm('You have changes to this quote from ' + when + ' that were never published to your client.' + (changedSince ? '\n\nThe saved quote has been changed since then, so these would replace those changes.' : '') + '\n\nPut those changes back on screen? (Your client does not see them until you press Update.)')) {
               const v = draftValues(values(), draft)
               setCustName(v.custName); setCustAddr(v.custAddr); setCustEmail(v.custEmail); setCustPhone(v.custPhone)
-              setJobType(v.jobType); setJobTitle(v.jobTitle); setMarkup(v.markup); setVatOn(v.vatOn); setScope(v.scope); setPhoto(v.photo)
+              setJobType(v.jobType); setJobTitle(v.jobTitle); setMarkup(v.markup); setVatOn(v.vatOn); setScope(v.scope); setPhotoChange(v.photo)
               if (v.paymentPlan !== undefined && paymentPlan !== undefined) setPaymentPlan(v.paymentPlan as PaymentPlan | null)
               setPhases((v.phases as QuotePhase[]).map(p => ({ ...p, id: ++phaseCounter, items: (p.items ?? []).map(i => ({ ...i, id: ++itemCounter })) })))
               if (quoteSource === 'quick') { const misc = (v.phases as QuotePhase[])[0]?.miscItems; if (misc) setQuickItems(misc) }
@@ -668,7 +676,7 @@ export default function NewQuotePage() {
         const customer = { name: custName, address: custAddr, email: custEmail, phone: custPhone }
         const qData = {
           status: existing.status,
-          jobType, title: jobTitle, markup, vatIncluded: vatOn, scope, photo,
+          jobType, title: jobTitle, markup, vatIncluded: vatOn, scope, photo: photoEdit,
           convertedToJob: existing.convertedToJob ?? false,
           lastEdited: new Date().toISOString(),
           customer,
@@ -684,7 +692,7 @@ export default function NewQuotePage() {
     }, 2000)
     return () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phases, custName, custAddr, custEmail, custPhone, jobType, jobTitle, markup, vatOn, scope, photo, paymentPlan, editingId])
+  }, [phases, custName, custAddr, custEmail, custPhone, jobType, jobTitle, markup, vatOn, scope, photoChange, paymentPlan, editingId])
 
   // ── Leaving a quote that has edits not yet published to the client ───────────
   // Closing or reloading the tab asks first (the browser's own question), and so does clicking a link to another page of the app. The edits are also kept on this computer
@@ -965,7 +973,7 @@ export default function NewQuotePage() {
     setScope(q.scope || '')
     setScopeNotes(q.scopeNotes)
     setPaymentPlan(q.paymentPlan)
-    setPhoto(q.photo || '')
+    setPhotoChange(undefined)
     // Detect Quick Quotes by structure when quoteSource wasn't persisted (legacy saves)
     const isQuickByStructure =
       q.phases.length === 1 &&
@@ -1001,7 +1009,7 @@ export default function NewQuotePage() {
     // What the quote looked like when it was opened: for a quote the client can already see, anything different on screen is an edit that is not published yet
     baselineRef.current = { id: q.id, sig: unpublishedSignature({
       phases: loadedPhases, custName: q.customer.name || '', custAddr: q.customer.address || '', custEmail: q.customer.email || '', custPhone: q.customer.phone || '',
-      jobType: q.jobType || 'Rear Extension', jobTitle: q.title || '', markup: q.markup || 15, vatOn: q.vatIncluded !== false, scope: q.scope || '', photo: q.photo || '', paymentPlan: q.paymentPlan ?? null,
+      jobType: q.jobType || 'Rear Extension', jobTitle: q.title || '', markup: q.markup || 15, vatOn: q.vatIncluded !== false, scope: q.scope || '', photo: undefined, paymentPlan: q.paymentPlan ?? null,
     }) }
     setEditingId(q.id)
     setIsLockedQuote(q.status === 'accepted')
@@ -1060,7 +1068,7 @@ export default function NewQuotePage() {
     setSaving(true)
     try {
       const customer = { name: custName, address: custAddr, email: custEmail, phone: custPhone }
-      const qData = { status: 'draft' as const, jobType, title: jobTitle, markup, vatIncluded: vatOn, scope, photo, convertedToJob: false, lastEdited: '', customer, phases: JSON.parse(JSON.stringify(phases)), quoteSource: quoteSource ?? undefined, ...(editingId && paymentPlan !== undefined ? { paymentPlan } : {}) }
+      const qData = { status: 'draft' as const, jobType, title: jobTitle, markup, vatIncluded: vatOn, scope, photo: photoEdit, convertedToJob: false, lastEdited: '', customer, phases: JSON.parse(JSON.stringify(phases)), quoteSource: quoteSource ?? undefined, ...(editingId && paymentPlan !== undefined ? { paymentPlan } : {}) }
       if (editingId) {
         const existing = quotes.find(q => q.id === editingId)!
         if (!phases.length && existing.phases.length > 0) {
@@ -1071,7 +1079,7 @@ export default function NewQuotePage() {
         try { await updateQuote({ ...existing, ...qData }) }
         catch (e) {
           if (e instanceof QuoteGoneError && confirm(quoteSaveMessage(e) + '\n\nSave what is on screen as a NEW draft quote instead?')) {
-            const newQuote = await addQuote(qData)
+            const newQuote = await addQuote({ ...qData, photo: photo ?? '' })
             setEditingId(newQuote.id)
             alert('Saved as a new draft — ref: ' + newQuote.ref)
           } else if (!(e instanceof QuoteGoneError)) alert(quoteSaveMessage(e))
@@ -1080,7 +1088,7 @@ export default function NewQuotePage() {
         clearUnpublished(editingId)   // saved as a draft: it is no longer visible to the client, so nothing is waiting to be published
         alert('Draft updated.')
       } else {
-        const newQuote = await addQuote(qData)
+        const newQuote = await addQuote({ ...qData, photo: photo ?? '' })
         await upsertClientFromQuote(customer, newQuote.id)
         if (attachments.length) await reassignQuoteDocuments(createClient(), attachments.map(a => a.id), newQuote.id)
         await reassignDraftDocuments(createClient(), draftKey, newQuote.id)
@@ -1823,7 +1831,7 @@ export default function NewQuotePage() {
       const customer = { name: custName, address: custAddr, email: custEmail, phone: custPhone }
       // A quote that is already out with the client stays 'sent' when it is updated, so they see the update in their portal (it used to go back to 'pending' and vanish from the portal until it was sent again)
       const statusBefore = editingId ? quotes.find(q => q.id === editingId)?.status : undefined
-      const qData = { status: (editingId ? statusAfterUpdate(statusBefore) : 'pending') as 'sent' | 'pending', jobType, title: jobTitle, markup, vatIncluded: vatOn, scope, photo, convertedToJob: false, lastEdited: '', customer, phases: JSON.parse(JSON.stringify(phases)), quoteSource: quoteSource ?? undefined,
+      const qData = { status: (editingId ? statusAfterUpdate(statusBefore) : 'pending') as 'sent' | 'pending', jobType, title: jobTitle, markup, vatIncluded: vatOn, scope, photo: photoEdit, convertedToJob: false, lastEdited: '', customer, phases: JSON.parse(JSON.stringify(phases)), quoteSource: quoteSource ?? undefined,
         ...(editingId && scopeNotes !== undefined ? { scopeNotes } : {}), ...(editingId && paymentPlan !== undefined ? { paymentPlan } : {}) }
       if (editingId) {
         const existing = quotes.find(q => q.id === editingId)!
@@ -1831,7 +1839,7 @@ export default function NewQuotePage() {
         try { await updateQuote({ ...existing, ...qData }) }
         catch (e) {
           if (e instanceof QuoteGoneError && confirm(quoteSaveMessage(e) + '\n\nSave what is on screen as a NEW quote instead?')) {
-            const newQuote = await addQuote(qData)
+            const newQuote = await addQuote({ ...qData, photo: photo ?? '' })
             setEditingId(newQuote.id)
             alert('Saved as a new quote — ref: ' + newQuote.ref)
           } else if (!(e instanceof QuoteGoneError)) alert(quoteSaveMessage(e))
@@ -1841,7 +1849,7 @@ export default function NewQuotePage() {
         setEditingId(null)
         alert(statusBefore === 'sent' ? 'Quote updated. It has already been sent, so your client sees the changes in their portal now. Use Send Quote if you also want to email them to say it has changed.' : 'Quote updated successfully.')
       } else {
-        const newQuote = await addQuote(qData)
+        const newQuote = await addQuote({ ...qData, photo: photo ?? '' })
         await upsertClientFromQuote(customer, newQuote.id)
         if (attachments.length) await reassignQuoteDocuments(createClient(), attachments.map(a => a.id), newQuote.id)
         await reassignDraftDocuments(createClient(), draftKey, newQuote.id)
@@ -1851,7 +1859,7 @@ export default function NewQuotePage() {
         alert('Quote saved! Reference: ' + newQuote.ref)
       }
       setCustName(''); setCustAddr(''); setCustEmail(''); setCustPhone('')
-      setScope(''); setPhoto(''); setAttachments([])
+      setScope(''); setPhotoChange(undefined); setAttachments([])
       loadTemplate(jobType)
     } finally {
       setSaving(false)
@@ -1915,16 +1923,17 @@ export default function NewQuotePage() {
     setScopeNotes(undefined)
     setPaymentPlan(undefined)
     setCustName(''); setCustAddr(''); setCustEmail(''); setCustPhone('')
-    setScope(''); setPhoto(''); setAttachments([])
+    setScope(''); setPhotoChange(undefined); setAttachments([])
     loadTemplate(jobType)
   }
 
-  function handlePhotoFile(file: File) {
+  async function handlePhotoFile(file: File) {
     if (!file.type.startsWith('image/')) return
-    if (file.size > 4 * 1024 * 1024) { alert('Photo too large — max 4MB.'); return }
+    const small = await shrinkImage(file)   // a phone picture is several MB, and it is kept inside the quote
+    if (small.size > 4 * 1024 * 1024) { alert('Photo too large — max 4MB.'); return }
     const reader = new FileReader()
-    reader.onload = e => setPhoto(e.target?.result as string)
-    reader.readAsDataURL(file)
+    reader.onload = e => setPhotoChange(e.target?.result as string)
+    reader.readAsDataURL(small)
   }
 
   const customers = clients.filter(c => !c.clientType || c.clientType === 'client')
@@ -2411,7 +2420,7 @@ export default function NewQuotePage() {
               {photo
                 ? <div>
                     <img src={photo} alt="Property" style={{ width: '100%', borderRadius: 4, objectFit: 'cover', maxHeight: 140, marginBottom: 8 }} />
-                    <button className="btn-sm btn-danger" onClick={() => setPhoto('')}>Remove Photo</button>
+                    <button className="btn-sm btn-danger" onClick={() => setPhotoChange('')}>Remove Photo</button>
                   </div>
                 : <div
                     onDragOver={e => e.preventDefault()}

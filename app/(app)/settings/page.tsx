@@ -7,6 +7,7 @@ import type { Settings } from '@/lib/types'
 import XeroConnectionCard from '@/components/XeroConnectionCard'
 import NotificationSettings from '@/components/NotificationSettings'
 import MailAddresses from '@/components/MailAddresses'
+import { shrinkLogo } from '@/lib/image-shrink'
 import XeroAccountMapping from '@/components/XeroAccountMapping'
 import './touch.css'
 import './sections.css'
@@ -70,12 +71,13 @@ export default function SettingsPage() {
     }
   }
 
-  function handleLogoFile(file: File) {
+  async function handleLogoFile(file: File) {
     if (!file.type.startsWith('image/')) return
-    if (file.size > 3 * 1024 * 1024) { alert('Logo too large — max 3MB.'); return }
+    const small = await shrinkLogo(file)
+    if (small.size > 3 * 1024 * 1024) { alert('Logo too large — max 3MB.'); return }
     const reader = new FileReader()
     reader.onload = e => setForm(f => ({ ...f, logo: e.target?.result as string }))
-    reader.readAsDataURL(file)
+    reader.readAsDataURL(small)
   }
 
   if (loading) return <div style={{ padding: 40, color: 'var(--muted)' }}>Loading…</div>
