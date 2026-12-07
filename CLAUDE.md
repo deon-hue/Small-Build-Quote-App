@@ -745,3 +745,5 @@ Deon, 2026-12-07: a drag on a calculator that ended outside its box counted as a
 ## Following up a sent quote (Deon, 2026-12-07; `supabase/quote-follow-ups.sql` must be run first)
 
 A **↻ Follow up** button on each Saved Quotes row whose status is Sent opens `components/FollowUpModal.tsx`: an editable message (`lib/quote-follow-up.ts`), the quote PDF attached again unless unticked, sent through `/api/notify-client` type `quote_followup` (email only, with the one-tap portal link; template `lib/quote-follow-up-email.ts`). **The route records it in `quote_follow_ups` only after the email has gone**; the row shows "Followed up 7 Dec" (also on a collapsed version group), which opens the window with what was sent. Tested: `__tests__/quote-follow-up.test.ts` and on a test page with a pretend server; no real email or database yet. Not built: automatic reminders, a WhatsApp follow-up.
+
+**Weekly timesheet days show the times worked** (2026-12-07): start, finish, lunch and paid hours (`timesWords` in `lib/sub-pay.ts`). A day keeps start and finish; the lunch break is read from the portal entry it came from (`portal_entry_id`), so a day typed in the office shows none.
