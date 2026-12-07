@@ -723,6 +723,8 @@ The sub portal home has **Share our details** (`/sub-portal/share`, `components/
 
 **Keeping the details for later** (Deon, 2026-12-07: someone who scans but does not fill the form in would lose it): the form has 'Not ready yet? Keep our details' (also on the thank-you screen, not in the embed): **Save to my contacts** (`/api/public/enquiry/<slug>/contact`, a .vcf with the company name, phone, the BUSINESS website from Company Setup and the link back to the form, `lib/contact-card.ts`) and **Send this page to myself** (the phone's share sheet). **Both keep `src` and `ref`**, so coming back later still credits the subcontractor. A web page cannot add itself to favourites. The website shows only when Company Setup > Website is filled in.
 
+**Speaking instead of typing on the enquiry form** (Deon, 2026-12-07): a big microphone button over 'Tell us about it' and a small one beside the address (`useDictatedText`, the phone's own speech recognition; words are added to what is there). Only one listens at a time and typing stops it. The buttons are hidden where the browser cannot do it. The embed code now has `allow="microphone"`: a website using code copied before this needs it copying again. Name, email and phone are typed (the phone fills them in).
+
 ## Tech Stack
 - Next.js 14 App Router, TypeScript strict
 - Supabase PostgreSQL + RLS

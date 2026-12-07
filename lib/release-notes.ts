@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T23:59:30+00:00',
+    title: 'Speak instead of typing on the enquiry form',
+    detail: 'People filling in your enquiry form can tap a microphone and say what they want done and the address of the job, or type, or both. If you have the form embedded on your own website, copy the embed code again from Leads, Enquiry form, so the microphone works there.',
+  },
+  {
     at: '2026-12-07T23:59:00+00:00',
     title: 'People who scan your QR code can keep your details',
     detail: 'On the enquiry form, someone who is not ready to fill it in can save your company to their phone contacts (name, phone, business website and a link back to the form) or send the page to themselves. If a subcontractor showed it to them, the subcontractor is still credited when they come back. Your business website shows once it is in Company Setup, under Website.',
