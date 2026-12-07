@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T23:59:00+00:00',
+    title: 'People who scan your QR code can keep your details',
+    detail: 'On the enquiry form, someone who is not ready to fill it in can save your company to their phone contacts (name, phone, business website and a link back to the form) or send the page to themselves. If a subcontractor showed it to them, the subcontractor is still credited when they come back. Your business website shows once it is in Company Setup, under Website.',
+  },
+  {
     at: '2026-12-07T23:55:00+00:00',
     title: 'A QR code for subcontractors, and a bonus record for the leads they bring in',
     detail: 'Subcontractors have a Share our details tile with a QR code that opens your enquiry form, which now shows your website and phone number. A lead sent in through their code is tied to them: on the lead you can type a bonus and tick it paid, the job card says who brought it in, and they see the people they have brought in (first name and progress only) with their bonus. The app does not pay anyone. Needs the database file sub-referrals.sql to be run, and the enquiry form switched on.',
