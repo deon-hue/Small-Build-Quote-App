@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T15:00:00+00:00',
+    title: 'The app opens faster',
+    detail: 'Opening the app no longer downloads every quote\'s property photo: a photo is fetched when you open, preview or download that quote, so it may appear a moment after the rest. New property photos and company logos are made smaller automatically. To shrink the logo you already have, upload it again in Company Setup.',
+  },
+  {
     at: '2026-12-04T23:30:00+00:00',
     title: 'Invoice numbers now run in order',
     detail: 'New invoices are numbered one higher than your highest, instead of a random number, and a number is not used again after an invoice is deleted. Before a new invoice is sent, Xero is checked for that number so an invoice already there cannot be written over. Existing invoices keep their numbers. Needs the database file invoice-numbers.sql to be run.',
