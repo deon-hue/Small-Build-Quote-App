@@ -567,6 +567,9 @@ export default function SubTimesheetsScreen({ mode }: { mode: 'add' | 'history' 
                                 💬 {e.admin_notes}
                               </div>
                             )}
+                            {e.status === 'queried' && e.source !== 'admin' && (
+                              <Link href="/sub-portal/messages" style={{ display: 'inline-block', marginTop: 6, padding: '8px 14px', background: '#ea580c', color: '#fff', borderRadius: 8, fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>Reply or change the times →</Link>
+                            )}
                           </div>
                           <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: '#0f172a', flexShrink: 0, textAlign: 'right' }}>
                             {money ? gbp(money.amount) : `${hrs}h`}

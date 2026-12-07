@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T23:00:00+00:00',
+    title: 'Query a timesheet and have the subcontractor answer in their app',
+    detail: 'When you query a timesheet, the subcontractor sees an orange message card on their app, and gets an alert on their phone if they have turned alerts on. They can reply and correct their start, finish and lunch, and the same timesheet comes back to you. A queried timesheet now stays on your list with the conversation, instead of disappearing. Needs the database file sub-query-thread.sql to be run.',
+  },
+  {
     at: '2026-12-07T22:00:00+00:00',
     title: 'Subcontractor start, finish and lunch times on the weekly timesheet',
     detail: 'Each day that came from a subcontractor\'s portal now shows when they started, when they finished, their lunch break and the hours paid, on the Subcontractors page and in the week\'s Edit window. This includes days you have already approved. Days you typed in yourself have no times.',

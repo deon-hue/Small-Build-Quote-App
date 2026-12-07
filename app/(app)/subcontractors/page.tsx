@@ -15,6 +15,8 @@ import { ukToday } from '@/lib/uk-today'
 import { downloadSubInvoice, isInvoiceDay } from '@/lib/sub-invoice-client'
 import { payForEntry, hoursOfEntry, contractPay, hoursWords, timesWords, type PayRates } from '@/lib/sub-pay'
 import SubPendingPay from '@/components/SubPendingPay'
+import QueryThread from '@/components/QueryThread'
+import { cleanThread, queryState } from '@/lib/sub-query'
 import './touch.css'
 
 const STAGE_PAYMENT_METHODS: Record<PaymentMethod, string> = {
@@ -52,6 +54,7 @@ interface TimeEntry {
   status: string
   submitted_by: string
   admin_notes: string | null
+  query_thread?: unknown
   start_time: string | null
   finish_time: string | null
   break_mins: number
@@ -340,13 +343,38 @@ export default function SubcontractorsPage() {
   }
 
   async function updateEntryStatus(entryId: string, status: 'queried' | 'rejected', notes: string) {
-    await sb.from('sub_time_entries').update({ status, admin_notes: notes || null }).eq('id', entryId)
+    setError(''); setApprovedNote('')
+    if (status === 'queried') {
+      // through the server, so their app is told
+      const res = await fetch('/api/sub-query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entryId, message: notes }) })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) { setError(data.error || 'Could not send the message.'); return }
+      setApprovedNote(data.alerted
+        ? 'Message sent. An alert has gone to their phone, and it is on their app.'
+        : 'Message sent. It is on their app, but no alert reached their phone (alerts may not be switched on there), so ring them if it is urgent.')
+    } else {
+      await sb.from('sub_time_entries').update({ status, admin_notes: notes || null }).eq('id', entryId)
+    }
     setNotesOpen(prev => { const n = new Set(prev); n.delete(entryId); return n })
     setEntryNotes(prev => { const n = { ...prev }; delete n[entryId]; return n })
     await load()
   }
 
   const contractLabel = (c: Contract) => c.description || (c.type === 'rate' ? `${c.rate_type} rate` : 'fixed price')
+  // the conversation about a queried timesheet, and whose turn it is
+  const queryBlock = (e: TimeEntry) => {
+    const thread = cleanThread(e.query_thread)
+    const state = queryState(e.status, thread)
+    // a query sent before messages were kept has only its note
+    const shown = thread.length ? thread : e.status === 'queried' && e.admin_notes ? [{ from: 'office' as const, text: e.admin_notes, at: '' }] : []
+    if (!state && !shown.length) return null
+    return (
+      <div style={{ marginBottom: 6, maxWidth: 520 }}>
+        {state && <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: state === 'waiting' ? '#ffedd5' : '#dcfce7', color: state === 'waiting' ? '#9a3412' : '#166534' }}>{state === 'waiting' ? '💬 Queried: waiting for their reply' : '💬 They have replied'}</span>}
+        <QueryThread thread={shown} me="office" otherName={contactName(e.contact_id ?? contracts.find(c => c.id === e.sub_contract_id)?.contact_id ?? null)} />
+      </div>
+    )
+  }
   const toggleNotes = (id: string) => setNotesOpen(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
   // Only the first load shows the full-page "Loading…" screen (loading starts true). Every reload
@@ -1244,7 +1272,7 @@ export default function SubcontractorsPage() {
 
       {/* ── Direct portal submissions (no contract) ─────────── */}
       {(() => {
-        const direct = timeEntries.filter(e => !e.sub_contract_id && e.status === 'submitted')
+        const direct = timeEntries.filter(e => !e.sub_contract_id && (e.status === 'submitted' || e.status === 'queried'))
         if (!direct.length) return null
         return (
           <div style={{ marginBottom: 24, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '12px 16px' }}>
@@ -1267,6 +1295,7 @@ export default function SubcontractorsPage() {
                         : <span style={{ fontSize: 11, color: '#9a3412' }}>no start and finish times</span>}
                     </div>
                     {e.notes && <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 6 }}>{e.notes}</div>}
+                    {queryBlock(e)}
                     <SubPendingPay hours={hoursOfEntry(e)} calc={calc} rates={ratesOf(e.contact_id)} typed={payEdits[e.id]}
                       onType={v => setPayEdits(p => { const n = { ...p }; if (v === undefined) delete n[e.id]; else n[e.id] = v; return n })} />
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1387,7 +1416,7 @@ export default function SubcontractorsPage() {
                   <>
                     {/* ── Pending Review section ────────────────────────── */}
                     {(() => {
-                      const pending = entries.filter(e => e.status === 'submitted')
+                      const pending = entries.filter(e => e.status === 'submitted' || e.status === 'queried')
                       if (!pending.length) return null
                       return (
                         <div style={{ marginBottom: 14, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '10px 12px' }}>
@@ -1406,6 +1435,7 @@ export default function SubcontractorsPage() {
                                   )}
                                 </div>
                                 {e.notes && <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 6 }}>{e.notes}</div>}
+                                {queryBlock(e)}
                                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                                   <button
                                     disabled={approvingEntry === e.id}
@@ -1469,7 +1499,7 @@ export default function SubcontractorsPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {entries.filter(e => e.status !== 'submitted').map(e => (
+                          {entries.filter(e => e.status !== 'submitted' && e.status !== 'queried').map(e => (
                             <tr key={e.id} style={{ borderBottom: '1px solid #f3f4f6', background: e.status === 'rejected' ? '#fff5f5' : 'transparent' }}>
                               <td style={{ padding: '5px 8px' }}>{e.entry_date}</td>
                               <td style={{ padding: '5px 8px', textAlign: 'right' }}>{e.units} {rateLabel}</td>
