@@ -193,7 +193,7 @@ export function enquiryLink(origin: string, slug: string, src?: string): string 
 export function embedCode(origin: string, slug: string): string {
   const url = `${origin.replace(/\/+$/, '')}/enquiry/${slug}?embed=1`
   return [
-    `<iframe id="buildos-enquiry" src="${url}" title="Send us an enquiry" style="width:100%;min-height:720px;border:0" loading="lazy"></iframe>`,
+    `<iframe id="buildos-enquiry" src="${url}" title="Send us an enquiry" allow="microphone" style="width:100%;min-height:720px;border:0" loading="lazy"></iframe>`,
     `<script>window.addEventListener('message',function(e){if(e.data&&e.data.type==='buildos-enquiry-height'){var f=document.getElementById('buildos-enquiry');if(f)f.style.height=e.data.height+'px'}})</script>`,
   ].join('\n')
 }

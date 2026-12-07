@@ -5,13 +5,14 @@
 // and it tells the page around it how tall it is (the embed code in the Leads page listens for that).
 
 import { useEffect, useRef, useState } from 'react'
+import { useDictatedText } from '@/components/useDictatedText'
 import { ENQUIRY_JOB_TYPES, ENQUIRY_TIMINGS, ENQUIRY_MAX_FILES, looksLikeEmail, looksLikePhone, type EnquiryFile } from '@/lib/enquiry'
 
 interface Link { href: string; label: string }
 interface Company { companyName: string; intro: string; enabled: boolean; logoUrl: string | null; website?: Link | null; phone?: Link | null }
 type Load = { state: 'loading' } | { state: 'ready'; company: Company } | { state: 'unavailable' }
 
-const LIME = '#7ab533', INK = '#1e2022', MUTED = '#64748b', LINE = '#d7dde5'
+const LIME = '#7ab533', INK = '#1e2022', MUTED = '#64748b', LINE = '#d7dde5', RED = '#dc2626'
 const MAX_PDF_BYTES = 4 * 1024 * 1024   // a request to the server is limited to about 6MB, and a file is a third bigger once it is sent as text
 const MAX_EDGE = 2000
 
@@ -57,6 +58,11 @@ export default function EnquiryForm({ slug, src = '', embed = false, referrer = 
   const sessionId = useRef('')
   const wrap = useRef<HTMLDivElement>(null)
   const set = (k: keyof typeof f, v: string) => setF(p => ({ ...p, [k]: v }))
+  // speaking instead of typing, for the job and its address. Only one microphone can listen at a time, and typing stops it so what was typed is not written over.
+  const descTalk = useDictatedText(f.description, v => set('description', v.slice(0, 5000)))
+  const addrTalk = useDictatedText(f.address, v => set('address', v.slice(0, 300)))
+  const [canTalk, setCanTalk] = useState(false)
+  useEffect(() => { const w = window as unknown as Record<string, unknown>; setCanTalk(!!(w.SpeechRecognition || w.webkitSpeechRecognition)) }, [])
 
   useEffect(() => {
     sessionId.current = Math.random().toString(36).slice(2) + Date.now().toString(36)
@@ -116,6 +122,7 @@ export default function EnquiryForm({ slug, src = '', embed = false, referrer = 
     if (email && !looksLikeEmail(email)) return setError('That email address does not look right.')
     if (phone && !looksLikePhone(phone)) return setError('That phone number does not look right.')
     if (desc.length < 5) return setError('Please tell us a little about what you would like done.')
+    descTalk.stop(); addrTalk.stop()
     setSending(true)
     try {
       const res = await fetch(`/api/public/enquiry/${encodeURIComponent(slug)}`, {
@@ -205,13 +212,29 @@ export default function EnquiryForm({ slug, src = '', embed = false, referrer = 
             <div><label style={label} htmlFor="enq-phone">Phone</label><input id="enq-phone" type="tel" inputMode="tel" style={input} value={f.phone} onChange={e => set('phone', e.target.value)} autoComplete="tel" maxLength={40} /></div>
           </div>
           <div style={{ fontSize: 12, color: MUTED, marginTop: -8 }}>Email or phone: at least one, so we can reply.</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(110px, 1fr)', gap: 14 }}>
-            <div><label style={label} htmlFor="enq-address">Address of the job</label><input id="enq-address" style={input} value={f.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" maxLength={300} /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+            <div><label style={label} htmlFor="enq-address">Address of the job</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input id="enq-address" style={{ ...input, minWidth: 0 }} value={f.address} onChange={e => { addrTalk.stop(); set('address', e.target.value) }} autoComplete="street-address" maxLength={300} />
+                {canTalk && <button type="button" onClick={() => { descTalk.stop(); addrTalk.talk() }} aria-label={addrTalk.listening ? 'Stop listening' : 'Speak the address'} aria-pressed={addrTalk.listening}
+                  style={{ flexShrink: 0, width: 46, borderRadius: 8, border: `1px solid ${addrTalk.listening ? RED : LINE}`, background: addrTalk.listening ? RED : '#fff', color: addrTalk.listening ? '#fff' : INK, fontSize: 18, cursor: 'pointer' }}>{addrTalk.listening ? '⏹' : '🎤'}</button>}
+              </div>
+            </div>
             <div><label style={label} htmlFor="enq-post">Postcode</label><input id="enq-post" style={{ ...input, textTransform: 'uppercase' }} value={f.postcode} onChange={e => set('postcode', e.target.value)} autoComplete="postal-code" maxLength={12} /></div>
           </div>
           <div><label style={label} htmlFor="enq-type">What kind of job is it?</label>
             <select id="enq-type" style={input} value={f.jobType} onChange={e => set('jobType', e.target.value)}><option value="">Choose…</option>{ENQUIRY_JOB_TYPES.map(t => <option key={t} value={t}>{t}</option>)}</select></div>
-          <div><label style={label} htmlFor="enq-desc">Tell us about it *</label><textarea id="enq-desc" style={{ ...input, minHeight: 120, resize: 'vertical' }} value={f.description} onChange={e => set('description', e.target.value)} maxLength={5000} placeholder="What would you like done? Anything that helps: rooms, sizes, what you have in mind." /></div>
+          <div>
+            <label style={label} htmlFor="enq-desc">Tell us about it *</label>
+            {canTalk && (
+              <button type="button" onClick={() => { addrTalk.stop(); descTalk.talk() }} aria-pressed={descTalk.listening}
+                style={{ width: '100%', marginBottom: 8, padding: '12px', borderRadius: 8, border: `2px solid ${descTalk.listening ? RED : LIME}`, background: descTalk.listening ? RED : '#fff', color: descTalk.listening ? '#fff' : INK, fontSize: 16, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                {descTalk.listening ? '⏹ Listening… tap to stop' : '🎤 Tap and tell us, instead of typing'}
+              </button>
+            )}
+            <textarea id="enq-desc" style={{ ...input, minHeight: 120, resize: 'vertical' }} value={f.description} onChange={e => { descTalk.stop(); set('description', e.target.value) }} maxLength={5000} placeholder="What would you like done? Anything that helps: rooms, sizes, what you have in mind." />
+            {canTalk && <div style={{ fontSize: 12, color: MUTED, marginTop: 4 }}>Speak, type, or both. The words appear when you pause. Allow the microphone if your phone asks.</div>}
+          </div>
           <div><label style={label} htmlFor="enq-timing">When are you hoping to start?</label>
             <select id="enq-timing" style={input} value={f.timing} onChange={e => set('timing', e.target.value)}><option value="">Choose…</option>{ENQUIRY_TIMINGS.map(t => <option key={t} value={t}>{t}</option>)}</select></div>
 
