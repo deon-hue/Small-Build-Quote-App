@@ -22,6 +22,7 @@ const TITLES: Record<string, string> = {
   '/sub-portal/invoices': 'My invoices',
   '/sub-portal/invoices/details': 'My invoice details',
   '/sub-portal/roof-cuts': 'Roof cutting list',
+  '/sub-portal/messages': 'Messages',
 }
 
 function SubPortalNav() {

@@ -10,6 +10,7 @@ import { useSubLook } from '@/contexts/SubLookContext'
 import SubInstallGuide from '@/components/SubInstallGuide'
 import SubWeekEarnings from '@/components/SubWeekEarnings'
 import { portalHours } from '@/lib/sub-pay'
+import { SubQueryCard, SubAlertsCard } from '@/components/SubQueryAlert'
 import { expandSchedule } from '@/lib/task-days'
 
 const fmt = (n: number) => `£${(n || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -147,6 +148,10 @@ export default function SubPortalDashboard() {
           {contracts.length} active job{contracts.length !== 1 ? 's' : ''} · Here&apos;s your overview
         </p>
       </div>
+
+      {/* A question about their time comes first, then the offer of phone alerts */}
+      <SubQueryCard dates={timeEntries.filter(e => e.status === 'queried' && e.source !== 'admin').map(e => e.entry_date)} />
+      <SubAlertsCard />
 
       {/* Until the portal is opened from the home-screen icon: how to put it there (it keeps them signed in and is one tap to open) */}
       <div style={{ marginBottom: 18 }}><SubInstallGuide /></div>
