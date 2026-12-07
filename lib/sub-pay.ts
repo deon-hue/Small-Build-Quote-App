@@ -96,6 +96,14 @@ export function contractPay(e: PayEntry, c: { rate_type?: string | null; rate_am
   return { hours, units, amount: money(units * rate) }
 }
 
+/** "07:30 to 16:00, 30 min lunch". `breakMins` null or left out = not known, so lunch is not mentioned. '' when there are no times. */
+export function timesWords(start: string | null | undefined, finish: string | null | undefined, breakMins?: number | null): string {
+  if (!start || !finish) return ''
+  const times = `${start.slice(0, 5)} to ${finish.slice(0, 5)}`
+  if (breakMins === null || breakMins === undefined) return times
+  return `${times}, ${Number(breakMins) > 0 ? `${Number(breakMins)} min lunch` : 'no lunch break'}`
+}
+
 /** 6.5 as "6.5 hours", 1 as "1 hour" */
 export const hoursWords = (h: number) => `${h} hour${h === 1 ? '' : 's'}`
 

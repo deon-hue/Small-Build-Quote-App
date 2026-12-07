@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T22:00:00+00:00',
+    title: 'Subcontractor start, finish and lunch times on the weekly timesheet',
+    detail: 'Each day that came from a subcontractor\'s portal now shows when they started, when they finished, their lunch break and the hours paid, on the Subcontractors page and in the week\'s Edit window. This includes days you have already approved. Days you typed in yourself have no times.',
+  },
+  {
     at: '2026-12-07T21:00:00+00:00',
     title: 'Follow up a quote you have not heard back on',
     detail: 'Each sent quote on Saved Quotes now has a Follow up button. The email asks how they are getting on and what their next steps are: change the words as you like, and the quote is attached again unless you untick it. The quote then shows when you followed up, and pressing that shows what you sent. Needs the database file quote-follow-ups.sql to be run.',

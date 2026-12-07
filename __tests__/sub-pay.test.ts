@@ -1,5 +1,5 @@
 // A subcontractor is paid for the time worked. Run with: npx tsx __tests__/sub-pay.test.ts
-import { paidHours, payForHours, payForEntry, contractPay, portalMoney, portalHours, weekEarnings, hourlyFigure, type PortalEntry } from '../lib/sub-pay'
+import { paidHours, payForHours, payForEntry, contractPay, portalMoney, portalHours, weekEarnings, hourlyFigure, timesWords, type PortalEntry } from '../lib/sub-pay'
 import { buildDayBodies, sentRate, type DayInput } from '../lib/sub-day-type'
 
 let passed = 0, failed = 0
@@ -76,6 +76,12 @@ check('a split day is two, each by its own times', buildDayBodies(split).map(b =
 throws('overlap', () => buildDayBodies({ ...split, secondStartTime: '11:00' }), 'overlap')
 throws('second times needed', () => buildDayBodies({ ...split, secondStartTime: '' }), 'second job')
 check('hourly person', sentRate({ hourlyRate: 22 }), { rateType: 'hourly', rateAmount: 22 })
+
+// ── the times shown to the builder ──
+check('start, finish and lunch', timesWords('07:30:00', '16:00:00', 30), '07:30 to 16:00, 30 min lunch')
+check('no lunch taken', timesWords('08:00', '12:00', 0), '08:00 to 12:00, no lunch break')
+check('lunch not known', timesWords('08:00', '12:00', null), '08:00 to 12:00')
+check('no times, no words', timesWords(null, null, 30), '')
 
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

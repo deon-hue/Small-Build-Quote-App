@@ -13,7 +13,7 @@ import type { PaymentMethod } from '@/lib/types'
 import { jobDisplayTitle } from '@/lib/utils'
 import { ukToday } from '@/lib/uk-today'
 import { downloadSubInvoice, isInvoiceDay } from '@/lib/sub-invoice-client'
-import { payForEntry, hoursOfEntry, contractPay, hoursWords, type PayRates } from '@/lib/sub-pay'
+import { payForEntry, hoursOfEntry, contractPay, hoursWords, timesWords, type PayRates } from '@/lib/sub-pay'
 import SubPendingPay from '@/components/SubPendingPay'
 import './touch.css'
 
@@ -413,6 +413,8 @@ export default function SubcontractorsPage() {
     if (!j) return '—'
     return j.client ? `${j.client} — ${jobDisplayTitle(j)}` : jobDisplayTitle(j)
   }
+  // The times a weekly timesheet day was worked. The day keeps its start and finish; the lunch break is on the timesheet the subcontractor sent.
+  const dayTimes = (log: AdminTimeLog) => timesWords(log.start_time, log.finish_time, log.portal_entry_id ? timeEntries.find(e => e.id === log.portal_entry_id)?.break_mins : null)
   const contractEntries = (cid: string) => timeEntries.filter(e => e.sub_contract_id === cid)
   const contractStages = (cid: string) => stages.filter(s => s.sub_contract_id === cid)
 
@@ -1261,7 +1263,7 @@ export default function SubcontractorsPage() {
                       <span style={{ fontSize: 11, color: '#6b7280' }}>→ {jName}</span>
                       <span style={{ fontSize: 12, color: '#111827', fontWeight: 600 }}>{e.entry_date}</span>
                       {e.start_time && e.finish_time
-                        ? <span style={{ fontSize: 12, color: '#374151' }}>{e.start_time.slice(0,5)}–{e.finish_time.slice(0,5)}{e.break_mins > 0 ? ` (${e.break_mins}min break)` : ' (no break)'}</span>
+                        ? <span style={{ fontSize: 12, color: '#374151' }}>{timesWords(e.start_time, e.finish_time, e.break_mins ?? 0)}</span>
                         : <span style={{ fontSize: 11, color: '#9a3412' }}>no start and finish times</span>}
                     </div>
                     {e.notes && <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 6 }}>{e.notes}</div>}
@@ -1770,6 +1772,7 @@ export default function SubcontractorsPage() {
                               <div key={log.id} className="tsd-row" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderTop: '1px solid #f3f4f6', fontSize: 13, flexWrap: 'wrap' }}>
                                 <span style={{ color: '#6b7280', minWidth: 90, fontSize: 12 }}>{dayLabel} {new Date(log.entry_date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
                                 <span className="tsd-job" style={{ color: '#374151', flex: 1, minWidth: 100 }}>{jName}</span>
+                                {dayTimes(log) && <span style={{ color: '#111827', fontSize: 12 }}>🕒 {dayTimes(log)}{log.total_hours ? ` = ${hoursWords(Number(log.total_hours))}` : ''}</span>}
                                 <span style={{ color: '#6b7280', fontSize: 12 }}>{rateLabel[log.rate_type]} · {fmt(log.rate_amount)}</span>
                                 <span style={{ fontWeight: 600, minWidth: 64, textAlign: 'right' }}>{fmt(log.amount)}</span>
                                 {log.notes && <span title={log.notes} style={{ cursor: 'default' }}>📝</span>}
@@ -2083,17 +2086,20 @@ export default function SubcontractorsPage() {
                     const dateLabel = new Date(row.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
                     const rowAmt = row.active ? (row.rateType === 'hourly' ? (Number(row.rateAmount) || 0) * (Number(row.hours) || 0) : (Number(row.rateAmount) || 0)) : 0
                     const hasSplit = weekRows.some(r => r.date === row.date && r.secondary && r.active)
+                    const savedDay = row.active && row.existingId ? timeLogs.find(l => l.id === row.existingId) : undefined
+                    const times = savedDay ? dayTimes(savedDay) : ''
                     return (
                       <tr key={`${row.date}-${row.secondary ? 2 : 1}`} className={`wk-row${row.active ? '' : ' wk-off'}${row.secondary ? ' wk-second' : ''}`} style={{ borderBottom: i < weekRows.length - 1 ? '1px solid #f3f4f6' : 'none', background: row.active ? '#fff' : '#fafafa' }}>
                         <td style={{ padding: '7px 10px' }}>
                           {row.secondary ? (
-                            <div style={{ fontSize: 11, color: '#6b7280', paddingLeft: 4 }}>↳ 2nd job, {dayLabel}</div>
+                            <div style={{ fontSize: 11, color: '#6b7280', paddingLeft: 4 }}>↳ 2nd job, {dayLabel}{times.split(', ').map(t => t && <div key={t} style={{ color: '#111827', whiteSpace: 'nowrap' }}>{t}</div>)}</div>
                           ) : (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                               <input type="checkbox" checked={row.active} onChange={e => setWeekRows(rows => rows.map((r, idx) => (idx === i || (!e.target.checked && r.date === row.date)) ? { ...r, active: e.target.checked } : r))} />
                               <div>
                                 <div style={{ fontWeight: row.active ? 600 : 400, color: row.active ? '#111827' : '#9ca3af', fontSize: 12 }}>{dayLabel}</div>
                                 <div style={{ fontSize: 11, color: '#9ca3af' }}>{dateLabel}</div>
+                                {times.split(', ').map(t => t && <div key={t} style={{ fontSize: 11, color: '#111827', whiteSpace: 'nowrap' }}>{t}</div>)}
                                 {row.active && (
                                   <label className="wk-split" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: '#6b7280', marginTop: 2, cursor: 'pointer' }} title="Worked on two jobs this day — adds a second job line">
                                     <input type="checkbox" checked={hasSplit} onChange={e => toggleSplitDay(row.date, e.target.checked)} style={{ width: 12, height: 12 }} />
