@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T23:59:50+00:00',
+    title: 'Emails from a lead or contact look like your quote',
+    detail: 'The ready-written emails and anything you send from Sent to them now have the same layout as your quote: logo beside your company name and details, the green line, a title band, who it is for and the date, and the dark footer. The details come from Company Setup.',
+  },
+  {
     at: '2026-12-07T23:59:45+00:00',
     title: 'Ready-written emails on a lead',
     detail: 'Each lead now has buttons for the usual emails: thanks for your enquiry, we tried to reach you, arrange a visit, ask for photos, working on your quote, checking in, and we cannot take this on. You see the words and can change them before sending. A copy is kept under Sent to them, the button shows when it went, and a new lead moves to Contacted with a chase in three days.',

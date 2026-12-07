@@ -11,6 +11,7 @@ import { senderFrom, withPoweredBy } from '@/lib/email-brand'
 import { siteOrigin } from '@/lib/site-origin'
 import { checkSendInput, sentItemFromRow, firstNameOf, likeSafe, EMAIL_ATTACH_MAX_BYTES } from '@/lib/sent-items'
 import { buildSentEmail } from '@/lib/sent-items-email'
+import { companyLegalParts } from '@/lib/company-legal'
 
 export const maxDuration = 60
 
@@ -29,11 +30,12 @@ export async function POST(req: NextRequest) {
   const v = check.value
 
   // who it is for: read with the account's own login, so another company's lead or contact simply is not there
-  let toName = '', toEmail = '', toPhone = ''
+  let toName = '', toEmail = '', toPhone = '', jobType = '', jobAddress = ''
   if (v.leadId) {
-    const { data: lead } = await sb.from('quote_requests').select('id, client_name, client_email, client_phone').eq('id', v.leadId).maybeSingle()
+    const { data: lead } = await sb.from('quote_requests').select('id, client_name, client_email, client_phone, project_type, project_address').eq('id', v.leadId).maybeSingle()
     if (!lead) return NextResponse.json({ error: 'That lead could not be found.' }, { status: 404 })
     toName = (lead.client_name as string) || ''; toEmail = ((lead.client_email as string) || '').trim(); toPhone = (lead.client_phone as string) || ''
+    jobType = ((lead.project_type as string) || '').trim(); jobAddress = ((lead.project_address as string) || '').trim()
   }
   if (v.clientId) {
     const { data: c } = await sb.from('clients').select('id, name, email, phone').eq('id', v.clientId).maybeSingle()
@@ -61,7 +63,9 @@ export async function POST(req: NextRequest) {
     attachments.push({ filename: f.name, content: buf.toString('base64') })
   }
 
-  const { data: st } = await sb.from('settings').select('company_name, phone, email, logo').eq('user_id', user.id).maybeSingle()
+  const { data: st } = await sb.from('settings').select('company_name, phone, email, logo, tagline, address').eq('user_id', user.id).maybeSingle()
+  // read apart: these come from supabase/company-details.sql, and without it the email still goes
+  const { data: more } = await sb.from('settings').select('website, vat_number, company_number').eq('user_id', user.id).maybeSingle()
   const companyName = ((st?.company_name as string) || '').trim() || 'Your builder'
   const companyEmail = ((st?.email as string) || '').trim()
   const phone = ((st?.phone as string) || '').trim()
@@ -76,7 +80,9 @@ export async function POST(req: NextRequest) {
       canUsePortal = ((same ?? []) as { client_type: string | null }[]).some(r => r.client_type !== 'supplier' && r.client_type !== 'subcontractor')
     }
   }
-  const mail = buildSentEmail({ companyName, firstName: firstNameOf(toName), subject: v.subject, body: v.body, fileNames: v.files.map(f => f.name), phone, logoUrl: hasLogo && origin ? `${origin}/api/public/company-logo/${user.id}` : undefined, portalUrl: canUsePortal ? `${origin}/portal` : undefined })
+  const mail = buildSentEmail({ companyName, firstName: firstNameOf(toName), subject: v.subject, body: v.body, fileNames: v.files.map(f => f.name), phone, logoUrl: hasLogo && origin ? `${origin}/api/public/company-logo/${user.id}` : undefined, portalUrl: canUsePortal ? `${origin}/portal` : undefined,
+    tagline: ((st?.tagline as string) || '').trim(), address: ((st?.address as string) || '').trim(), email: companyEmail, website: ((more?.website as string) || '').trim(),
+    legal: companyLegalParts({ vatNumber: (more?.vat_number as string) || '', companyNumber: (more?.company_number as string) || '' }), toName, jobType, jobAddress })
 
   try {
     const res = await fetch('https://api.resend.com/emails', {

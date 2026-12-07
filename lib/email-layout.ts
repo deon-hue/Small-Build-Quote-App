@@ -76,6 +76,55 @@ export function emailShell(o: EmailShellOptions): string {
 </html>`
 }
 
+export interface EmailDetail { heading: string; text: string }
+
+/** The look of the quote itself (lib/quoteHtml.ts): logo beside the company's name and details, a lime rule, a grey title band, headed details, and a charcoal footer. All text must already be HTML-safe. */
+export function emailQuotePage(o: {
+  company: string
+  logoUrl?: string
+  /** the lines under the company name: tagline, address, email / phone / website */
+  companyLines: string[]
+  title: string
+  left: EmailDetail[]
+  right: EmailDetail[]
+  body: string
+  footerLines: string[]
+}): string {
+  const serif = `'DM Serif Display',Georgia,'Times New Roman',serif`
+  const block = (d: EmailDetail) => `<div style="font-size:11px;letter-spacing:0.5px;text-transform:uppercase;color:${BRAND.muted};font-weight:700;margin:0 0 5px">${d.heading}</div><div style="font-size:13px;line-height:1.7;color:#334155;margin:0 0 14px">${d.text}</div>`
+  const mark = o.logoUrl
+    ? `<img src="${o.logoUrl}" alt="${o.company}" width="110" style="display:block;width:110px;max-width:110px;height:auto;border:0">`
+    : `<div style="width:72px;height:72px;line-height:72px;background:${BRAND.lime};border-radius:8px;text-align:center;color:#ffffff;font-size:28px;font-weight:700">${initialOf(o.company)}</div>`
+  return `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:${BRAND.paper};font-family:${FONT};color:${BRAND.ink}">
+  <div style="max-width:640px;margin:24px auto;background:#ffffff;box-shadow:0 4px 20px rgba(0,0,0,0.08)">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:3px solid ${BRAND.lime};background:#f8faf8">
+      <tr>
+        <td width="110" style="padding:26px 0 26px 26px;vertical-align:middle">${mark}</td>
+        <td style="padding:26px 26px 26px 20px;vertical-align:middle">
+          <div style="font-family:${serif};font-size:25px;line-height:1.25;color:${BRAND.charcoal};margin:0 0 6px">${o.company}</div>
+          <div style="font-size:12px;line-height:1.7;color:${BRAND.muted}">${o.companyLines.join('<br>')}</div>
+        </td>
+      </tr>
+    </table>
+    <div style="padding:20px 28px;background:${BRAND.card};border-bottom:1px solid ${BRAND.line};font-size:16px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${BRAND.charcoal}">${o.title}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid ${BRAND.line}">
+      <tr>
+        <td width="50%" style="padding:22px 12px 8px 28px;vertical-align:top">${o.left.map(block).join('')}</td>
+        <td width="50%" style="padding:22px 28px 8px 12px;vertical-align:top">${o.right.map(block).join('')}</td>
+      </tr>
+    </table>
+    <div style="padding:28px 28px 24px">
+      ${o.body}
+    </div>
+    <div style="background:${BRAND.charcoal};padding:24px 28px;text-align:center;font-size:12px;line-height:1.7;color:#cbd5e1">${o.footerLines.filter(Boolean).join('<br>')}</div>
+  </div>
+</body>
+</html>`
+}
+
 /** A normal paragraph of body text */
 export function emailPara(html: string, marginBottom = 18): string {
   return `<p style="margin:0 0 ${marginBottom}px;font-size:15px;line-height:1.6;color:${BRAND.ink}">${html}</p>`
