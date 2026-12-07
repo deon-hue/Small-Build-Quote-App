@@ -3,6 +3,7 @@
 
 import { senderFrom, withPoweredBy, escapeHtml } from './email-brand'
 import { BRAND, emailShell, emailPara, emailButton } from './email-layout'
+import { brandEmail, type CompanyDetails } from './email-company'
 import { sourceFromSrc, type EnquiryInput } from './enquiry'
 
 export interface EnquiryEmail { subject: string; html: string; replyTo?: string }
@@ -39,7 +40,7 @@ export function buildEnquiryEmail(companyName: string, e: EnquiryInput, leadsUrl
   return { subject: oneLine(`📬 New enquiry — ${e.name}${e.jobType ? ' · ' + e.jobType : ''}`).slice(0, 200), html, replyTo: e.email || undefined }
 }
 
-export async function notifyBuilderOfEnquiry(opts: { to: string; companyName: string; input: EnquiryInput; origin: string; ownerId: string; hasLogo: boolean; via?: 'form' | 'email' }): Promise<void> {
+export async function notifyBuilderOfEnquiry(opts: { to: string; companyName: string; input: EnquiryInput; origin: string; ownerId: string; hasLogo: boolean; via?: 'form' | 'email'; details?: CompanyDetails | null }): Promise<void> {
   try {
     const key = process.env.RESEND_API_KEY
     if (!key || !opts.to) return
@@ -53,7 +54,7 @@ export async function notifyBuilderOfEnquiry(opts: { to: string; companyName: st
         to: opts.to,
         ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
         subject: mail.subject,
-        html: withPoweredBy(mail.html),
+        html: withPoweredBy(brandEmail(mail.html, opts.details ?? null)),
       }),
     })
     if (!res.ok) console.error('[enquiry] notification email refused:', res.status)
@@ -82,7 +83,7 @@ export function buildEnquiryThanksEmail(companyName: string, e: EnquiryInput, lo
 }
 
 /** Sends the thank-you. Only to an address that passed the enquiry checks; replies go to the company. Never throws. */
-export async function sendEnquiryThanks(opts: { companyName: string; companyEmail: string; input: EnquiryInput; origin: string; ownerId: string; hasLogo: boolean }): Promise<void> {
+export async function sendEnquiryThanks(opts: { companyName: string; companyEmail: string; input: EnquiryInput; origin: string; ownerId: string; hasLogo: boolean; details?: CompanyDetails | null }): Promise<void> {
   try {
     const key = process.env.RESEND_API_KEY
     if (!key || !opts.input.email) return
@@ -96,7 +97,7 @@ export async function sendEnquiryThanks(opts: { companyName: string; companyEmai
         to: opts.input.email,
         ...(opts.companyEmail ? { reply_to: opts.companyEmail } : {}),
         subject: mail.subject,
-        html: withPoweredBy(mail.html),
+        html: withPoweredBy(brandEmail(mail.html, opts.details ?? null)),
       }),
     })
     if (!res.ok) console.error('[enquiry] thank-you email refused:', res.status)

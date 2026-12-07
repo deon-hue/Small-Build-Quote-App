@@ -7,6 +7,7 @@ import { senderFrom, withPoweredBy, escapeHtml } from '@/lib/email-brand'
 import { usageGuard } from '@/lib/usage'
 import { callerIsPortalOnly } from '@/lib/caller-role'
 import { emailShell } from '@/lib/email-layout'
+import { withCompany } from '@/lib/email-company'
 import { rowToOrder, orderWording, orderWhatsAppText, orderIsFromQuote } from '@/lib/job-orders'
 import { orderConfirmationBody } from '@/lib/order-confirmation-email'
 import { accountNumberFor } from '@/lib/supplier-account'
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
       from: senderFrom(fromEmail, b.companyName),
       to: o.supplierEmail.trim(),
       subject: `${fromQuote ? 'Please go ahead: order' : 'Order'} ${w.poRef}: ${w.title}${o.deliveryDate ? ` (${new Date(o.deliveryDate + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})` : ''}`,
-      html: withPoweredBy(html),
+      html: withPoweredBy(await withCompany(sb, ((await sb.rpc('get_effective_owner_id')).data as string) || user.id, appUrl, html)),
       text: orderWhatsAppText(o, { name: b.senderName || '', company: b.companyName || 'Your builder' }, account, fromQuote),
     }
     if (b.companyEmail && EMAIL_RX.test(b.companyEmail)) {

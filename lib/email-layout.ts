@@ -1,5 +1,5 @@
-// One look for every email the app sends on a builder's behalf, matching the quote and the website: a white header with a lime rule and the
-// company's initial in a lime square, lime buttons and callouts, and a charcoal footer. Every template builds on these pieces so the colours
+// One look for every email the app sends, the look of the quote itself: the company's logo (or initial) beside its name and details, a lime rule, a grey title band, lime buttons and callouts,
+// and a charcoal footer. The company's details are filled in by lib/email-company.ts where the email is sent. Every template builds on these pieces so the colours
 // can only ever be changed in one place.
 //
 // Server-safe: plain strings, no imports. Callers pass text that is ALREADY HTML-safe (the routes escape what the sender typed before it
@@ -43,37 +43,19 @@ export interface EmailShellOptions {
 }
 
 export function emailShell(o: EmailShellOptions): string {
-  const footer = o.footerHtml ?? `Kind regards · ${o.company}`
-  return `<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:${BRAND.paper};font-family:${FONT};color:${BRAND.ink}">
-  <div style="max-width:580px;margin:32px auto;background:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.08)">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:3px solid ${BRAND.lime};background:#f8faf8">
-      <tr>
-        <td style="padding:26px 32px">
-          ${o.logoUrl
-            ? `<img src="${o.logoUrl}" alt="${o.company}" style="display:block;max-height:56px;max-width:200px;height:auto;width:auto;border:0">
-          <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:${BRAND.muted};margin-top:8px">${o.kicker}</div>`
-            : `<table role="presentation" cellpadding="0" cellspacing="0"><tr>
-            <td style="width:52px;height:52px;background:${BRAND.lime};border-radius:8px;text-align:center;vertical-align:middle;color:#ffffff;font-size:24px;font-weight:700">${initialOf(o.company)}</td>
-            <td style="padding-left:16px;vertical-align:middle">
-              <div style="font-size:18px;font-weight:700;color:${BRAND.ink}">${o.company}</div>
-              <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:${BRAND.muted};margin-top:2px">${o.kicker}</div>
-            </td>
-          </tr></table>`}
-        </td>
-        ${o.ref ? `<td style="padding:26px 32px 26px 0;text-align:right;vertical-align:middle;font-size:13px;font-weight:700;color:${BRAND.muted};white-space:nowrap">${o.ref}</td>` : ''}
-      </tr>
-    </table>
-    <div style="padding:30px 32px 26px">
-      <div style="font-size:22px;font-weight:700;color:${BRAND.ink};margin:0 0 16px">${o.title}</div>
-      ${o.body}
-    </div>
-    <div style="background:${BRAND.charcoal};padding:20px 32px;font-size:12px;color:rgba(255,255,255,0.75);line-height:1.6">${footer}</div>
-  </div>
-</body>
-</html>`
+  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' })
+  return emailQuotePage({
+    company: o.company, logoUrl: o.logoUrl, companyLines: [], kicker: o.kicker, title: o.title,
+    left: [{ heading: 'Date', text: date }],
+    right: o.ref ? [{ heading: 'Reference', text: o.ref }] : [],
+    body: o.body,
+    footerLines: [o.footerHtml ?? `Kind regards · ${o.company}`],
+  })
+}
+
+/** The company's logo at the head of an email */
+export function emailLogo(url: string, company: string): string {
+  return `<img src="${url}" alt="${company}" width="110" style="display:block;width:110px;max-width:110px;height:auto;border:0">`
 }
 
 export interface EmailDetail { heading: string; text: string }
@@ -84,6 +66,8 @@ export function emailQuotePage(o: {
   logoUrl?: string
   /** the lines under the company name: tagline, address, email / phone / website */
   companyLines: string[]
+  /** a small label above the title, e.g. "Quotation" */
+  kicker?: string
   title: string
   left: EmailDetail[]
   right: EmailDetail[]
@@ -93,7 +77,7 @@ export function emailQuotePage(o: {
   const serif = `'DM Serif Display',Georgia,'Times New Roman',serif`
   const block = (d: EmailDetail) => `<div style="font-size:11px;letter-spacing:0.5px;text-transform:uppercase;color:${BRAND.muted};font-weight:700;margin:0 0 5px">${d.heading}</div><div style="font-size:13px;line-height:1.7;color:#334155;margin:0 0 14px">${d.text}</div>`
   const mark = o.logoUrl
-    ? `<img src="${o.logoUrl}" alt="${o.company}" width="110" style="display:block;width:110px;max-width:110px;height:auto;border:0">`
+    ? emailLogo(o.logoUrl, o.company)
     : `<div style="width:72px;height:72px;line-height:72px;background:${BRAND.lime};border-radius:8px;text-align:center;color:#ffffff;font-size:28px;font-weight:700">${initialOf(o.company)}</div>`
   return `<!DOCTYPE html>
 <html>
@@ -102,14 +86,14 @@ export function emailQuotePage(o: {
   <div style="max-width:640px;margin:24px auto;background:#ffffff;box-shadow:0 4px 20px rgba(0,0,0,0.08)">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:3px solid ${BRAND.lime};background:#f8faf8">
       <tr>
-        <td width="110" style="padding:26px 0 26px 26px;vertical-align:middle">${mark}</td>
+        <td width="110" style="padding:26px 0 26px 26px;vertical-align:middle"><!--co-mark-->${mark}<!--/co-mark--></td>
         <td style="padding:26px 26px 26px 20px;vertical-align:middle">
           <div style="font-family:${serif};font-size:25px;line-height:1.25;color:${BRAND.charcoal};margin:0 0 6px">${o.company}</div>
-          <div style="font-size:12px;line-height:1.7;color:${BRAND.muted}">${o.companyLines.join('<br>')}</div>
+          <div style="font-size:12px;line-height:1.7;color:${BRAND.muted}"><!--co-lines-->${o.companyLines.join('<br>')}<!--/co-lines--></div>
         </td>
       </tr>
     </table>
-    <div style="padding:20px 28px;background:${BRAND.card};border-bottom:1px solid ${BRAND.line};font-size:16px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${BRAND.charcoal}">${o.title}</div>
+    <div style="padding:20px 28px;background:${BRAND.card};border-bottom:1px solid ${BRAND.line};font-size:16px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${BRAND.charcoal}">${o.kicker ? `<div style="font-size:11px;letter-spacing:1.5px;color:${BRAND.muted};margin:0 0 4px">${o.kicker}</div>` : ''}${o.title}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid ${BRAND.line}">
       <tr>
         <td width="50%" style="padding:22px 12px 8px 28px;vertical-align:top">${o.left.map(block).join('')}</td>
@@ -119,7 +103,7 @@ export function emailQuotePage(o: {
     <div style="padding:28px 28px 24px">
       ${o.body}
     </div>
-    <div style="background:${BRAND.charcoal};padding:24px 28px;text-align:center;font-size:12px;line-height:1.7;color:#cbd5e1">${o.footerLines.filter(Boolean).join('<br>')}</div>
+    <div style="background:${BRAND.charcoal};padding:24px 28px;text-align:center;font-size:12px;line-height:1.7;color:#cbd5e1">${o.footerLines.filter(Boolean).join('<br>')}<!--co-foot--><!--/co-foot--></div>
   </div>
 </body>
 </html>`

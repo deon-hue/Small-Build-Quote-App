@@ -4,6 +4,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { senderFrom, withPoweredBy, escapeHtml } from '@/lib/email-brand'
 import { BRAND, emailShell, emailPara, emailButton } from '@/lib/email-layout'
+import { withCompany } from '@/lib/email-company'
 
 interface ContractRow {
   client_signed_by?: string | null
@@ -54,7 +55,7 @@ export async function notifyBuilderContractSigned(
         from: senderFrom(process.env.NOTIFY_FROM_EMAIL || 'noreply@resend.dev', 'BuildOS Pro'),
         to,
         subject: `✅ Contract signed — ${who} · ${jobName}`.replace(/[\r\n\t]+/g, ' '),
-        html: withPoweredBy(html),
+        html: withPoweredBy(await withCompany(sb, job.user_id, appUrl || '', html)),
       }),
     })
   } catch (err) {

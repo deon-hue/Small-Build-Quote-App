@@ -7,6 +7,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { rowToOrder, rowToQuote, areaOnly, poRef, quoteNet, pricedQuote, type QuoteLine } from '@/lib/job-orders'
 import { senderFrom, withPoweredBy, escapeHtml } from '@/lib/email-brand'
 import { BRAND, emailShell, emailPara, emailCard, emailButton } from '@/lib/email-layout'
+import { withCompany } from '@/lib/email-company'
 import { pushToOwner } from '@/lib/push'
 import { withCode } from '@/lib/mail-address'
 import { accountNumberFor } from '@/lib/supplier-account'
@@ -162,7 +163,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             from: senderFrom(process.env.NOTIFY_FROM_EMAIL || 'noreply@resend.dev', settings?.company_name),
-            to, subject: `${poRef(o.poNumber)}: ${summary}`.slice(0, 200), html: withPoweredBy(html), text: `${summary}\n${poRef(o.poNumber)} ${o.title}`,
+            to, subject: `${poRef(o.poNumber)}: ${summary}`.slice(0, 200), html: withPoweredBy(await withCompany(f.sb, f.ownerId, appUrl, html)), text: `${summary}\n${poRef(o.poNumber)} ${o.title}`,
           }),
         })
       }

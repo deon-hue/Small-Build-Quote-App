@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T23:59:55+00:00',
+    title: 'Every email now looks like your quote',
+    detail: 'Quotes, follow-ups, contracts, change orders, site visits, portal invitations, orders, price requests and the rest now go out with your logo beside your company name and details, the green line, a title band and the dark footer. The portal sign-in code has the same layout without company details. The details come from Company Setup.',
+  },
+  {
     at: '2026-12-07T23:59:50+00:00',
     title: 'Emails from a lead or contact look like your quote',
     detail: 'The ready-written emails and anything you send from Sent to them now have the same layout as your quote: logo beside your company name and details, the green line, a title band, who it is for and the date, and the dark footer. The details come from Company Setup.',

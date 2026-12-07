@@ -10,6 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { knownQuoteSender } from '@/lib/quote-inbox'
 import { senderFrom, withPoweredBy } from '@/lib/email-brand'
+import { withCompany } from '@/lib/email-company'
 import { buildNoAttachmentReply } from '@/lib/no-attachment-reply'
 import { escapeLike } from '@/lib/email-match'
 import { looksAutomated, whyNothingReadable, type NormalisedEmail } from '@/lib/inbound-email'
@@ -44,7 +45,7 @@ export async function askForAttachment(sb: SupabaseClient, userId: string, email
     const own = ((st?.email as string) || '').trim()
     const payload: Record<string, unknown> = {
       from: senderFrom(deps.fromEmail || 'noreply@resend.dev', company),
-      to: email.fromEmail, subject: r.subject, html: withPoweredBy(r.html), text: r.text,
+      to: email.fromEmail, subject: r.subject, html: withPoweredBy(await withCompany(sb, userId, process.env.NEXT_PUBLIC_APP_URL || '', r.html)), text: r.text,
       headers: { 'Auto-Submitted': 'auto-replied', 'X-Auto-Response-Suppress': 'All' },
     }
     if (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(own)) { payload.reply_to = own; payload.bcc = [own] }
