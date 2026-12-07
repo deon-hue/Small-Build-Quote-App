@@ -14,8 +14,19 @@ export type ScopeBlock =
 
 const BULLET_RX = /^\s*(?:[-•]|\*(?=\s))\s+/
 
+// The AI sometimes writes *one star* round a sub-heading such as *Ground Floor*, which the client then saw with the stars. A line that is
+// all one-starred is shown underlined; a one-starred phrase inside a sentence just loses its stars. A lone star, or one between figures (4*2, 10 * 4), stays.
+const STAR_LINE = /^\s*\*(?![\s*])([^*]*[^\s*])\*(\s*:?\s*)$/
+const STAR_PHRASE = /(^|[\s([])\*(?![\s*])([^*]*[^\s*])\*(?=$|[\s.,;:!?)\]])/g
+function tidyStars(raw: string): string {
+  const line = raw.replace(/\*\*\*(?=[^\s*])|(?<=[^\s*])\*\*\*/g, '**')
+  const whole = STAR_LINE.exec(line)
+  return whole ? `__${whole[1]}__${whole[2]}` : line.replace(STAR_PHRASE, '$1$2')
+}
+
 /** Split one line into runs, applying **bold** and __underline__. An odd, unpaired mark is left as ordinary text. */
-export function parseInline(line: string): ScopeSegment[] {
+export function parseInline(raw: string): ScopeSegment[] {
+  const line = tidyStars(raw)
   const marks: { i: number; m: '**' | '__' }[] = []
   const rx = /\*\*|(?<!_)__(?!_)/g  // a longer run of underscores (a signature line) is just text
   let t: RegExpExecArray | null

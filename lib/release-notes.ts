@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T17:00:00+00:00',
+    title: 'Fewer false warnings on a scope of works, and no more stray stars',
+    detail: 'The "scope contradicts itself" warning no longer appears when you exclude only the supply of something you strip out or fit, or when a line only prepares for excluded work. Sub-headings written with a star each side, such as Ground Floor, now show underlined instead of with the stars, on screen and on the quote your client sees.',
+  },
+  {
     at: '2026-12-07T15:00:00+00:00',
     title: 'The app opens faster',
     detail: 'Opening the app no longer downloads every quote\'s property photo: a photo is fetched when you open, preview or download that quote, so it may appear a moment after the rest. New property photos and company logos are made smaller automatically. To shrink the logo you already have, upload it again in Company Setup.',
