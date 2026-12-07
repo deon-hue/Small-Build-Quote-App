@@ -3,13 +3,14 @@
 // The subcontractor portal's frame. The home screen is a dashboard of big tiles (see page.tsx); every other page opens from a tile and has a
 // "Home" button back. The small paintbrush in the top corner opens "Your look" (tile style, text size, sign out), saved on their phone.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft, Palette } from 'lucide-react'
 import { SubPortalProvider, useSubPortal } from '@/contexts/SubPortalContext'
 import { SubLookProvider, useSubLook } from '@/contexts/SubLookContext'
 import SubLookSheet from '@/components/SubLookSheet'
+import { showAppBadge } from '@/lib/app-badge'
 import { createClient } from '@/lib/supabase/client'
 
 const TITLES: Record<string, string> = {
@@ -71,6 +72,10 @@ function SubPortalNav() {
 
 function SubPortalLayoutInner({ children }: { children: React.ReactNode }) {
   const { look } = useSubLook()
+  const { timeEntries, loading, error } = useSubPortal()
+  // the icon's number follows the messages still waiting for an answer (left alone until they have actually loaded)
+  const waiting = timeEntries.filter(e => e.status === 'queried' && e.source !== 'admin').length
+  useEffect(() => { if (!loading && !error) showAppBadge(waiting) }, [waiting, loading, error])
   return (
     <div className="portal-wrap">
       <SubPortalNav />

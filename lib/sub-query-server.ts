@@ -68,6 +68,14 @@ export async function subReply(admin: SupabaseClient, sub: { ownerId: string; co
   return { entryDate: e.entry_date, text: reply.message.text, change: reply.message.change ?? '' }
 }
 
+/** How many of their timesheets are waiting for an answer: the number for their app's icon. */
+export async function waitingCount(admin: SupabaseClient, ownerId: string, contactId: string): Promise<number> {
+  const { data: contracts } = await admin.from('sub_contracts').select('id').eq('user_id', ownerId).eq('contact_id', contactId)
+  const mine = new Set((contracts ?? []).map(c => c.id as string))
+  const { data } = await admin.from('sub_time_entries').select('contact_id, sub_contract_id').eq('user_id', ownerId).eq('status', 'queried')
+  return (data ?? []).filter(e => e.contact_id === contactId || (!!e.sub_contract_id && mine.has(e.sub_contract_id as string))).length
+}
+
 /** The sign-in(s) a subcontractor contact uses, so an alert can go to their phone. */
 export async function subUserIds(admin: SupabaseClient, ownerId: string, contactId: string): Promise<string[]> {
   const { data: c } = await admin.from('clients').select('email').eq('id', contactId).eq('user_id', ownerId).maybeSingle()
