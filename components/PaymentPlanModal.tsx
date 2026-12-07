@@ -13,6 +13,7 @@ import {
   DEFAULT_SETTINGS, addDaysTo, cleanDays, generatePlan, isoDayOf, monthlyTotals, parseDay, planProblems, planSum, suggestDays, workDayToCalDay,
   type PaymentPlan, type PlanMode, type PlanRow, type PlanStageBy,
 } from '@/lib/payment-plan'
+import MovableBox from '@/components/MovableBox'
 
 interface Props {
   phases: QuotePhase[]
@@ -96,9 +97,9 @@ export default function PaymentPlanModal({ phases, markup, vatOn, plan, onSave, 
   }
 
   const body = (
-    <div className="modal-overlay" style={{ zIndex: 1200 }} onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="form-modal" style={{ width: 'min(900px, 97vw)', maxHeight: '92vh' }} role="dialog" aria-label="Payment plan">
-        <div className="form-modal-hd">
+    <div className="modal-overlay" style={{ zIndex: 1200 }}>
+      <MovableBox className="form-modal" style={{ width: 'min(900px, 97vw)', maxHeight: '92vh' }} role="dialog" aria-label="Payment plan">
+        <div className="form-modal-hd" data-drag-handle>
           <div style={{ fontWeight: 700, fontSize: 17 }}>💳 Payment plan</div>
           <button type="button" className="modal-close" onClick={onClose}>×</button>
         </div>
@@ -244,7 +245,7 @@ export default function PaymentPlanModal({ phases, markup, vatOn, plan, onSave, 
             <button type="button" className="btn btn-primary" onClick={save} disabled={rows.length === 0}>Save the plan</button>
           </span>
         </div>
-      </div>
+      </MovableBox>
     </div>
   )
   return typeof document === 'undefined' ? null : createPortal(body, document.body)

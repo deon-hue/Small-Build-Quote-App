@@ -5,6 +5,7 @@ import type { QuotePhase, QuoteItem } from '@/lib/types'
 import type { PhaseReviewResult, ReviewSuggestion } from '@/app/api/phase-review/route'
 import { getPhaseVisual } from '@/lib/phase-visuals'
 import type { PhaseImage } from '@/lib/phase-visuals'
+import MovableBox from '@/components/MovableBox'
 
 function uid() { return Math.random().toString(36).slice(2, 10) }
 
@@ -119,12 +120,11 @@ export default function PhaseReviewModal({ phase, jobType, markup, onAddItem, ad
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div style={{ background: '#fff', borderRadius: 14, width: '100%', maxWidth: 640, maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.4)' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <MovableBox resizable style={{ background: '#fff', borderRadius: 14, width: '100%', maxWidth: 640, maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.4)' }}>
 
         {/* Header */}
-        <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        <div data-drag-handle style={{ cursor: 'move', padding: '16px 20px 12px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           <div style={{ fontSize: 28, lineHeight: 1 }}>🤖</div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, fontSize: 16, color: '#1e293b' }}>AI Phase Review</div>
@@ -280,7 +280,7 @@ export default function PhaseReviewModal({ phase, jobType, markup, onAddItem, ad
             {completing ? `${visual.emoji} Adding visual…` : '✓ Complete Phase'}
           </button>
         </div>
-      </div>
+      </MovableBox>
     </div>
   )
 }

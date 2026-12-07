@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { useApp } from '@/contexts/AppContext'
 import { PAYMENT_TERMS_OPTIONS } from '@/lib/types'
 import type { Client } from '@/lib/types'
+import MovableBox from '@/components/MovableBox'
 
 export interface NewClientPrefill {
   name?: string
@@ -99,9 +100,9 @@ export function NewClientModal({ prefill, addedFrom = 'manual', clientType = 'cl
   }
 
   const body = (
-    <div className="modal-overlay" style={{ zIndex: 1200 }} onMouseDown={e => { if (e.target === e.currentTarget && !saving) onClose() }}>
-      <div className="form-modal" style={{ width: 'min(520px, 96vw)' }} role="dialog" aria-label={`Add a new ${who}`}>
-        <div className="form-modal-hd">
+    <div className="modal-overlay" style={{ zIndex: 1200 }}>
+      <MovableBox className="form-modal" style={{ width: 'min(520px, 96vw)' }} role="dialog" aria-label={`Add a new ${who}`}>
+        <div className="form-modal-hd" data-drag-handle>
           <div style={{ fontWeight: 700, fontSize: 17 }}>Add a new {who}</div>
           <button type="button" className="modal-close" onClick={onClose} disabled={saving}>×</button>
         </div>
@@ -166,7 +167,7 @@ export function NewClientModal({ prefill, addedFrom = 'manual', clientType = 'cl
           <button type="button" className="btn btn-outline" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !name.trim()}>{saving ? 'Saving…' : `Add ${who}`}</button>
         </div>
-      </div>
+      </MovableBox>
     </div>
   )
 

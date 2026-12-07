@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { createClient } from '@/lib/supabase/client'
 import type { BOProduct } from '@/lib/back-office-types'
+import MovableBox from '@/components/MovableBox'
 
 export interface PickedProduct { id: string; name: string; cost: number; supplier?: string }
 
@@ -72,9 +73,9 @@ export default function PlumbProductPicker({ category, what, onPick, onClose }: 
 
   // (drawn on the page itself, above any calculator window it was opened from)
   const picker = (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 100000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div style={{ background: '#fff', color: '#0f172a', borderRadius: 12, width: '100%', maxWidth: 560, maxHeight: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #e2e8f0' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 100000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <MovableBox resizable style={{ background: '#fff', color: '#0f172a', borderRadius: 12, width: '100%', maxWidth: 560, maxHeight: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
+        <div data-drag-handle style={{ cursor: 'move', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid #e2e8f0' }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>📦 Choose the {what}</div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button type="button" onClick={() => setAdding(a => !a)} style={{ ...inp, cursor: 'pointer', background: adding ? '#eff6ff' : '#f0fdf4', fontWeight: 600, fontSize: 12 }}>{adding ? '✕ Cancel' : '+ New product'}</button>
@@ -110,7 +111,7 @@ export default function PlumbProductPicker({ category, what, onPick, onClose }: 
             </button>
           ))}
         </div>
-      </div>
+      </MovableBox>
     </div>
   )
   return typeof document === 'undefined' ? null : createPortal(picker, document.body)

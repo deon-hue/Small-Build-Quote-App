@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { clampDrag } from '@/lib/drag-window'
 
 const MIN_WIDTH = 380
 const MIN_HEIGHT = 260
@@ -26,7 +27,8 @@ function isDesktopPointer(): boolean {
  * created every time it reopens; no manual reset needed.
  */
 
-export function useDraggableModal() {
+/** `keepFixedInside`: move with left/top rather than a transform, for a window that opens further pop-ups (a transform would trap them inside it). */
+export function useDraggableModal(options?: { keepFixedInside?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x: 0, y: 0 })
   const [size, setSize] = useState<{ w: number | null; h: number | null }>({ w: null, h: null })
@@ -38,6 +40,7 @@ export function useDraggableModal() {
   const [isInteracting, setIsInteracting] = useState(false)
 
   const dragRef = useRef<{ startX: number; startY: number; startPosX: number; startPosY: number } | null>(null)
+  const homeRef = useRef<{ left: number; top: number; width: number } | null>(null)
   const resizeRef = useRef<{ startX: number; startY: number; startW: number; startH: number } | null>(null)
 
   const toggleMaximize = useCallback(() => setIsMaximized(m => !m), [])
@@ -58,6 +61,8 @@ export function useDraggableModal() {
     // Don't hijack clicks on the header's own buttons (close, view toggle, etc.)
     if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return
     dragRef.current = { startX: e.clientX, startY: e.clientY, startPosX: pos.x, startPosY: pos.y }
+    const at = boxRef.current?.getBoundingClientRect()
+    homeRef.current = at ? { left: at.left - pos.x, top: at.top - pos.y, width: at.width } : null
     setIsInteracting(true)
     e.preventDefault()
   }, [pos, isMaximized])
@@ -78,7 +83,8 @@ export function useDraggableModal() {
     function onMove(e: MouseEvent) {
       if (dragRef.current) {
         const d = dragRef.current
-        setPos({ x: d.startPosX + (e.clientX - d.startX), y: d.startPosY + (e.clientY - d.startY) })
+        const want = { x: d.startPosX + (e.clientX - d.startX), y: d.startPosY + (e.clientY - d.startY) }
+        setPos(homeRef.current ? clampDrag(want, homeRef.current, { width: window.innerWidth, height: window.innerHeight }) : want)
       }
       if (resizeRef.current) {
         const r = resizeRef.current
@@ -104,7 +110,9 @@ export function useDraggableModal() {
   const draggableStyle: React.CSSProperties = isMaximized
     ? { position: 'fixed', inset: 0, width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', borderRadius: 0, transform: 'none' }
     : {
-        transform: pos.x || pos.y ? `translate(${pos.x}px, ${pos.y}px)` : undefined,
+        ...(options?.keepFixedInside
+          ? (pos.x || pos.y ? { position: 'relative' as const, left: pos.x, top: pos.y } : {})
+          : { transform: pos.x || pos.y ? `translate(${pos.x}px, ${pos.y}px)` : undefined }),
         ...(size.w ? { width: size.w, maxWidth: 'none' } : {}),
         ...(size.h ? { height: size.h, maxHeight: 'none' } : {}),
       }

@@ -9,6 +9,7 @@ import RoofCutListEditor, { workOut } from './RoofCutListEditor'
 import { DEFAULT_FORM, type RoofCutForm } from '@/lib/roof-cut-form'
 import { cuttingListHtml } from '@/lib/roof-cutting-list-html'
 import type { CutListRow, CutListStore } from '@/lib/roof-cut-store'
+import MovableBox from '@/components/MovableBox'
 
 interface Props {
   jobLabel: string
@@ -94,9 +95,9 @@ export default function RoofCutListModal({ jobLabel, address, store, startForm, 
 
   if (typeof document === 'undefined') return null
   return createPortal(
-    <div className="modal-overlay" style={{ zIndex, padding: 10 }} onClick={e => { if (e.target === e.currentTarget && leave()) onClose() }}>
-      <div className="form-modal" style={{ width: 'min(1000px, 100%)', maxHeight: '96vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div className="form-modal-hd" style={{ padding: '14px 18px 12px' }}>
+    <div className="modal-overlay" style={{ zIndex, padding: 10 }}>
+      <MovableBox resizable className="form-modal" style={{ width: 'min(1000px, 100%)', maxHeight: '96vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div className="form-modal-hd" data-drag-handle style={{ padding: '14px 18px 12px' }}>
           <div>
             <div style={{ fontSize: 17, fontWeight: 700 }}>📐 Roof cutting list</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>{jobLabel}</div>
@@ -127,7 +128,7 @@ export default function RoofCutListModal({ jobLabel, address, store, startForm, 
           <button className="btn btn-outline" onClick={print} disabled={!draft}>🖨 Print</button>
           <button className="btn btn-primary" onClick={save} disabled={busy || !draft || setupNeeded}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
-      </div>
+      </MovableBox>
     </div>,
     document.body,
   )

@@ -6,6 +6,7 @@ import type { TakeoffProject, TakeoffClient } from '@/lib/takeoff-types'
 import { JOB_TYPES } from '@/lib/utils'
 import { ContactPicker } from '@/components/ContactPicker'
 import { leadOptionsFrom, type LeadRowLite } from '@/lib/lead-options'
+import MovableBox from '@/components/MovableBox'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -240,9 +241,8 @@ export default function ClientProjectModal({ open, onClose, project, onSave, use
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: '16px',
       }}
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}
     >
-      <div
+      <MovableBox
         style={{
           background: '#fff',
           borderRadius: '12px',
@@ -256,7 +256,7 @@ export default function ClientProjectModal({ open, onClose, project, onSave, use
         }}
       >
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+        <div data-drag-handle style={{ cursor: 'move', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
           <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#1a1a2e' }}>
             Client &amp; Project Details
           </h2>
@@ -413,7 +413,7 @@ export default function ClientProjectModal({ open, onClose, project, onSave, use
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
-      </div>
+      </MovableBox>
     </div>
   )
 }
