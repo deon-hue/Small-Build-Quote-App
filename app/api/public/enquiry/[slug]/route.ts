@@ -1,5 +1,5 @@
 // The public enquiry form of one company, reached by its link name (/enquiry/<company-slug>).
-//   GET   what the page needs to show: the company's name, the sentence above the form, whether it is taking enquiries, and its logo address. Nothing else about the company.
+//   GET   what the page needs to show: the company's name, the sentence above the form, whether it is taking enquiries, its logo address, and its website and phone as set in Company Setup. Nothing else about the company.
 //   POST  an enquiry. It is checked (lib/enquiry.ts), the visitor is limited, and it is saved as a New lead in THAT company's Leads list (lib/enquiry-submit.ts).
 // Anyone can call it, so every number and word in it is checked and a script gets no hint why it was turned away.
 
@@ -10,6 +10,7 @@ import { siteOrigin } from '@/lib/site-origin'
 import { checkEnquiry } from '@/lib/enquiry'
 import { companyForSlug, saveEnquiry } from '@/lib/enquiry-submit'
 import { notifyBuilderOfEnquiry, sendEnquiryThanks } from '@/lib/enquiry-notify'
+import { websiteLink, phoneLink } from '@/lib/sub-share'
 
 export const maxDuration = 30
 
@@ -23,7 +24,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ slug: stri
   if (!found.ok) return NextResponse.json({ error: NOT_AVAILABLE }, { status: found.reason === 'setup-needed' ? 503 : 404 })
   const c = found.company
   return NextResponse.json(
-    { companyName: c.companyName, intro: c.intro, enabled: c.enabled, logoUrl: c.hasLogo ? `/api/public/company-logo/${c.ownerId}` : null },
+    { companyName: c.companyName, intro: c.intro, enabled: c.enabled, logoUrl: c.hasLogo ? `/api/public/company-logo/${c.ownerId}` : null, website: websiteLink(c.website), phone: phoneLink(c.phone) },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }

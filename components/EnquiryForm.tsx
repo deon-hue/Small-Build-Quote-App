@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ENQUIRY_JOB_TYPES, ENQUIRY_TIMINGS, ENQUIRY_MAX_FILES, looksLikeEmail, looksLikePhone, type EnquiryFile } from '@/lib/enquiry'
 
-interface Company { companyName: string; intro: string; enabled: boolean; logoUrl: string | null }
+interface Link { href: string; label: string }
+interface Company { companyName: string; intro: string; enabled: boolean; logoUrl: string | null; website?: Link | null; phone?: Link | null }
 type Load = { state: 'loading' } | { state: 'ready'; company: Company } | { state: 'unavailable' }
 
 const LIME = '#7ab533', INK = '#1e2022', MUTED = '#64748b', LINE = '#d7dde5'
@@ -15,6 +16,7 @@ const MAX_PDF_BYTES = 4 * 1024 * 1024   // a request to the server is limited to
 const MAX_EDGE = 2000
 
 const input: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '11px 12px', fontSize: 16, border: `1px solid ${LINE}`, borderRadius: 8, background: '#fff', color: INK, fontFamily: 'inherit' }
+const pill: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', border: `1px solid ${LINE}`, borderRadius: 99, fontSize: 14, fontWeight: 600, color: INK, textDecoration: 'none', background: '#f8fafc', overflowWrap: 'anywhere' }
 const label: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 600, color: INK, marginBottom: 5 }
 
 /** A photo made small enough to send: longest side 2000px, as a JPEG. Null when the browser cannot read it (a format it does not know). */
@@ -41,7 +43,7 @@ const readBase64 = (file: File) => new Promise<string>((resolve, reject) => {
   r.readAsDataURL(file)
 })
 
-export default function EnquiryForm({ slug, src = '', embed = false }: { slug: string; src?: string; embed?: boolean }) {
+export default function EnquiryForm({ slug, src = '', embed = false, referrer = '' }: { slug: string; src?: string; embed?: boolean; referrer?: string }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [f, setF] = useState({ name: '', email: '', phone: '', address: '', postcode: '', jobType: '', description: '', timing: '', website: '' })
   const [files, setFiles] = useState<EnquiryFile[]>([])
@@ -117,7 +119,7 @@ export default function EnquiryForm({ slug, src = '', embed = false }: { slug: s
     try {
       const res = await fetch(`/api/public/enquiry/${encodeURIComponent(slug)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...f, files, src, startedAt: startedAt.current }),
+        body: JSON.stringify({ ...f, files, src, ref: referrer, startedAt: startedAt.current }),
       })
       const d = await res.json().catch(() => ({}))
       if (res.ok) setSent(name.split(/\s+/)[0])
@@ -136,6 +138,14 @@ export default function EnquiryForm({ slug, src = '', embed = false }: { slug: s
   if (load.state === 'unavailable') return <div style={page}><div ref={wrap} style={card}><h1 style={{ fontSize: 20, margin: '0 0 8px' }}>This enquiry form is not available</h1><p style={{ margin: 0, color: MUTED, lineHeight: 1.6 }}>The link may have been typed wrongly. Please check it, or contact the company directly.</p></div></div>
   const c = load.company
 
+  // the company's website and phone, for someone who wants to know more first (not in the frame on their own website)
+  const details = !embed && (c.website || c.phone) ? (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+      {c.website && <a href={c.website.href} target="_blank" rel="noopener noreferrer" style={pill}>🌐 {c.website.label}</a>}
+      {c.phone && <a href={c.phone.href} style={pill}>📞 {c.phone.label}</a>}
+    </div>
+  ) : null
+
   if (!c.enabled) return <div style={page}><div ref={wrap} style={card}><h1 style={{ fontSize: 20, margin: '0 0 8px' }}>{c.companyName}</h1><p style={{ margin: 0, color: MUTED, lineHeight: 1.6 }}>This company is not taking enquiries through this form at the moment. Please contact them directly.</p></div></div>
 
   if (sent !== null) {
@@ -144,6 +154,7 @@ export default function EnquiryForm({ slug, src = '', embed = false }: { slug: s
         <div style={{ width: 54, height: 54, borderRadius: 27, background: LIME, color: '#fff', fontSize: 30, lineHeight: '54px', margin: '0 auto 16px' }}>✓</div>
         <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>Thank you{sent ? `, ${sent}` : ''}</h1>
         <p style={{ margin: '0 0 6px', color: MUTED, lineHeight: 1.6 }}>{c.companyName} has your enquiry and will be in touch.</p>
+        {details && <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>{details}</div>}
         <p style={{ margin: 0, fontSize: 12, color: '#94a3b8' }}>Powered by BuildOS Pro</p>
       </div></div>
     )
@@ -160,6 +171,7 @@ export default function EnquiryForm({ slug, src = '', embed = false }: { slug: s
           </div>
         </div>
         {c.intro && <p style={{ margin: '10px 0 0', color: MUTED, lineHeight: 1.6, whiteSpace: 'pre-line' }}>{c.intro}</p>}
+        {details}
 
         <form onSubmit={submit} noValidate style={{ marginTop: 20, display: 'grid', gap: 14 }}>
           <div><label style={label} htmlFor="enq-name">Your name *</label><input id="enq-name" style={input} value={f.name} onChange={e => set('name', e.target.value)} autoComplete="name" maxLength={200} /></div>

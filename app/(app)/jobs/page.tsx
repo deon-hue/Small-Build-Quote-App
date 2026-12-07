@@ -19,6 +19,7 @@ import { builderCutListStore } from '@/lib/roof-cut-store'
 import { formFromCalcState } from '@/lib/roof-cut-form'
 import { createClient } from '@/lib/supabase/client'
 import JobNotesModal from '@/components/JobNotesModal'
+import { useJobReferrals } from '@/components/useJobReferrals'
 import JobAttachmentsModal from '@/components/JobAttachmentsModal'
 import PaymentRequestsModal from '@/components/PaymentRequestsModal'
 import QuotePreviewModal from '@/components/QuotePreviewModal'
@@ -58,6 +59,7 @@ function JobsPageInner() {
     for (const p of q?.phases ?? []) { const f = formFromCalcState(p.calcState); if (f) return f }
     return null
   }, [cutJob, quotes])
+  const referralFor = useJobReferrals(quotes, clients)
   const [newSelections, setNewSelections] = useState<Record<string, number>>({})
   const refreshNewSelections = () => {
     createClient().from('job_selections').select('job_id').is('builder_seen_at', null).then(({ data, error }) => {
@@ -258,6 +260,7 @@ function JobsPageInner() {
                   )}
                 </div>
               )}
+              {referralFor(linkedQuote) && <div style={{ fontSize: 11, marginTop: 3, color: '#15803d', fontWeight: 600 }}>🤝 {referralFor(linkedQuote)}</div>}
               <div className="progress" style={{ maxWidth: 240, marginTop: 6 }}>
                 <div className="progress-bar" style={{ width: pct + '%', background: col }} />
               </div>

@@ -4,6 +4,8 @@
 
 // ── The link name ───────────────────────────────────────────────────────────────────────────────────────────────
 
+import { cleanRef } from './referrals'
+
 export const SLUG_MIN = 3
 export const SLUG_MAX = 40
 
@@ -74,6 +76,8 @@ export function sourceFromSrc(src: unknown): string {
   if (SOURCE_ALIASES[key]) return SOURCE_ALIASES[key]
   const words = raw.replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 30).trim()
   if (!words) return 'Website form'
+  // a subcontractor's own code: their name keeps its capitals
+  if (words.startsWith('via ')) return words.replace(/(^| )([a-z])/g, (_, gap: string, letter: string) => gap + letter.toUpperCase())
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
@@ -98,6 +102,8 @@ export interface EnquiryInput {
   jobType: string; description: string; timing: string
   files: EnquiryFile[]
   src: string
+  /** the subcontractor whose QR code was scanned (their contact id), '' for everybody else */
+  ref: string
 }
 
 export type EnquiryCheck =
@@ -152,7 +158,7 @@ export function checkEnquiry(raw: unknown, nowMs: number, supabaseUrl: string): 
       if (files.length >= ENQUIRY_MAX_FILES) break
     }
   }
-  return { ok: true, value: { name, email, phone, address, postcode, jobType, description, timing, files, src: str(b.src, 60) } }
+  return { ok: true, value: { name, email, phone, address, postcode, jobType, description, timing, files, src: str(b.src, 60), ref: cleanRef(b.ref) } }
 }
 
 /** The row for the leads table (quote_requests). Where they hope to start goes on the end of "what they want", where it shows in the lead with no new column. */

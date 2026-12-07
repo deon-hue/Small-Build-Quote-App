@@ -24,6 +24,8 @@ import LeadFilesBox, { type FileTile } from '@/components/LeadFilesBox'
 import { cleanLeadFiles, addLeadFiles, removeLeadFile, nameForPasted, leadFileProblem, LEAD_FILES_MAX, type LeadFile } from '@/lib/lead-files'
 import { uploadLeadFile, signLeadFiles, removeLeadFiles } from '@/lib/lead-files-upload'
 import SentHistory from '@/components/SentHistory'
+import LeadReferralBox from '@/components/LeadReferralBox'
+import { bonusWords } from '@/lib/referrals'
 import { contactForLead, namesakeOf, shouldMakeContact, contactFromLead } from '@/lib/contacts-from-leads'
 import { createSentStore } from '@/lib/sent-items-store'
 import './touch.css'
@@ -58,6 +60,10 @@ interface Lead {
   visit_status?: string
   visit_emailed_at?: string | null
   visit_seq?: number
+  // added by supabase/sub-referrals.sql (missing until it has been run)
+  referred_by?: string | null
+  referral_bonus?: number | null
+  referral_paid_on?: string | null
 }
 
 interface Phase {
@@ -177,6 +183,7 @@ export default function LeadsPage() {
     setSelected(prev => (prev && prev.id === id ? { ...prev, ...f } : prev))
   }
 
+  const subName = (id: string) => clients.find(c => c.id === id)?.name ?? ''
   const quoteOf = useCallback((l: Lead) => (l.quote_id ? quotes.find(q => q.id === l.quote_id) : undefined), [quotes])
 
   /** Saves some fields of a lead and keeps the list and the open lead in step. Says why if it could not. */
@@ -188,6 +195,12 @@ export default function LeadsPage() {
     setLeads(prev => prev.map(l => (l.id === id ? { ...l, ...fields } : l)))
     setSelected(prev => (prev && prev.id === id ? { ...prev, ...fields } : prev))
     return true
+  }
+
+  /** The same person already on the list from before this one: worth knowing before giving a bonus */
+  const earlierLead = (l: Lead) => {
+    const before = leads.filter(x => x.id !== l.id && x.created_at < l.created_at).map(x => ({ ...x, email: x.client_email, phone: x.client_phone }))
+    return findSamePerson({ email: l.client_email, phone: l.client_phone }, before)?.created_at ?? null
   }
 
   function openLead(l: Lead) {
@@ -407,7 +420,10 @@ export default function LeadsPage() {
                 <div className="qr-main" style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 14 }}>
                     {l.client_name}
-                    <span style={{ fontWeight: 500, fontSize: 11, color: 'var(--muted)', border: '1px solid var(--border)', borderRadius: 10, padding: '1px 8px', marginLeft: 8 }}>{sourceOf(l)}</span>
+                    {l.referred_by
+                      ? <span style={{ fontWeight: 600, fontSize: 11, color: '#15803d', border: '1px solid #bbf7d0', background: '#f0fdf4', borderRadius: 10, padding: '1px 8px', marginLeft: 8 }}>🤝 {subName(l.referred_by) || 'Subcontractor'}{bonusWords(l.referral_bonus, l.referral_paid_on) && ` · ${bonusWords(l.referral_bonus, l.referral_paid_on)}`}</span>
+                      : <span style={{ fontWeight: 500, fontSize: 11, color: 'var(--muted)', border: '1px solid var(--border)', borderRadius: 10, padding: '1px 8px', marginLeft: 8 }}>{sourceOf(l)}</span>
+                    }
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.visit_status === 'booked' && l.visit_at && <strong style={{ color: 'var(--moss)' }}>📅 {visitWhenShort(l.visit_at)} · </strong>}{leadHeadline(l)}</div>
                 </div>
@@ -569,6 +585,9 @@ export default function LeadsPage() {
                   {Array.from(new Set([...LEAD_SOURCES, draft.source])).map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
+              {selected.referred_by !== undefined && (
+                <LeadReferralBox key={`ref-${selected.id}`} lead={selected} earlier={earlierLead(selected)} subs={clients.filter(c => c.clientType === 'subcontractor')} today={today} busy={saving} onChange={async fields => { if (await patch(selected.id, fields)) await actedOn(selected) }} />
+              )}
               <datalist id="lead-job-types">{Object.keys(JOB_TEMPLATES).map(t => <option key={t} value={t} />)}</datalist>
 
               <div style={{ marginBottom: 16 }}>

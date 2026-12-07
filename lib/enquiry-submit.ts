@@ -15,6 +15,9 @@ export interface EnquiryCompany {
   thanks: boolean
   /** the company's own email, where "a new enquiry" is sent */
   email: string
+  /** as typed in Company Setup: made into safe links by lib/sub-share.ts */
+  website: string
+  phone: string
   hasLogo: boolean
 }
 
@@ -41,6 +44,8 @@ export async function companyForSlug(sb: SupabaseClient, rawSlug: string): Promi
   if (s.error) return { ok: false, reason: isMissingSchema(s.error) ? 'setup-needed' : 'not-found' }
   const row = s.data as { company_name?: string; logo?: string; email?: string; enquiry_enabled?: boolean; enquiry_intro?: string; enquiry_notify?: boolean; enquiry_thanks?: boolean } | null
   if (!row) return { ok: false, reason: 'not-found' }
+  const details = await sb.from('settings').select('website, phone').eq('user_id', ownerId).maybeSingle()
+  const d = (details.error ? null : details.data) as { website?: string; phone?: string } | null
   return {
     ok: true,
     company: {
@@ -51,6 +56,8 @@ export async function companyForSlug(sb: SupabaseClient, rawSlug: string): Promi
       notify: row.enquiry_notify !== false,
       thanks: row.enquiry_thanks === true,
       email: (row.email || '').trim(),
+      website: (d?.website || '').trim(),
+      phone: (d?.phone || '').trim(),
       hasLogo: /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(row.logo || ''),
     },
   }
@@ -85,7 +92,14 @@ export async function saveEnquiry(sb: SupabaseClient, company: EnquiryCompany, i
   }
 
   const row = leadRowFromEnquiry(input, company.ownerId)
+  const by = await referrer(sb, company.ownerId, input.ref)
+  if (by) { row.referred_by = by.id; row.source = `Via ${by.name}` }
   let ins = await sb.from('quote_requests').insert(row).select('id').single()
+  if (ins.error && isMissingSchema(ins.error) && row.referred_by) {
+    // supabase/sub-referrals.sql has not been run: the lead is still saved, and "where it came from" still names them
+    delete row.referred_by
+    ins = await sb.from('quote_requests').insert(row).select('id').single()
+  }
   if (ins.error && isMissingSchema(ins.error)) {
     // supabase/leads.sql has not been run on this database: the lead is still saved, without its "where it came from"
     const { source: _s, ...plain } = row
@@ -96,6 +110,16 @@ export async function saveEnquiry(sb: SupabaseClient, company: EnquiryCompany, i
     return fail(500, 'Sorry, we could not send that just now. Please try again, or phone us.')
   }
   return { status: 200, body: { ok: true, id: (ins.data as { id: string }).id }, created: true }
+}
+
+/** The subcontractor whose code was scanned: only one of THIS company's, named from their own contact so the words in the link cannot say otherwise */
+async function referrer(sb: SupabaseClient, ownerId: string, ref: string): Promise<{ id: string; name: string } | null> {
+  if (!ref) return null
+  try {
+    const { data } = await sb.from('clients').select('id, name').eq('id', ref).eq('user_id', ownerId).eq('client_type', 'subcontractor').maybeSingle()
+    const c = data as { id?: string; name?: string } | null
+    return c?.id && c.name?.trim() ? { id: c.id, name: c.name.trim().slice(0, 60) } : null
+  } catch { return null }
 }
 
 // ── Claiming a link name (the setup window) ─────────────────────────────────────────────────────────────────────
