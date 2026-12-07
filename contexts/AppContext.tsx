@@ -14,6 +14,7 @@ import { QuoteGoneError } from '@/lib/quote-errors'
 import { removeAllClientFiles } from '@/lib/client-files'
 import { cleanPlan } from '@/lib/payment-plan'
 import { invoiceRef, nextInvoiceRef } from '@/lib/invoice-number'
+import { QUOTE_LIST_COLUMNS, photoFromRow, photoToWrite } from '@/lib/quote-photo'
 
 interface AppContextType {
   jobs: Job[]
@@ -47,6 +48,8 @@ interface AppContextType {
 
   addQuote: (quote: Omit<Quote, 'id' | 'ref' | 'savedDate'>) => Promise<Quote>
   updateQuote: (quote: Quote) => Promise<void>
+  /** the property photo of a quote, fetched when first wanted ('' = none) */
+  loadQuotePhoto: (id: string) => Promise<string>
   /** moves the quote (and any versions made from it) to Recently deleted */
   deleteQuote: (id: string) => Promise<void>
   restoreQuote: (id: string) => Promise<void>
@@ -191,7 +194,7 @@ const clientFromSupplierRow = (d: { [k: string]: any }): Client => ({
 const quoteFromRow = (r: { [k: string]: any }): Quote => ({
   id: r.id, ref: r.ref, savedDate: r.saved_date, lastEdited: r.last_edited,
   status: r.status, jobType: r.job_type, title: r.title || '', markup: Number(r.markup),
-  vatIncluded: r.vat_included, scope: r.scope, photo: r.photo,
+  vatIncluded: r.vat_included, scope: r.scope, photo: photoFromRow(r),
   scopeNotes: 'scope_notes' in r ? (r.scope_notes || '') : undefined,   // undefined = column not added yet
   paymentPlan: 'payment_plan' in r ? cleanPlan(r.payment_plan) : undefined,   // undefined = column not added yet (quote-payment-plan.sql)
   clientView: 'client_view' in r ? (r.client_view || null) : undefined,   // undefined = column not added yet (client-quote-view.sql)
@@ -306,7 +309,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       const [jobsRes, quotesRes, clientsRes, settingsRes, ganttRes, invoicesRes, notesRes, variationsRes, billsRes, paymentsRes, portalStatusRes, templatesRes, contractsRes, assignRes] = await Promise.all([
         supabase.from('jobs').select('*').order('created_at', { ascending: true }),
-        supabase.from('quotes').select('*').order('created_at', { ascending: true }),
+        // without the property photos, which are most of the size of the quotes: each is fetched when its quote is looked at. A database missing a column gets everything, as before
+        (async () => {
+          const lean = await supabase.from('quotes').select(QUOTE_LIST_COLUMNS).order('created_at', { ascending: true })
+          return lean.error ? await supabase.from('quotes').select('*').order('created_at', { ascending: true }) : lean
+        })(),
         supabase.from('clients').select('*').order('created_at', { ascending: true }),
         supabase.from('settings').select('*').eq('user_id', resolvedOwnerId).maybeSingle(),
         supabase.from('gantt_states').select('*'),
@@ -628,7 +635,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { data, error } = await supabase.from('quotes').insert({
       user_id: ownerId, ref, saved_date: savedDate, last_edited: '',
       status: q.status || 'pending', job_type: q.jobType, title: q.title || '', markup: q.markup,
-      vat_included: q.vatIncluded, scope: q.scope, photo: q.photo,
+      vat_included: q.vatIncluded, scope: q.scope, photo: q.photo ?? '',
       converted_to_job: false, customer: q.customer, phases: q.phases,
       quote_source: q.quoteSource || null,
       expiry_days: q.expiryDays ?? null,
@@ -639,7 +646,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const newQuote: Quote = {
       id: data.id, ref: data.ref, savedDate: data.saved_date, lastEdited: data.last_edited,
       status: data.status, jobType: data.job_type, title: data.title || '', markup: Number(data.markup),
-      vatIncluded: data.vat_included, scope: data.scope, photo: data.photo,
+      vatIncluded: data.vat_included, scope: data.scope, photo: photoFromRow(data),
       convertedToJob: data.converted_to_job, customer: data.customer, phases: data.phases,
       quoteSource: data.quote_source || undefined,
       expiryDays: data.expiry_days ?? null,
@@ -655,9 +662,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Saving a quote checks what the database said: an error, or an update that changed no quote at all (it has been deleted, or is not yours), is thrown, so the screen can say so
   // instead of "updated successfully".
   const updateQuote = useCallback(async (q: Quote) => {
+    // the photo is only sent when it has really changed (it is large, and a quote opened without it must never lose it)
+    const photo = photoToWrite(q.photo, quotesRef.current.find(x => x.id === q.id)?.photo)
     const { data: changed, error } = await supabase.from('quotes').update({
       status: q.status, job_type: q.jobType, title: q.title || '', markup: q.markup,
-      vat_included: q.vatIncluded, scope: q.scope, photo: q.photo,
+      vat_included: q.vatIncluded, scope: q.scope, ...photo,
       converted_to_job: q.convertedToJob, customer: q.customer, phases: q.phases,
       quote_source: q.quoteSource || null,
       expiry_days: q.expiryDays ?? null,
@@ -678,7 +687,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const link = linkAfterSave({ ...before.customer, clientId }, q.customer, clientsRef.current)
       if (link !== clientId && await writeLink('quotes', q.id, link)) clientId = link
     }
-    setQuotes(prev => prev.map(x => x.id === q.id ? { ...q, clientId, clientView: q.clientView !== undefined ? q.clientView : x.clientView, lastEdited: new Date().toLocaleDateString('en-GB') } : x))
+    setQuotes(prev => prev.map(x => x.id === q.id ? { ...q, photo: photo.photo ?? x.photo, clientId, clientView: q.clientView !== undefined ? q.clientView : x.clientView, lastEdited: new Date().toLocaleDateString('en-GB') } : x))
+  }, [supabase])
+
+  // The property photo of one quote, fetched the first time it is wanted and then kept with the quote
+  const loadQuotePhoto = useCallback(async (id: string): Promise<string> => {
+    const have = [...quotesRef.current, ...deletedQuotesRef.current].find(q => q.id === id)
+    if (have?.photo !== undefined) return have.photo
+    const { data, error } = await supabase.from('quotes').select('photo').eq('id', id).maybeSingle()
+    if (error) throw error
+    if (!data) return ''
+    const photo = (data.photo as string | null) || ''
+    const put = (q: Quote) => (q.id === id && q.photo === undefined ? { ...q, photo } : q)
+    setQuotes(prev => prev.map(put))
+    setDeletedQuotes(prev => prev.map(put))
+    return photo
   }, [supabase])
 
   // Delete moves a quote (and any versions made from it) to Recently deleted: its status becomes 'deleted' and the status it had is kept in pre_archive_status, so it can be put back.
@@ -1477,7 +1500,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       jobs, quotes, deletedQuotes, clients, settings, ganttStates, invoices, jobNotes, jobPayments, variations, contracts, customTemplates, loading, pageTitle, setPageTitle,
       teamMembers, currentMember, isOwner, hasCompany, loadFailed, permissions,
       addJob, updateJob, deleteJob,
-      addQuote, updateQuote, deleteQuote, restoreQuote, purgeQuote,
+      addQuote, updateQuote, loadQuotePhoto, deleteQuote, restoreQuote, purgeQuote,
       addClient, updateClient, deleteClient, upsertClientFromQuote, setContactLink, markPortalInvite,
       suppliers, addSupplier, updateSupplier, deleteSupplier,
       saveSettings,

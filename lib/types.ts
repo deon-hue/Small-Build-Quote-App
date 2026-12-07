@@ -208,7 +208,8 @@ export interface Quote {
   paymentPlan?: PaymentPlan | null
   /** The view of this quote chosen when it was last sent. null = none yet (the contact's Quote Display setting is used); undefined = the client_view column has not been added yet (supabase/client-quote-view.sql). */
   clientView?: QuoteView | null
-  photo: string
+  /** the property photo (a data URL). undefined = not fetched yet: it is left out when the app opens (lib/quote-photo.ts); '' = no photo */
+  photo?: string
   convertedToJob: boolean
   customer: QuoteCustomer
   phases: QuotePhase[]

@@ -21,7 +21,7 @@ import { extractQuoteIntelligence } from '@/lib/quote-intelligence'
 import { quoteSaveMessage } from '@/lib/quote-errors'
 
 export default function SavedQuotesPage() {
-  const { quotes, deletedQuotes, jobs, variations, settings, clients, updateQuote, deleteQuote, restoreQuote, purgeQuote, deleteJob, addJob, addVariation, saveGanttState, loading } = useApp()
+  const { quotes, deletedQuotes, jobs, variations, settings, clients, updateQuote, deleteQuote, restoreQuote, purgeQuote, deleteJob, addJob, addVariation, saveGanttState, loading, loadQuotePhoto } = useApp()
   const [previewQuote, setPreviewQuote]   = useState<Quote | null>(null)
   const [commentsQuote, setCommentsQuote] = useState<Quote | null>(null)
   const [emailingQuote, setEmailingQuote] = useState<Quote | null>(null)
@@ -225,7 +225,11 @@ export default function SavedQuotesPage() {
     }
   }
 
-  function downloadQuote(q: Quote) {
+  async function downloadQuote(given: Quote) {
+    // the page includes the property photo, which is fetched when it is wanted
+    let q = given
+    try { q = { ...given, photo: await loadQuotePhoto(given.id) } }
+    catch { alert('Could not fetch the photo for this quote. Check your signal and try again.'); return }
     const matchedClient = clients.find(
       c => c.email && q.customer.email &&
         c.email.toLowerCase() === q.customer.email.toLowerCase()
