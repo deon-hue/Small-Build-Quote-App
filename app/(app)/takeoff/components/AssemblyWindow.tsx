@@ -17,6 +17,7 @@
 import React from 'react'
 import { fmt } from '@/lib/utils'
 import type { CostedLine } from '@/lib/assembly-calc'
+import MovableBox from '@/components/MovableBox'
 
 interface Props {
   /** The wall's name as it appears in the schedule. */
@@ -78,21 +79,19 @@ export default function AssemblyItemPanel({ name, lengthM, measureLabel = 'Lengt
         </button>
       </div>
 
-      {/* The window. Backdrop press closes it (closing only hides it, nothing is lost); Escape does too,
-          handled by the page's key handler. */}
+      {/* The window. It is dragged by its top bar and only closes with Close (or Escape, handled by the page's key handler), never by a click on the dark area. */}
       <div
         role="dialog" aria-modal="true" aria-label={`${name} calculator`}
-        onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
         style={{
           display: open ? 'flex' : 'none', position: 'fixed', inset: 0, zIndex: 1200,
           background: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 16,
         }}>
-        <div style={{
+        <MovableBox resizable style={{
           background: 'var(--to-panel)', border: '1px solid var(--to-border)', borderRadius: 12,
           width: 'min(1200px, 96vw)', maxHeight: '94vh', display: 'flex', flexDirection: 'column', overflow: 'hidden',
         }}>
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px',
+          <div data-drag-handle style={{
+            cursor: 'move', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px',
             borderBottom: '1px solid var(--to-border)', flexShrink: 0,
           }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--to-textb)' }}>{name}</span>
@@ -110,7 +109,7 @@ export default function AssemblyItemPanel({ name, lengthM, measureLabel = 'Lengt
           <div style={{ overflowY: 'auto', padding: 14 }}>
             {children}
           </div>
-        </div>
+        </MovableBox>
       </div>
     </>
   )

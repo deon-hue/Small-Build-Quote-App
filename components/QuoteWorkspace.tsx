@@ -32,6 +32,7 @@ import { sharedWallRoomsFrom, sharedPrepFloorsFrom } from '@/lib/tiling-share'
 import { assemblyLinesToItems, profitPctOf } from '@/lib/assembly-quote-items'
 import { isRetiredSubPhase } from '@/lib/retired-subphases'
 import { replacedSubPhaseIds } from '@/lib/ai-calc-first'
+import MovableBox from '@/components/MovableBox'
 
 // ── IDs ────────────────────────────────────────────────────────────────────────
 let _id = Date.now()
@@ -1839,11 +1840,10 @@ function SubPhaseBlock({ p, markup, jobType = '', isLocked, collapsed, toggle, o
           {/* Cost-category popup modal (not for Electrics) */}
           {openCard && p.phase !== 'Electrics' && (
             <div
-              style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-              onClick={e => { if (e.target === e.currentTarget) setOpenCard(null) }}>
-              <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 680, maxHeight: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.3)' }}>
+              style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+              <MovableBox resizable style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 680, maxHeight: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.3)' }}>
                 {/* Modal header */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', background: CARD_META[openCard].bg, borderBottom: `1px solid ${CARD_META[openCard].border}`, borderRadius: '12px 12px 0 0' }}>
+                <div data-drag-handle style={{ cursor: 'move', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', background: CARD_META[openCard].bg, borderBottom: `1px solid ${CARD_META[openCard].border}`, borderRadius: '12px 12px 0 0' }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{ width: 32, height: 32, borderRadius: 10, background: '#fff', border: `1px solid ${CARD_META[openCard].border}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
                       {CARD_META[openCard].icon}
@@ -1863,7 +1863,7 @@ function SubPhaseBlock({ p, markup, jobType = '', isLocked, collapsed, toggle, o
                 <div style={{ flex: 1, overflowY: 'auto', padding: '12px 18px' }}>
                   {renderCardBody(openCard)}
                 </div>
-              </div>
+              </MovableBox>
             </div>
           )}
 
@@ -1928,13 +1928,13 @@ function SubPhaseBlock({ p, markup, jobType = '', isLocked, collapsed, toggle, o
       )}
 
       {showAssemblyCalc && builtAssembly && (
-        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) setShowAssemblyCalc(false) }}>
-          <div style={{
+        <div className="modal-overlay">
+          <MovableBox resizable style={{
             background: 'var(--cream, #fff)', borderRadius: 8,
             width: '96vw', height: '92vh', maxWidth: 1400,
             display: 'flex', flexDirection: 'column', boxShadow: '0 24px 80px rgba(0,0,0,0.25)',
           }}>
-            <div className="form-modal-hd">
+            <div className="form-modal-hd" data-drag-handle>
               <span className="serif" style={{ fontSize: 17, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <AssemblyIconGlyph icon={builtAssembly.icon} size={18} /> {p.phase} — Assembly Calculator
               </span>
@@ -1947,7 +1947,7 @@ function SubPhaseBlock({ p, markup, jobType = '', isLocked, collapsed, toggle, o
               <ReviewNotes notes={p.reviewNotes ?? []} onChange={notes => onUpdate({ ...p, reviewNotes: notes.length ? notes : undefined })} />
               {builtAssembly.render({ onSave: applyAssemblyCalculation, labourTrades, ...(p.electricsState && { electrics: { initialState: p.electricsState } }), ...(p.calcState && { calcState: p.calcState }), ...(p.assemblySize && !p.calcState && { externalLengthMm: p.assemblySize.lengthMm, externalWidthMm: p.assemblySize.widthMm, initialHeightMm: p.assemblySize.heightMm, basics: p.assemblySize, noSampleOpenings: true }) })}
             </div>
-          </div>
+          </MovableBox>
         </div>
       )}
     </div>

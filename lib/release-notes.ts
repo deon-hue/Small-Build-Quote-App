@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T19:00:00+00:00',
+    title: 'Calculators stay open and can be moved',
+    detail: 'Clicking or dragging outside a calculator no longer closes it. Drag it by its top bar to move it, and pull the bottom right corner to make it smaller or bigger. The payment plan, new client, roof cutting list and similar windows now behave the same. Close them with their own close button.',
+  },
+  {
     at: '2026-12-07T17:00:00+00:00',
     title: 'Fewer false warnings on a scope of works, and no more stray stars',
     detail: 'The "scope contradicts itself" warning no longer appears when you exclude only the supply of something you strip out or fit, or when a line only prepares for excluded work. Sub-headings written with a star each side, such as Ground Floor, now show underlined instead of with the stars, on screen and on the quote your client sees.',

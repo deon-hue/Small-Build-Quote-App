@@ -9,6 +9,7 @@ import type {
   LayerPlantItem, LayerSubItem, LayerOtherItem,
 } from '@/lib/takeoff-types'
 import type { BOLabourTrade, BOProduct, BOPlantItem } from '@/lib/back-office-types'
+import MovableBox from '@/components/MovableBox'
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -688,13 +689,12 @@ export default function ConstructionLayerModal({
 
   // ── render ─────────────────────────────────────────────────────────────────
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
 
-      <div style={{ background: bg, borderRadius: 12, width: '100%', maxWidth: 680, maxHeight: '92vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.5)', border: `1px solid ${bd}` }}>
+      <MovableBox resizable style={{ background: bg, borderRadius: 12, width: '100%', maxWidth: 680, maxHeight: '92vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.5)', border: `1px solid ${bd}` }}>
 
         {/* ── Header ── */}
-        <div style={{ padding: '14px 16px 10px', borderBottom: `1px solid ${bd}`, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+        <div data-drag-handle style={{ cursor: 'move', padding: '14px 16px 10px', borderBottom: `1px solid ${bd}`, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
               <div style={{ width: 10, height: 10, borderRadius: '50%', background: CAT_COLOR[layer.category] ?? '#95a5a6', flexShrink: 0 }} />
@@ -804,7 +804,7 @@ export default function ConstructionLayerModal({
             </button>
           </div>
         </div>
-      </div>
+      </MovableBox>
     </div>
   )
 }

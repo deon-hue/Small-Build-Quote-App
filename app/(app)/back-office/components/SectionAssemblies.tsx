@@ -20,6 +20,7 @@ import { fetchPhases, fetchSubPhases, upsertSubPhase, deleteSubPhase, fetchTasks
 import type { BOPhase, BOSubPhase, BOLabourTrade } from '@/lib/back-office-types'
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { BUILT_ASSEMBLY_CANON_IDS, AssemblyIconGlyph } from '@/lib/built-assemblies'
+import MovableBox from '@/components/MovableBox'
 
 interface Props {
   userId: string
@@ -214,13 +215,13 @@ export default function SectionAssemblies({ userId, openSubPhaseId }: Props) {
       })}
 
       {openSub && (
-        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) setOpenAssembly(null) }}>
-          <div style={{
+        <div className="modal-overlay">
+          <MovableBox resizable style={{
             background: 'var(--cream, #fff)', borderRadius: 8,
             width: '96vw', height: '92vh', maxWidth: 1400,
             display: 'flex', flexDirection: 'column', boxShadow: '0 24px 80px rgba(0,0,0,0.25)',
           }}>
-            <div className="form-modal-hd">
+            <div className="form-modal-hd" data-drag-handle>
               <span className="serif" style={{ fontSize: 17, display: 'flex', alignItems: 'center', gap: 8 }}>
                 {openBuilt ? <AssemblyIconGlyph icon={openBuilt.icon} size={18} /> : <span style={{ fontSize: 16 }}>🔧</span>} {openSub.name} — Assembly Calculator
               </span>
@@ -241,7 +242,7 @@ export default function SectionAssemblies({ userId, openSubPhaseId }: Props) {
                 </div>
               )}
             </div>
-          </div>
+          </MovableBox>
         </div>
       )}
     </div>
