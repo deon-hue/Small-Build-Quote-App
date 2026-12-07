@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T21:00:00+00:00',
+    title: 'Follow up a quote you have not heard back on',
+    detail: 'Each sent quote on Saved Quotes now has a Follow up button. The email asks how they are getting on and what their next steps are: change the words as you like, and the quote is attached again unless you untick it. The quote then shows when you followed up, and pressing that shows what you sent. Needs the database file quote-follow-ups.sql to be run.',
+  },
+  {
     at: '2026-12-07T19:00:00+00:00',
     title: 'Calculators stay open and can be moved',
     detail: 'Clicking or dragging outside a calculator no longer closes it. Drag it by its top bar to move it, and pull the bottom right corner to make it smaller or bigger. The payment plan, new client, roof cutting list and similar windows now behave the same. Close them with their own close button.',
