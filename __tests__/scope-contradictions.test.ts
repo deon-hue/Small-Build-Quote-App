@@ -51,5 +51,27 @@ t('max respected', scopeContradictions('paint walls. tile floor. plaster ceiling
 // hostile / odd input does not throw
 t('odd input', (() => { try { scopeContradictions('**\n__\n- \nNot included:\n\n\n'); scopeContradictions('x'.repeat(50000)); return true } catch { return false } })())
 
+// Deon's screenshot (2026-12-07): excluding the SUPPLY of things is not contradicted by stripping the old ones out, preparing for them or fitting them
+const d = `**Strip-Out by Room**
+- Cloakroom/WC: full strip-out of existing sanitaryware, wall and floor finishes, skirting boards and door
+- Existing kitchen (to become utility/boot room and office/study): full strip-out of existing kitchen units, appliances, floor coverings, skirting
+- En-suite: new plasterboard and waterproof/tanking coatings to all walls prior to tiling
+- Kitchen: install new kitchen units, utility units and appliances
+- Bathroom: fit client-supplied sanitaryware and tiles
+
+Not included: Supply of tiles, sanitaryware, kitchen units, utility units and appliances`
+t('screenshot: nothing flagged', scopeContradictions(d).length === 0, scopeContradictions(d))
+t('supply of X, and the works supply X', items('Supply and fit new kitchen units.\n\nNot included: supply of tiles, kitchen units').includes('supply of kitchen units'))
+t('"supplied" counts too', items('Floor tiles supplied and laid to the hall.\n\nNot included: supply of floor tiles').length === 1)
+t('supply and delivery of', items('Supply sanitaryware to the en-suite.\n\nNot included: supply and delivery of sanitaryware').length === 1)
+t('supplying something else before tiling', items('Supply and fix plasterboard prior to tiling.\n\nNot included: supply of tiles').length === 0)
+t('client supply in brackets', items('Install new appliances.\n\nNot included: appliances (supplied by the client)').length === 0)
+t('a later service in the same list is still checked', items('Decorating throughout.\n\nNot included: supply of tiles, decorating').includes('decorating'))
+t('stripping out the old is not providing the thing', items('Strip out existing kitchen units.\n\nNot included: kitchen units').length === 0)
+t('removal excluded and described is still flagged', items('Strip out and remove the existing kitchen.\n\nNot included: removal of existing kitchen').length === 1)
+t('skips excluded but described', items('Strip out the bathroom and load into skips.\n\nNot included: skips').includes('skips'))
+t('strip out then fit new is still the works', items('Strip out the old units and fit new kitchen units.\n\nNot included: kitchen units').includes('kitchen units'))
+t('preparing for tiling is not tiling', items('Prime the walls ready for tiling.\n\nNot included: tiling').length === 0)
+
 console.log(`${ok} passed, ${bad} failed`)
 if (bad) process.exit(1)
