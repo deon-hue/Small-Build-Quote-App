@@ -8,7 +8,7 @@ import type { PushCategory } from '@/lib/push-categories'
 
 export type { PushCategory }
 
-export interface PushPayload { title: string; body: string; /** where tapping it goes, on this site */ url: string; /** a later alert with the same tag replaces an earlier one */ tag?: string }
+export interface PushPayload { title: string; body: string; /** where tapping it goes, on this site */ url: string; /** a later alert with the same tag replaces an earlier one */ tag?: string; /** the number to put on the app's icon */ count?: number }
 
 let configured: boolean | null = null
 export function pushConfigured(): boolean {

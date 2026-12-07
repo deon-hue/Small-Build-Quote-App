@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { callerIsPortalOnly } from '@/lib/caller-role'
-import { officeQuery, subUserIds, QueryError } from '@/lib/sub-query-server'
+import { officeQuery, subUserIds, waitingCount, QueryError } from '@/lib/sub-query-server'
 import { pushToUsers } from '@/lib/push'
 
 export async function POST(req: NextRequest) {
@@ -23,9 +23,11 @@ export async function POST(req: NextRequest) {
   let alerted = false
   try {
     if (q.contactId) {
-      const ids = await subUserIds(createServiceRoleClient(), q.ownerId, q.contactId)
+      const admin = createServiceRoleClient()
+      const ids = await subUserIds(admin, q.ownerId, q.contactId)
+      const count = await waitingCount(admin, q.ownerId, q.contactId)
       const day = new Date(q.entryDate + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-      const r = await pushToUsers(ids, null, { title: `Question about your time on ${day}`, body: q.text.slice(0, 160), url: '/sub-portal/messages', tag: `query-${body.entryId}` })
+      const r = await pushToUsers(ids, null, { title: `Question about your time on ${day}`, body: q.text.slice(0, 160), url: '/sub-portal/messages', tag: `query-${body.entryId}`, count })
       alerted = r.sent > 0
     }
   } catch (e) { console.error('[sub-query] alert failed:', e) }

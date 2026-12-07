@@ -30,13 +30,18 @@ self.addEventListener('activate', e => {
 self.addEventListener('push', e => {
   let d = {}
   try { d = e.data ? e.data.json() : {} } catch { d = { title: 'BuildOS Pro', body: e.data ? e.data.text() : '' } }
-  e.waitUntil(self.registration.showNotification(d.title || 'BuildOS Pro', {
+  const shown = self.registration.showNotification(d.title || 'BuildOS Pro', {
     body: d.body || '',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     tag: d.tag || undefined,
     data: { url: d.url || '/dashboard' },
-  }))
+  })
+  // the number on the app's icon, where the phone can show one (the app sets it again, or takes it off, when it is opened)
+  const numbered = typeof d.count === 'number' && d.count > 0 && self.navigator && self.navigator.setAppBadge
+    ? self.navigator.setAppBadge(d.count).catch(() => {})
+    : null
+  e.waitUntil(Promise.all([shown, numbered]))
 })
 
 self.addEventListener('notificationclick', e => {

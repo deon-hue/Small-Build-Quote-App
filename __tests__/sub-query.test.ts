@@ -3,7 +3,7 @@
  * Run with:   npx tsx __tests__/sub-query.test.ts
  */
 import { cleanThread, checkReply, officeMessage, queryState } from '../lib/sub-query'
-import { officeQuery, subQueries, subReply, subUserIds } from '../lib/sub-query-server'
+import { officeQuery, subQueries, subReply, subUserIds, waitingCount } from '../lib/sub-query-server'
 
 let ok = 0, bad = 0
 const t = (n: string, c: boolean, x?: unknown) => { c ? ok++ : (bad++, console.log('FAIL', n, x ?? '')) }
@@ -81,6 +81,7 @@ async function main() {
 
   // time on a rate contract belongs to the contract's person
   const c = fakeDb({ sub_time_entries: [entry({ id: 'e2', contact_id: null, sub_contract_id: 'c1', status: 'queried', job_id: null })], sub_contracts: [{ id: 'c1', user_id: 'boss', contact_id: 'sam' }], jobs: [] })
+  t('counted for the app icon', (await waitingCount(c, 'boss', 'sam')) === 1 && (await waitingCount(c, 'boss', 'other')) === 0)
   t('contract time shows to its subcontractor', (await subQueries(c, sam, now)).length === 1)
   t('and they can answer it', (await subReply(c, sam, 'e2', { message: 'yes' }, now)).text === 'yes')
 
