@@ -52,6 +52,7 @@ export default function EnquiryForm({ slug, src = '', embed = false, referrer = 
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const startedAt = useRef(Date.now())
   const sessionId = useRef('')
   const wrap = useRef<HTMLDivElement>(null)
@@ -146,6 +147,28 @@ export default function EnquiryForm({ slug, src = '', embed = false, referrer = 
     </div>
   ) : null
 
+  // someone who is not ready yet keeps the details: the company as a contact in their phone, or this page (with its tags) sent to themselves
+  async function keepPage() {
+    const url = window.location.href
+    try {
+      if (navigator.share) { await navigator.share({ title: c.companyName, url }); return }
+      await navigator.clipboard.writeText(url); setCopied(true)
+    } catch { /* they closed the share sheet */ }
+  }
+  const keep = (heading: string) => embed ? null : (
+    <div style={{ marginTop: 14, border: `1px solid ${LINE}`, borderRadius: 10, padding: '12px 14px', background: '#f8fafc', textAlign: 'left' }}>
+      <div style={{ fontSize: 14, fontWeight: 700 }}>{heading}</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 9 }}>
+        <a href={`/api/public/enquiry/${encodeURIComponent(slug)}/contact?src=${encodeURIComponent(src)}&ref=${encodeURIComponent(referrer)}`}
+          style={{ flex: '1 1 180px', textAlign: 'center', padding: '11px 12px', borderRadius: 8, background: LIME, color: '#fff', fontWeight: 700, fontSize: 15, textDecoration: 'none' }}>📇 Save to my contacts</a>
+        <button type="button" onClick={keepPage} style={{ flex: '1 1 180px', padding: '11px 12px', borderRadius: 8, border: `1px solid ${LINE}`, background: '#fff', color: INK, fontWeight: 700, fontSize: 15, cursor: 'pointer', fontFamily: 'inherit' }}>
+          {copied ? '✓ Link copied' : '📤 Send this page to myself'}
+        </button>
+      </div>
+      <div style={{ fontSize: 12, color: MUTED, marginTop: 7 }}>The saved contact has a link back to this form. You can also bookmark this page with your browser&apos;s share button.</div>
+    </div>
+  )
+
   if (!c.enabled) return <div style={page}><div ref={wrap} style={card}><h1 style={{ fontSize: 20, margin: '0 0 8px' }}>{c.companyName}</h1><p style={{ margin: 0, color: MUTED, lineHeight: 1.6 }}>This company is not taking enquiries through this form at the moment. Please contact them directly.</p></div></div>
 
   if (sent !== null) {
@@ -155,6 +178,7 @@ export default function EnquiryForm({ slug, src = '', embed = false, referrer = 
         <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>Thank you{sent ? `, ${sent}` : ''}</h1>
         <p style={{ margin: '0 0 6px', color: MUTED, lineHeight: 1.6 }}>{c.companyName} has your enquiry and will be in touch.</p>
         {details && <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>{details}</div>}
+        <div style={{ marginBottom: 14 }}>{keep('Keep our details')}</div>
         <p style={{ margin: 0, fontSize: 12, color: '#94a3b8' }}>Powered by BuildOS Pro</p>
       </div></div>
     )
@@ -172,6 +196,7 @@ export default function EnquiryForm({ slug, src = '', embed = false, referrer = 
         </div>
         {c.intro && <p style={{ margin: '10px 0 0', color: MUTED, lineHeight: 1.6, whiteSpace: 'pre-line' }}>{c.intro}</p>}
         {details}
+        {keep('Not ready yet? Keep our details')}
 
         <form onSubmit={submit} noValidate style={{ marginTop: 20, display: 'grid', gap: 14 }}>
           <div><label style={label} htmlFor="enq-name">Your name *</label><input id="enq-name" style={input} value={f.name} onChange={e => set('name', e.target.value)} autoComplete="name" maxLength={200} /></div>

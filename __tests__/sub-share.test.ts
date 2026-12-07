@@ -4,6 +4,7 @@
  */
 import { shareTag, shareLink, websiteLink, phoneLink } from '../lib/sub-share'
 import { sourceFromSrc } from '../lib/enquiry'
+import { contactCard, returnLink } from '../lib/contact-card'
 import { companyForSlug } from '../lib/enquiry-submit'
 
 let ok = 0, bad = 0
@@ -22,6 +23,19 @@ t('not a name and password trick', websiteLink('https://good.com@evil.com') === 
 t('nothing typed, no link', websiteLink('') === null && websiteLink('no website') === null && websiteLink(undefined) === null && websiteLink('localhost') === null)
 t('phone', phoneLink('01234 567 890')?.href === 'tel:01234567890' && phoneLink('+44 7700 900123')?.href === 'tel:+447700900123')
 t('no phone, no link', phoneLink('') === null && phoneLink('ask') === null)
+
+// keeping the details for later
+const ID = '11111111-2222-3333-4444-555555555555'
+const back = returnLink('https://a.com/', 'sbc', 'via-sam-sparks', ID)
+t('coming back later still counts for them', back === `https://a.com/enquiry/sbc?src=via-sam-sparks&ref=${ID}`, back)
+t('junk tags are not carried', returnLink('https://a.com', 'sbc', '', 'x"y') === 'https://a.com/enquiry/sbc')
+const card = contactCard({ name: 'Smith, Jones; Ltd', phone: '07973 622390', website: 'www.example.co.uk', link: back })
+t('a contact card', card.startsWith('BEGIN:VCARD\r\nVERSION:3.0\r\n') && card.endsWith('END:VCARD\r\n'))
+t('with phone, website and the way back', card.includes('TEL;TYPE=WORK,VOICE:07973622390') && card.includes('URL:https://www.example.co.uk/') && card.includes(`item1.URL:${back}`))
+t('commas and semicolons are escaped', card.includes('FN:Smith\\, Jones\\; Ltd'))
+t('a name cannot add lines', !contactCard({ name: 'A\r\nTEL:123', phone: '', website: '', link: back }).includes('\nTEL'))
+const bare = contactCard({ name: 'A', phone: '', website: '', link: back })
+t('nothing empty', !bare.includes('TEL') && !/^URL:/m.test(bare) && !bare.includes('\r\n\r\n'))
 
 // the form still opens on a database that has no website column
 function db(detailsError: boolean) {
