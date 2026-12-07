@@ -725,6 +725,10 @@ The sub portal home has **Share our details** (`/sub-portal/share`, `components/
 
 **Speaking instead of typing on the enquiry form** (Deon, 2026-12-07): a big microphone button over 'Tell us about it' and a small one beside the address (`useDictatedText`, the phone's own speech recognition; words are added to what is there). Only one listens at a time and typing stops it. The buttons are hidden where the browser cannot do it. The embed code now has `allow="microphone"`: a website using code copied before this needs it copying again. Name, email and phone are typed (the phone fills them in).
 
+## Ready-written emails on a lead (Deon, 2026-12-07)
+
+The lead's window has **Send a ready-written email** (`components/LeadQuickEmails.tsx`, words in `lib/lead-emails.ts`, tested): thanks, tried to reach you, arrange a visit, ask for photos, working on your quote, checking in, cannot take it on. A button opens the 'Email them' window (`SentComposer` with `initial`) filled in; nothing goes until Send. It is the same send as 'Sent to them' (recorded there; portal tick off to start), and the button shows '✓ <date>' by matching the subject. All but 'cannot take this on' count as being in touch (New moves to Contacted, chase in 3 days). The email adds the greeting and sign-off itself. No SQL. Not built: saving your own wording, WhatsApp versions.
+
 ## Tech Stack
 - Next.js 14 App Router, TypeScript strict
 - Supabase PostgreSQL + RLS

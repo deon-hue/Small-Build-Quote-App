@@ -25,26 +25,28 @@ const label: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight:
 const pad = (n: number) => String(n).padStart(2, '0')
 const nowLocal = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` }
 
-export default function SentComposer({ store, target, companyName, mode, onClose, onSaved, ensureContact }: {
+export default function SentComposer({ store, target, companyName, mode, onClose, onSaved, ensureContact, initial }: {
   store: SentStore
   target: SentTarget
   /** for a lead who is not a contact yet: adds them to the contacts (so they can sign in to the portal) and gives back the contact's id, or null when it cannot (no email address) */
   ensureContact?: () => Promise<string | null>
   companyName: string
   mode: ComposerMode
+  /** a ready-written message to start from (the person can change any of it) */
+  initial?: { subject: string; body: string; showInPortal: boolean }
   onClose: () => void
   onSaved: (item: SentItem | null, note?: string) => void
 }) {
   const { boxRef, draggableStyle, onHeaderMouseDown, onOverlayClick, isMaximized, toggleMaximize } = useDraggableModal()
   const key = useRef(Math.random().toString(36).slice(2, 10))
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
+  const [subject, setSubject] = useState(initial?.subject ?? '')
+  const [body, setBody] = useState(initial?.body ?? '')
   const [files, setFiles] = useState<SentFile[]>([])
   const [previews, setPreviews] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const [noteBad, setNoteBad] = useState(false)
-  const [showInPortal, setShowInPortal] = useState(true)
+  const [showInPortal, setShowInPortal] = useState(initial?.showInPortal ?? true)
   const [channel, setChannel] = useState<SentChannel>(mode === 'whatsapp' ? 'whatsapp' : 'email')
   const [when, setWhen] = useState(nowLocal())
   const [pick, setPick] = useState(false)
@@ -185,6 +187,7 @@ export default function SentComposer({ store, target, companyName, mode, onClose
             <div>
               <label style={label}>{mode === 'log' ? 'What was said (paste it in)' : 'Message'}</label>
               <textarea value={body} maxLength={BODY_MAX} onChange={e => setBody(e.target.value)} rows={mode === 'log' ? 5 : 6} placeholder={mode === 'log' ? 'Paste the message you sent' : `Hi${first ? ' ' + first : ''}, here are some ideas for the job…`} style={{ ...input, resize: 'vertical' }} />
+              {mode === 'email' && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>The email starts “{first ? `Hi ${first},` : 'Hello,'}” and ends with your company name and number, so there is no need to type them.</div>}
             </div>
 
             <div>
