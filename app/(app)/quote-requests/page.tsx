@@ -24,6 +24,7 @@ import LeadFilesBox, { type FileTile } from '@/components/LeadFilesBox'
 import { cleanLeadFiles, addLeadFiles, removeLeadFile, nameForPasted, leadFileProblem, LEAD_FILES_MAX, type LeadFile } from '@/lib/lead-files'
 import { uploadLeadFile, signLeadFiles, removeLeadFiles } from '@/lib/lead-files-upload'
 import SentHistory from '@/components/SentHistory'
+import LeadQuickEmails from '@/components/LeadQuickEmails'
 import LeadReferralBox from '@/components/LeadReferralBox'
 import { bonusWords } from '@/lib/referrals'
 import { contactForLead, namesakeOf, shouldMakeContact, contactFromLead } from '@/lib/contacts-from-leads'
@@ -119,6 +120,7 @@ export default function LeadsPage() {
   const sb = createClient()
   const { quotes, clients, settings, addClient, loading: appLoading } = useApp()
   const sentStore = useMemo(() => createSentStore(createClient()), [])
+  const [sentCount, setSentCount] = useState(0)   // bumped by a ready-written email, so "Sent to them" reads its list again
   const contactFor = (l: Lead) => contactForLead(l, clients)
   /** Makes this lead a contact (if they are not one already) so they can sign in to the client portal, and gives back the contact's id. A quote saved for them later finds the same contact by name, so nothing is doubled. */
   async function ensureContactFor(l: Lead): Promise<string | null> {
@@ -503,6 +505,10 @@ export default function LeadsPage() {
                 )}
               </div>
 
+              <LeadQuickEmails key={`quick-${selected.id}`} store={sentStore} companyName={settings.name || 'Your builder'} jobType={selected.project_type} ensureContact={() => ensureContactFor(selected)}
+                target={{ leadId: selected.id, clientId: contactFor(selected)?.id ?? null, name: selected.client_name, email: selected.client_email, phone: selected.client_phone }}
+                onSent={async e => { setSentCount(n => n + 1); if (e.inTouch && isOpenLead(selected.status)) await spoke(selected) }} />
+
               {/* Chase */}
               {isOpenLead(selected.status) && (
                 <div style={{ marginBottom: 18, background: '#fff', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
@@ -517,7 +523,7 @@ export default function LeadsPage() {
                     <button className="btn-sm btn-primary" style={{ fontSize: 12 }} disabled={saving} onClick={() => spoke(selected)} title="Notes that you have just been in touch, and sets the next chase for three days' time">✓ I've spoken to them</button>
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
-                    {selected.chase_on ? `Chase ${chaseWords(selected.chase_on, today)}.` : 'No chase date set.'} {selected.last_contact_at ? `Last spoke to them ${shortDate(selected.last_contact_at)}.` : ''}
+                    {selected.chase_on ? `Chase ${chaseWords(selected.chase_on, today)}.` : 'No chase date set.'} {selected.last_contact_at ? `Last in touch ${shortDate(selected.last_contact_at)}.` : ''}
                   </div>
                 </div>
               )}
@@ -627,7 +633,7 @@ export default function LeadsPage() {
 
               {/* What has been sent to them (email and WhatsApp), kept here with its files */}
               <ContactRow lead={selected} contacts={clients} onAdd={() => ensureContactFor(selected)} />
-              <SentHistory key={selected.id} store={sentStore} companyName={settings.name || 'Your builder'} ensureContact={() => ensureContactFor(selected)} target={{ leadId: selected.id, clientId: contactFor(selected)?.id ?? null, name: selected.client_name, email: selected.client_email, phone: selected.client_phone }} />
+              <SentHistory key={`${selected.id}-${sentCount}`} store={sentStore} companyName={settings.name || 'Your builder'} ensureContact={() => ensureContactFor(selected)} target={{ leadId: selected.id, clientId: contactFor(selected)?.id ?? null, name: selected.client_name, email: selected.client_email, phone: selected.client_phone }} />
 
               {/* Notes */}
               <div style={{ marginBottom: 8 }}>
