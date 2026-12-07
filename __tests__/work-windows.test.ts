@@ -12,6 +12,7 @@ const WORK_WINDOWS = [
   'components/QuoteWorkspace.tsx', 'app/(app)/takeoff/components/AssemblyWindow.tsx', 'app/(app)/back-office/components/SectionAssemblies.tsx',
   'components/WallSteelModal.tsx', 'components/PaymentPlanModal.tsx', 'components/NewClientModal.tsx', 'components/RoofCutListModal.tsx', 'components/PhaseReviewModal.tsx',
   'components/PlumbProductPicker.tsx', 'app/(app)/takeoff/components/ClientProjectModal.tsx', 'app/(app)/takeoff/components/ConstructionLayerModal.tsx',
+  'components/FollowUpModal.tsx',
 ]
 for (const file of WORK_WINDOWS) {
   const src = fs.readFileSync(file, 'utf8')

@@ -13,6 +13,8 @@ import { DEFAULT_CLIENT_PORTAL_SETTINGS } from '@/lib/types'
 import QuotePreviewModal from '@/components/QuotePreviewModal'
 import QuoteCommentsModal from '@/components/QuoteCommentsModal'
 import SendQuoteModal from '@/components/SendQuoteModal'
+import FollowUpModal from '@/components/FollowUpModal'
+import { followUpsFromRows, followUpsFor, followUpLabel, type FollowUp } from '@/lib/quote-follow-up'
 import { viewForQuote } from '@/lib/client-quote-view'
 import QuoteCommentsSection from '@/components/QuoteCommentsSection'
 import { useRouter } from 'next/navigation'
@@ -25,6 +27,9 @@ export default function SavedQuotesPage() {
   const [previewQuote, setPreviewQuote]   = useState<Quote | null>(null)
   const [commentsQuote, setCommentsQuote] = useState<Quote | null>(null)
   const [emailingQuote, setEmailingQuote] = useState<Quote | null>(null)
+  const [chasingQuote, setChasingQuote]   = useState<Quote | null>(null)
+  const [followUps, setFollowUps]         = useState<FollowUp[]>([])
+  const [followUpsReady, setFollowUpsReady] = useState(true)
   const [archiveOpen, setArchiveOpen]     = useState(false)
   const [deletedOpen, setDeletedOpen]     = useState(false)
   const [pushVarQuote, setPushVarQuote]   = useState<Quote | null>(null)
@@ -49,6 +54,14 @@ export default function SavedQuotesPage() {
     }
     backfill().catch(err => console.error('[backfill] error:', err))
   }, [])
+
+  // Follow-ups already sent, for the marker on each quote
+  async function loadFollowUps() {
+    const { data, error } = await createClient().from('quote_follow_ups').select('quote_id, sent_at, to_email, message, with_quote').order('sent_at', { ascending: false })
+    setFollowUpsReady(!error)
+    if (!error) setFollowUps(followUpsFromRows(data))
+  }
+  useEffect(() => { void loadFollowUps() }, [])
 
   // Comment counts for the "💬 N" badge — one bulk request for the whole list
   // rather than one request per quote row.
@@ -283,6 +296,15 @@ export default function SavedQuotesPage() {
     }
   }
 
+  /** "Followed up 7 Dec" on a quote's row; opens the follow-up window */
+  function followUpChip(list: FollowUp[], q: Quote | null) {
+    if (list.length === 0) return null
+    const style = { marginLeft: 6, fontSize: 11, background: '#fef3c7', color: '#92400e', padding: '1px 7px', borderRadius: 10, fontWeight: 600, border: 'none' } as const
+    return q
+      ? <button onClick={e => { e.stopPropagation(); setChasingQuote(q) }} style={{ ...style, cursor: 'pointer', font: 'inherit', fontSize: 11, fontWeight: 600 }} title="See what was sent, or send another">✉ {followUpLabel(list)}</button>
+      : <span style={style}>✉ {followUpLabel(list)}</span>
+  }
+
   function quoteExpiry(q: Quote) {
     const d = quoteExpiryDate(q)
     return d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
@@ -383,6 +405,7 @@ export default function SavedQuotesPage() {
                       <div className="sq-title">{quoteDisplayTitle(rootQuote)} — {rootQuote.customer.name || '—'}</div>
                       <div className="sq-sub">
                         {rootQuote.customer.address || ''} · Saved {rootQuote.savedDate || '—'}
+                        {followUpChip(followUpsFor(followUps, group.quotes.map(x => x.id)), null)}
                       </div>
                     </div>
                     <div className="sq-val">{fmt(quoteTotal(rootQuote))}</div>
@@ -459,6 +482,7 @@ export default function SavedQuotesPage() {
                     >
                       💬{commentCounts[q.id] ? ` ${commentCounts[q.id]}` : ''}
                     </button>
+                    {followUpChip(followUpsFor(followUps, [q.id]), q)}
                     {linkedJob && (
                       <span style={{ marginLeft: 6, fontSize: 11, background: '#eaf2d3', color: '#3f5f08', padding: '1px 7px', borderRadius: 10, fontWeight: 600 }} title="The job converted from this quote — open it from Jobs to see it">
                         → {jobNumber(jobs, linkedJob.id)}
@@ -505,6 +529,11 @@ export default function SavedQuotesPage() {
                     >
                       ✉ Email + PDF
                     </button>
+                    {q.status === 'sent' && (
+                      <button className="btn-sm btn-outline" onClick={() => setChasingQuote(q)} title="Email them to ask how they are getting on" style={{ whiteSpace: 'nowrap' }}>
+                        ↻ Follow up
+                      </button>
+                    )}
                     {q.status === 'accepted' && !alreadyJob && (
                       <button className="btn-sm btn-gold" onClick={() => handleConvert(q)} style={{ whiteSpace: 'nowrap' }}>
                         ⬡ Convert to Job
@@ -681,6 +710,16 @@ export default function SavedQuotesPage() {
 
       {commentsQuote && (
         <QuoteCommentsModal quote={commentsQuote} onClose={() => setCommentsQuote(null)} />
+      )}
+
+      {chasingQuote && (
+        <FollowUpModal
+          quote={chasingQuote}
+          history={followUpsFor(followUps, [chasingQuote.id])}
+          canRecord={followUpsReady}
+          onClose={() => setChasingQuote(null)}
+          onSent={() => { void loadFollowUps() }}
+        />
       )}
 
       {emailingQuote && (

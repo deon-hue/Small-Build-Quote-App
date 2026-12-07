@@ -38,12 +38,17 @@ import { usageGuard } from '@/lib/usage'
 import { callerIsPortalOnly } from '@/lib/caller-role'
 import { createPortalSignInLink } from '@/lib/portal-magic-link'
 import { portalExplainerHtml, portalWhatsAppLines } from '@/lib/portal-welcome'
+import { buildFollowUpEmail } from '@/lib/quote-follow-up-email'
+import { followUpSubject } from '@/lib/quote-follow-up'
 import { BRAND, emailShell, emailPara, emailButton, emailCard, emailCallout, emailNotice, emailContact } from '@/lib/email-layout'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface NotifyClientPayload {
-  type: 'variation_sent' | 'schedule_updated' | 'quote_sent' | 'job_report' | 'contract_sent'
+  type: 'variation_sent' | 'schedule_updated' | 'quote_sent' | 'quote_followup' | 'job_report' | 'contract_sent'
+
+  // quote_followup: the quote being chased, so the follow-up can be noted against it once the email has gone (message and the quote_sent fields are shared)
+  quoteId?: string
 
   // Recipient
   clientName:   string
@@ -203,6 +208,15 @@ function buildEmailHtml(rawPayload: NotifyClientPayload, portalUrl: string): str
         emailContact(`This quotation is valid ${payload.quoteValidUntil ? `until ${payload.quoteValidUntil.replace(/[<>&]/g, '')}` : 'for 30 days'}. Please do not hesitate to contact us if you have any questions or would like to discuss anything.`, payload.companyPhone, payload.companyEmail),
       ].join('\n      '),
       footerHtml: `Kind regards · ${company}${portalUrl ? ` · ${footerLink(portalUrl, 'Client portal')}` : ''}`,
+    })
+  }
+
+  if (payload.type === 'quote_followup') {
+    return buildFollowUpEmail({
+      company, quoteRef: payload.quoteRef, jobType: payload.jobType, jobAddress: payload.jobAddress,
+      total: payload.quoteTotal != null ? money(payload.quoteTotal, !!payload.vatIncluded) : '',
+      message: payload.message || '', attached: !!rawPayload.pdfBase64, portalUrl,
+      phone: payload.companyPhone, email: payload.companyEmail,
     })
   }
 
@@ -413,6 +427,9 @@ function buildEmailSubject(payload: NotifyClientPayload): string {
     const addr = payload.jobAddress ? ` for ${clean(payload.jobAddress).split(',')[0]}` : ''
     return `${company}: Your quotation${ref}${addr}`
   }
+  if (payload.type === 'quote_followup') {
+    return followUpSubject({ companyName: payload.companyName, quoteRef: payload.quoteRef, address: payload.jobAddress })
+  }
   if (payload.type === 'variation_sent') {
     const ref = payload.variationRef ? ` (${clean(payload.variationRef)})` : ''
     return `${company}: Change order for your approval${ref}`
@@ -473,7 +490,7 @@ export async function POST(req: NextRequest) {
   // separately-branded email alongside the one built here.
   let magicPortalUrl: string | null = null
   // (the financial summary gets one too, but only for a contact: with no clientId the plain portal link is used, so an address typed into the dialog never creates an account)
-  if ((payload.type === 'quote_sent' || payload.type === 'contract_sent' || (payload.type === 'job_report' && payload.clientId)) && clientEmail) {
+  if ((payload.type === 'quote_sent' || payload.type === 'quote_followup' || payload.type === 'contract_sent' || (payload.type === 'job_report' && payload.clientId)) && clientEmail) {
     try {
       const link = await createPortalSignInLink(clientEmail, appUrl, payload.type === 'contract_sent' ? '/portal/contracts' : payload.type === 'job_report' ? '/portal' : '/portal/quotes')
       if ('error' in link) {
@@ -496,7 +513,8 @@ export async function POST(req: NextRequest) {
   }
 
   // ── 1. WhatsApp ──────────────────────────────────────────────
-  if (clientPhone && twilioSid && twilioToken && twilioFrom) {
+  // (a follow-up is an email only)
+  if (payload.type !== 'quote_followup' && clientPhone && twilioSid && twilioToken && twilioFrom) {
     try {
       // A quote's email carries a one-time magic link, so WhatsApp gets the reusable login-page
       // link instead — if both used the one-time link, whichever was opened second would fail.
@@ -547,8 +565,16 @@ export async function POST(req: NextRequest) {
     console.error('[notify-client] RESEND_API_KEY missing — email not attempted')
   }
 
+  // A follow-up is noted on the quote only once the email has really gone (with the sender's own sign-in, so row security applies)
+  let recorded = false
+  if (payload.type === 'quote_followup' && results.email && payload.quoteId) {
+    const { error } = await sb.from('quote_follow_ups').insert({ quote_id: payload.quoteId, to_email: clientEmail, message: payload.message || '', with_quote: !!payload.pdfBase64 })
+    if (error) console.error('[notify-client] follow-up not recorded:', error.message)
+    else recorded = true
+  }
+
   // Always 200 — notifications are non-fatal
-  return NextResponse.json({ sent: results })
+  return NextResponse.json({ sent: results, recorded })
 
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
