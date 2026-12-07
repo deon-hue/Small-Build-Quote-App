@@ -729,6 +729,8 @@ The sub portal home has **Share our details** (`/sub-portal/share`, `components/
 
 The lead's window has **Send a ready-written email** (`components/LeadQuickEmails.tsx`, words in `lib/lead-emails.ts`, tested): thanks, tried to reach you, arrange a visit, ask for photos, working on your quote, checking in, cannot take it on. A button opens the 'Email them' window (`SentComposer` with `initial`) filled in; nothing goes until Send. It is the same send as 'Sent to them' (recorded there; portal tick off to start), and the button shows '✓ <date>' by matching the subject. All but 'cannot take this on' count as being in touch (New moves to Contacted, chase in 3 days). The email adds the greeting and sign-off itself. No SQL. Not built: saving your own wording, WhatsApp versions.
 
+**Emails sent from a lead or contact look like the quote** (Deon, 2026-12-07: 'it should go like when we see the quote'): `buildSentEmail` uses `emailQuotePage` (`lib/email-layout.ts`): logo beside company name and details, lime rule, grey title band (the subject), For / Date / Your enquiry, the message, sign-off, charcoal footer. Built with tables for email apps. The other emails still use `emailShell`.
+
 ## Tech Stack
 - Next.js 14 App Router, TypeScript strict
 - Supabase PostgreSQL + RLS
