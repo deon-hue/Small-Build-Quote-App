@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-07T23:59:45+00:00',
+    title: 'Ready-written emails on a lead',
+    detail: 'Each lead now has buttons for the usual emails: thanks for your enquiry, we tried to reach you, arrange a visit, ask for photos, working on your quote, checking in, and we cannot take this on. You see the words and can change them before sending. A copy is kept under Sent to them, the button shows when it went, and a new lead moves to Contacted with a chase in three days.',
+  },
+  {
     at: '2026-12-07T23:59:30+00:00',
     title: 'Speak instead of typing on the enquiry form',
     detail: 'People filling in your enquiry form can tap a microphone and say what they want done and the address of the job, or type, or both. If you have the form embedded on your own website, copy the embed code again from Leads, Enquiry form, so the microphone works there.',
