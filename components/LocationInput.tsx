@@ -50,9 +50,11 @@ interface Props {
   title?: string
   /** the style the plain box had: its width and flex go on the wrapper, the rest on the box */
   style?: React.CSSProperties
+  /** rooms already on this job, offered first */
+  extra?: string[]
 }
 
-export default function LocationInput({ value, onChange, placeholder, title, style }: Props) {
+export default function LocationInput({ value, onChange, placeholder, title, style, extra }: Props) {
   const [open, setOpen] = useState(false)
   const [hi, setHi] = useState(-1)
   const [custom, setCustom] = useState<string[]>([])
@@ -64,15 +66,18 @@ export default function LocationInput({ value, onChange, placeholder, title, sty
 
   const typed = value.trim().toLowerCase()
   // the whole list when the box is empty or already holds a room from the list, otherwise only what matches what is typed
-  const showAll = typed === '' || known.has(typed) || custom.some(c => c.toLowerCase() === typed)
+  const job = (extra ?? []).filter(r => r.trim())
+  const showAll = typed === '' || known.has(typed) || custom.some(c => c.toLowerCase() === typed) || job.some(c => c.toLowerCase() === typed)
   const groups = useMemo(() => {
     const match = (r: string) => showAll || r.toLowerCase().includes(typed)
     const out: { group: string; rooms: string[] }[] = []
-    const mine = custom.filter(match)
+    const here = job.filter(match)
+    if (here.length) out.push({ group: 'On this job', rooms: here })
+    const mine = custom.filter(c => match(c) && !job.some(j => j.toLowerCase() === c.toLowerCase()))
     if (mine.length) out.push({ group: 'Used before', rooms: mine })
     for (const g of HOUSE_ROOMS) { const rooms = g.rooms.filter(match); if (rooms.length) out.push({ group: g.group, rooms }) }
     return out
-  }, [typed, showAll, custom])
+  }, [typed, showAll, custom, job.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
   const flat = groups.flatMap(g => g.rooms)
 
   function openList() {

@@ -10,9 +10,10 @@
  * lib/electrics-units.ts. Not drawn from a plan yet: counts are typed here (a later step lets Take-off points fill them in).
  */
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState, useRef } from 'react'
 import LocationInput from './LocationInput'
 import NumInput from '@/components/NumInput'
+import { roomTotals, stillTakenOff } from '@/lib/electric-points'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import {
   calculateElectrics, POINT_TYPES, POINT_BY_ID, GROUP_LABEL, ROOM_TYPES, ROOM_TYPE_BY_ID, DEFAULT_SITUATIONS, FITTING_TYPES, FITTING_BY_ID,
@@ -111,9 +112,14 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
   const planKey = JSON.stringify(planRooms ?? null)
   // rooms taken off the calculator that the plan still has points in: they are not made again (shown under Rooms with a way to put them back)
   const [droppedRooms, setDroppedRooms] = useState<string[]>(is?.droppedRooms ?? [])
+  const seenTotals = useRef<Record<string, number> | null>(null)
   useEffect(() => {
     if (!planRooms) return
-    setRooms(prev => mergePlanRooms(prev, planRooms, (n, typeId) => newRoom(typeId, 0, n), droppedRooms))
+    const totals = roomTotals(planRooms)
+    const off = stillTakenOff(droppedRooms, totals, seenTotals.current)
+    seenTotals.current = totals
+    if (off.length !== droppedRooms.length) setDroppedRooms(off)
+    setRooms(prev => mergePlanRooms(prev, planRooms, (n, typeId) => newRoom(typeId, 0, n), off))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planKey])
   // Consumer units on the plan feed their counts the same way (see mergePlanHouse)

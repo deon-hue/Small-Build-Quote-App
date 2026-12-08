@@ -45,7 +45,7 @@ import { detectRooms, roomTextFit, shapeColour, nextRoomColour, madeByWalls, roo
 import { followWalls, reanchorLabels, newUnnamedRooms, type FollowWall } from '@/lib/room-follow'
 import RoomNameCard from './components/RoomNameCard'
 import { type ElectricsSavedState } from '@/lib/electrics-units'
-import { planRoomsFromPoints, planBoardsFromPoints, electricsPlanKey, roomAtPoint, rectToPolygon, POINT_SHORT, type ElectricPoint } from '@/lib/electric-points'
+import { planRoomsFromPoints, movePointsToRoom, planBoardsFromPoints, electricsPlanKey, roomAtPoint, rectToPolygon, POINT_SHORT, type ElectricPoint } from '@/lib/electric-points'
 import PlumbingPointsPanel, { PLUMB_GROUP_COLOUR, HEAT_SOURCE_COLOUR } from './components/PlumbingPointsPanel'
 import DrainPointsPanel from './components/DrainPointsPanel'
 import { drainSymbol, DRAIN_GROUP_COLOUR } from '@/lib/drain-symbols'
@@ -840,6 +840,7 @@ export default function TakeoffPage() {
   // Electrics: the kind of point and room for the next click, and the placed point that is selected
   const [electricTypeId, setElectricTypeId] = useState('dbl-socket')
   const [electricRoom, setElectricRoom] = useState('')
+  const [electricBatch, setElectricBatch] = useState<string[]>([])   // points placed since the last Done: they can be put in a room together
   const [selectedElectricPointId, setSelectedElectricPointId] = useState<string | null>(null)
   // Plumbing & Heating: the kind of fitting (and radiator type and height) for the next click, the room it goes in when it is outside any room, and the placed fitting that is selected
   const [plumbTypeId, setPlumbTypeId] = useState('radiator')
@@ -2565,6 +2566,7 @@ export default function TakeoffPage() {
     const id = uid()
     changeElectricPoints(pts => [...pts, { id, typeId: electricTypeId, roomName: room, x: pt.x, y: pt.y, ...(activeSheetId ? { sheetId: activeSheetId } : {}), ...(activeLevelId ? { levelId: activeLevelId } : {}) }])
     setSelectedElectricPointId(id)
+    setElectricBatch(b => [...b, id])
   }
 
   function startElectricPointDrag(e: React.MouseEvent, pt: ElectricPoint) {
@@ -4513,6 +4515,14 @@ export default function TakeoffPage() {
         selectedPointId={selectedElectricPointId} onSelectPoint={setSelectedElectricPointId}
         onUpdatePoint={(id, patch) => changeElectricPoints(pts => pts.map(q => q.id === id ? { ...q, ...patch } : q))}
         onDeletePoint={id => { changeElectricPoints(pts => pts.filter(q => q.id !== id)); setSelectedElectricPointId(null); setSelectedPlumbPointId(null); setSelectedDrainPointId(null); setSelectedPlumbPipeId(null); setSelectedKitchenId(null); setSelectedSymbolId(null) }}
+        justPlaced={electricPoints.filter(q => electricBatch.includes(q.id))}
+        onMoveToRoom={(ids, room) => changeElectricPoints(pts => movePointsToRoom(pts, ids, room))}
+        onPlacedDone={room => {
+          if (room.trim()) changeElectricPoints(pts => movePointsToRoom(pts, electricBatch, room))
+          setElectricBatch([])
+          setSelectedElectricPointId(null)
+          setEditingItem(electricsItem ?? null); setPanelMode('properties')   // the panel stays, with the calculator under it
+        }}
         saved={it?.assemblyResult}
         stale={stale}
         calculatorOpen={assemblyWindowItemId === ELECTRICS_ITEM_ID}
@@ -9975,7 +9985,8 @@ export default function TakeoffPage() {
   function renderProperties() {
     const item = editingItem ?? phaseDefaults
     if (tool === 'symbol' || selectedSymbol) return renderSymbolsPanel()
-    if ((activePhase === 'Electrics' && tool === 'electric') || item?.electricsSummary) return renderElectricsPanel()
+    // (it stays after placing is stopped while the points just placed still have to be put in a room)
+    if ((activePhase === 'Electrics' && (tool === 'electric' || (!editingItem && electricPoints.some(q => electricBatch.includes(q.id))))) || item?.electricsSummary) return renderElectricsPanel()
     if ((activePhase === 'Plumbing & Heating' && (tool === 'plumb' || pipeDraw)) || item?.plumbSummary || item?.boilerSummary) return renderPlumbingPanel()
     if ((activePhase === 'Drainage & Services' && tool === 'drain') || item?.drainSummary) return renderDrainPanel()
     if ((activePhase === 'Joinery & Fixtures' && (tool === 'kitchen' || (tool === 'line' && !!kitchenDraw))) || item?.kitchenSummary) return renderKitchenPanel()

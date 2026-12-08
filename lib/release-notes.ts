@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-08T13:00:00+00:00',
+    title: 'Put the electrical points you have just placed in a room together',
+    detail: 'On Take-off, after placing points the panel shows how many you have just placed: pick the room, press Done and they all go there. Each room in the list also has Change room, which moves everything in it.',
+  },
+  {
     at: '2026-12-08T12:00:00+00:00',
     title: 'Retyping a room on the plan no longer makes extra rooms',
     detail: 'Changing a placed point’s room (electrics or plumbing) is now saved when you press Enter or leave the box, not on every letter. Part-typed rooms already in a calculator are cleared when you next open it.',
