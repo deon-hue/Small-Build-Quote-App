@@ -151,6 +151,14 @@ export interface PlumbingRoom {
   placedItems?: { id: string; typeId: string; supply?: 'us' | 'client'; name?: string; cost?: number }[]
 }
 
+/** A room made only from fittings on the plan that has none left (they were moved to another room, or deleted): it is taken away rather than left empty. `onPlan` is the lower case room names the plan has fittings in. */
+export function isLeftoverPlanRoom(r: PlumbingRoom, onPlan: string[]): boolean {
+  if (r.planName === undefined || r.planRoomId !== undefined || onPlan.includes(r.planName)) return false
+  const name = r.name.trim().toLowerCase()
+  const asMade = name === r.planName || (r.planName === 'no room' && name === 'fittings not in a named room')
+  return asMade && r.mode === 'fittings' && r.situationId === null && r.specials.length === 0 && Object.values(r.fittings).every(n => !n)
+}
+
 /** Heating pipework drawn on the Take-off plan, from the radiators and the boiler: pipe by size, elbows and tees, priced by the metre and each. Sample rates to check against your supplier and plumber. */
 export type PipeMaterial = 'copper' | 'plastic'
 export const PIPE_MATERIAL_LABEL: Record<PipeMaterial, string> = { copper: 'Copper', plastic: 'Plastic (multilayer, push-fit)' }

@@ -158,6 +158,8 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
     const n = (rm.planName ?? '').trim().toLowerCase()
     if (n) setDroppedRooms(p => (p.includes(n) ? p : [...p, n]))
   }
+  // only the taken-off rooms that still have points on the plan are worth saying (away from the plan, say them all)
+  const droppedShown = planRooms ? droppedRooms.filter(n => planRooms.some(p => p.name.trim().toLowerCase() === n)) : droppedRooms
   function putRoomBack(n: string) {
     setDroppedRooms(p => p.filter(x => x !== n))
     const pr = planRooms?.find(p => sameRoomName(p.name, n))
@@ -311,10 +313,10 @@ export default function AssemblyElectricsDemo({ onClose, onSave, labourTrades = 
             <span style={{ fontSize: 10.5, color: '#94a3b8' }}>A new room comes with its usual points — change the numbers to suit.</span>
           </div>
 
-          {droppedRooms.length > 0 && (
+          {droppedShown.length > 0 && (
             <div style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '5px 9px', marginBottom: 8 }}>
-              Taken off the calculator, so the points placed in {droppedRooms.length === 1 ? 'it are' : 'them are'} not priced:{' '}
-              {droppedRooms.map((n, i) => <span key={n}>{i > 0 && ', '}<strong style={{ textTransform: 'capitalize' }}>{n}</strong> <button type="button" onClick={() => putRoomBack(n)} style={{ background: 'none', border: 'none', color: '#0369a1', cursor: 'pointer', fontSize: 11, padding: 0, textDecoration: 'underline' }}>put back</button></span>)}
+              Taken off the calculator, so the points placed in {droppedShown.length === 1 ? 'it are' : 'them are'} not priced:{' '}
+              {droppedShown.map((n, i) => <span key={n}>{i > 0 && ', '}<strong style={{ textTransform: 'capitalize' }}>{n}</strong> <button type="button" onClick={() => putRoomBack(n)} style={{ background: 'none', border: 'none', color: '#0369a1', cursor: 'pointer', fontSize: 11, padding: 0, textDecoration: 'underline' }}>put back</button></span>)}
             </div>
           )}
 

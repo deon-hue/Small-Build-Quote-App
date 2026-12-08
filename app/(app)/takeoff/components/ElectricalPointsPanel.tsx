@@ -9,6 +9,7 @@
 
 import React from 'react'
 import AssemblyItemPanel from './AssemblyWindow'
+import CommitInput from './CommitInput'
 import { POINT_TYPES, POINT_BY_ID, GROUP_LABEL, FITTING_TYPES, type PointGroup } from '@/lib/electrics-units'
 import { POINT_SHORT, UNNAMED_ROOM, BOARD_POINTS, BOARD_BY_ID, isBoardPoint, type ElectricPoint } from '@/lib/electric-points'
 import type { CostedLine } from '@/lib/assembly-calc'
@@ -146,7 +147,8 @@ export default function ElectricalPointsPanel(p: Props) {
               {BOARD_POINTS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
               {clickable.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
-            <input list="electric-rooms" value={selected.roomName} onChange={e => p.onUpdatePoint(selected.id, { roomName: e.target.value })} placeholder="Room" style={input} />
+            <CommitInput key={selected.id} list="electric-rooms" value={selected.roomName} onCommit={v => p.onUpdatePoint(selected.id, { roomName: v })} placeholder="Room" style={input} />
+            <div style={{ fontSize: 10.5, color: 'var(--to-muted)', marginTop: -2 }}>Moves this one point only. Press Enter when you have typed the room.</div>
             {!isBoardPoint(selected.typeId) && (
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--to-text)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={!!selected.fitting}

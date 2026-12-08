@@ -415,5 +415,12 @@ export function mergePlanRooms(
     }
     if (!pr) room.fittings = room.fittings.filter(f => !f.planPointId)
   }
-  return next
+  // A room the plan made that has nothing left in it (its points were moved to another room, or deleted) goes, instead of staying as an empty room.
+  // One you added, renamed, typed a number in or set up yourself stays.
+  return next.filter(room => !(
+    room.planName !== undefined && room.planRoomId === undefined && (room.planKeys ?? []).length > 0 && sameName(room.name, room.planName)
+    && !plan.some(p => sameName(p.name.trim() || 'Room', room.planName!))
+    && (room.typed ?? []).length === 0 && room.fittings.length === 0 && room.mode === 'points' && room.situationId === null
+    && Object.values(room.points).every(n => !n)
+  ))
 }

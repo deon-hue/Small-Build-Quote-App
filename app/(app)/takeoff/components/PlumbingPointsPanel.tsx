@@ -9,6 +9,7 @@
 
 import React, { useState } from 'react'
 import AssemblyItemPanel from './AssemblyWindow'
+import CommitInput from './CommitInput'
 import PlumbProductPicker from '@/components/PlumbProductPicker'
 import { FITTING_TYPES, FITTING_BY_ID } from '@/lib/plumbing-units'
 import { PLUMB_SHORT, UNNAMED_ROOM, HEAT_SOURCE, TOWEL_RAIL_W, productCategoryFor, type PlumbPoint, type PlumbPipe } from '@/lib/plumb-points'
@@ -247,7 +248,7 @@ export default function PlumbingPointsPanel(p: Props) {
               <option value={HEAT_SOURCE}>Boiler / heat source</option>
             </select>
             <div style={{ fontSize: 11, color: 'var(--to-muted)' }}>In: <b style={{ color: 'var(--to-text)' }}>{p.roomOf(selected) || UNNAMED_ROOM}</b></div>
-            <input list="plumb-rooms" value={selected.roomName} onChange={e => p.onUpdatePoint(selected.id, { roomName: e.target.value })} placeholder="Room (used when it is not inside a room)" style={input} />
+            <CommitInput key={selected.id} list="plumb-rooms" value={selected.roomName} onCommit={v => p.onUpdatePoint(selected.id, { roomName: v })} placeholder="Room (used when it is not inside a room)" style={input} />
             {selected.typeId !== HEAT_SOURCE && (
               <>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--to-text)' }}>
