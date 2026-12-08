@@ -731,6 +731,10 @@ The lead's window has **Send a ready-written email** (`components/LeadQuickEmail
 
 **EVERY email looks like the quote** (Deon, 2026-12-07: 'all emails going out should look like this'): `emailShell` renders through `emailQuotePage` (`lib/email-layout.ts`: logo or initial beside company name and details, lime rule, grey title band, headed details, charcoal footer; tables, so email apps keep it). **A NEW email must be built with `emailShell` and sent through `withCompany(sb, ownerId, origin, html)`** (`lib/email-company.ts`, tested), which fills the company's logo, address, email, phone, website and registration numbers into the marked places; use the company OWNER's id (`get_effective_owner_id`). Only the portal sign-in code has no company (it is from BuildOS Pro). Emails from a lead or contact use `buildSentEmail` (adds For / Date / Your enquiry).
 
+## A point's room name is saved when typing is finished (electrics and plumbing)
+
+Deon, 2026-12-08: retyping a placed point's room left rooms called 'Living Roo', 'Living Ro'… in the calculator. Cause: the panel's room box saved on every letter, and the calculator (mounted hidden behind its card) makes a room for each name the plan has and never took it away. Now the box is `takeoff/components/CommitInput.tsx` (Enter, leaving it, or it going away), and a room the plan made that has nothing left in it is removed (`mergePlanRooms`; `isLeftoverPlanRoom`), so rooms already saved that way clear when the calculator is next opened. Rooms added, renamed or typed in by hand stay. **Never save a name something else is built from on each keystroke.** Tested: `__tests__/plan-room-names.test.ts`.
+
 ## Tech Stack
 - Next.js 14 App Router, TypeScript strict
 - Supabase PostgreSQL + RLS

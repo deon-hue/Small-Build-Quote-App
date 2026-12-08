@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-08T12:00:00+00:00',
+    title: 'Retyping a room on the plan no longer makes extra rooms',
+    detail: 'Changing a placed point’s room (electrics or plumbing) is now saved when you press Enter or leave the box, not on every letter. Part-typed rooms already in a calculator are cleared when you next open it.',
+  },
+  {
     at: '2026-12-07T23:59:55+00:00',
     title: 'Every email now looks like your quote',
     detail: 'Quotes, follow-ups, contracts, change orders, site visits, portal invitations, orders, price requests and the rest now go out with your logo beside your company name and details, the green line, a title band and the dark footer. The portal sign-in code has the same layout without company details. The details come from Company Setup.',

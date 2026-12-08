@@ -15,7 +15,7 @@ import NumInput from '@/components/NumInput'
 import { useCalcState } from '@/components/calc-state'
 import { costLayer, type AssemblyLayerDef, type CostedLine } from '@/lib/assembly-calc'
 import {
-  calculatePlumbing, FITTING_TYPES, GROUP_LABEL, ROOM_TYPES, ROOM_TYPE_BY_ID, DEFAULT_SITUATIONS, SPECIAL_TYPES, WHOLE_HOUSE_ITEMS,
+  calculatePlumbing, isLeftoverPlanRoom, FITTING_TYPES, GROUP_LABEL, ROOM_TYPES, ROOM_TYPE_BY_ID, DEFAULT_SITUATIONS, SPECIAL_TYPES, WHOLE_HOUSE_ITEMS,
   type PlumbingRoom, type PlumbingSpecial, type Situation, type FittingGroup, type PlumbingResult,
   PIPE_MATERIAL_LABEL, PIPE_SIZE_LIST, DEFAULT_PIPE_RATES, DEFAULT_PIPE_LABOUR_PER_M, DEFAULT_JOINT_LABOUR, type PipeMaterial,
 } from '@/lib/plumbing-units'
@@ -158,11 +158,14 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
         for (const [t, old] of Object.entries(r.placedCounts)) if ((fit[t] ?? 0) === old) delete fit[t]
         r.fittings = fit; r.placedCounts = {}; r.radiators = []; r.towelRails = []; r.placedItems = []; changed = true
       }
-      return changed ? next : prev
+      const onPlan = placed.map(pr => pr.name.trim().toLowerCase())
+      const kept = next.filter(r => !isLeftoverPlanRoom(r, onPlan))
+      return changed || kept.length !== next.length ? kept : prev
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placedKey, roomsKey, droppedKey])
 
+  const droppedShown = placed ? droppedRooms.filter(n => placed.some(p => p.name.trim().toLowerCase() === n)) : droppedRooms
   function updateRoom(id: string, patch: Partial<PlumbingRoom>) { setRooms(p => p.map(r => r.id === id ? { ...r, ...patch } : r)) }
   function setCount(roomId: string, fid: string, n: number) { setRooms(p => p.map(r => r.id === roomId ? { ...r, fittings: { ...r.fittings, [fid]: Math.max(0, n) } } : r)) }
   function removeFitting(roomId: string, fid: string) { setRooms(p => p.map(r => { if (r.id !== roomId) return r; const f = { ...r.fittings }; delete f[fid]; return { ...r, fittings: f } })) }
@@ -304,10 +307,10 @@ export default function AssemblyPlumbingDemo({ onClose, onSave, labourTrades = [
             <span style={{ fontSize: 10.5, color: '#94a3b8' }}>A new room comes with its usual fittings — change the numbers to suit.</span>
           </div>
 
-          {droppedRooms.length > 0 && (
+          {droppedShown.length > 0 && (
             <div style={{ fontSize: 11, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '5px 9px', marginBottom: 8 }}>
-              Taken off the calculator, so the fittings placed in {droppedRooms.length === 1 ? 'it are' : 'them are'} not priced:{' '}
-              {droppedRooms.map((n, i) => <span key={n}>{i > 0 && ', '}<strong style={{ textTransform: 'capitalize' }}>{n}</strong> <button type="button" onClick={() => setDroppedRooms(p => p.filter(x => x !== n))} style={{ background: 'none', border: 'none', color: '#0369a1', cursor: 'pointer', fontSize: 11, padding: 0, textDecoration: 'underline' }}>put back</button></span>)}
+              Taken off the calculator, so the fittings placed in {droppedShown.length === 1 ? 'it are' : 'them are'} not priced:{' '}
+              {droppedShown.map((n, i) => <span key={n}>{i > 0 && ', '}<strong style={{ textTransform: 'capitalize' }}>{n}</strong> <button type="button" onClick={() => setDroppedRooms(p => p.filter(x => x !== n))} style={{ background: 'none', border: 'none', color: '#0369a1', cursor: 'pointer', fontSize: 11, padding: 0, textDecoration: 'underline' }}>put back</button></span>)}
             </div>
           )}
 
