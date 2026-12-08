@@ -735,6 +735,10 @@ The lead's window has **Send a ready-written email** (`components/LeadQuickEmail
 
 Deon, 2026-12-08: retyping a placed point's room left rooms called 'Living Roo', 'Living Ro'… in the calculator. Cause: the panel's room box saved on every letter, and the calculator (mounted hidden behind its card) makes a room for each name the plan has and never took it away. Now the box is `takeoff/components/CommitInput.tsx` (Enter, leaving it, or it going away), and a room the plan made that has nothing left in it is removed (`mergePlanRooms`; `isLeftoverPlanRoom`), so rooms already saved that way clear when the calculator is next opened. Rooms added, renamed or typed in by hand stay. **Never save a name something else is built from on each keystroke.** Tested: `__tests__/plan-room-names.test.ts`.
 
+## Putting placed electrical points in a room together
+
+Deon, 2026-12-08: he places a batch, picks the room and presses Done, expecting ALL of them to go there (the Selected point box moves only one). The Electrics panel now shows 'N points just placed' with the room list (`electricBatch` in Take-off, kept until Done; the panel stays after placing is stopped) and every room under 'Placed so far' has **Change room**, which moves all its points (`movePointsToRoom` keeps an existing room's spelling). A room taken off the calculator comes back when points are put in it again and is forgotten once it has none (`stillTakenOff`). Electrics only: plumbing is unchanged. Tested: `__tests__/points-just-placed.test.tsx` and on the Take-off screen with a stand-in context.
+
 ## Tech Stack
 - Next.js 14 App Router, TypeScript strict
 - Supabase PostgreSQL + RLS

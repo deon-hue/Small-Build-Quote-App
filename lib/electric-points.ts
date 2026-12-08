@@ -77,6 +77,29 @@ export function planRoomsFromPoints(points: ElectricPoint[]): PlanRoomLike[] {
   return rooms
 }
 
+/** Puts these points in a room. A room already used on the plan keeps its spelling, so "kitchen" and "Kitchen" never become two. A blank room changes nothing. */
+export function movePointsToRoom(points: ElectricPoint[], ids: string[], room: string): ElectricPoint[] {
+  const typed = room.trim()
+  if (!typed) return points
+  const moving = new Set(ids)
+  const same = points.find(p => !moving.has(p.id) && p.roomName.trim().toLowerCase() === typed.toLowerCase())
+  const name = same ? same.roomName.trim() : typed
+  return points.map(p => (moving.has(p.id) && p.roomName !== name ? { ...p, roomName: name } : p))
+}
+
+/**
+ * Which rooms taken off the calculator are still to be left off, after the plan changes: one with no points left is forgotten, and one that has had points put in it since
+ * (`before` = the counts last seen; null when the calculator has only just opened) is wanted again.
+ */
+export function stillTakenOff(dropped: string[], now: Record<string, number>, before: Record<string, number> | null): string[] {
+  return dropped.filter(n => (now[n] ?? 0) > 0 && (before === null || now[n] <= (before[n] ?? 0)))
+}
+
+/** How many points the plan has in each room, by lower case name. */
+export function roomTotals(rooms: PlanRoomLike[]): Record<string, number> {
+  return Object.fromEntries(rooms.map(r => [r.name.trim().toLowerCase(), Object.values(r.counts).reduce((a, b) => a + b, 0)]))
+}
+
 /** Whether a point is inside a polygon (ray casting). */
 export function pointInPolygon(pt: { x: number; y: number }, poly: { x: number; y: number }[]): boolean {
   if (poly.length < 3) return false

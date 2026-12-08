@@ -7,9 +7,10 @@
  * The points themselves live on the "Electrical installation" Take-off item (so they save with the project); this component only shows and edits them.
  */
 
-import React from 'react'
+import React, { useState } from 'react'
 import AssemblyItemPanel from './AssemblyWindow'
 import CommitInput from './CommitInput'
+import LocationInput from '@/components/LocationInput'
 import { POINT_TYPES, POINT_BY_ID, GROUP_LABEL, FITTING_TYPES, type PointGroup } from '@/lib/electrics-units'
 import { POINT_SHORT, UNNAMED_ROOM, BOARD_POINTS, BOARD_BY_ID, isBoardPoint, type ElectricPoint } from '@/lib/electric-points'
 import type { CostedLine } from '@/lib/assembly-calc'
@@ -35,6 +36,12 @@ interface Props {
   onSelectPoint: (id: string | null) => void
   onUpdatePoint: (id: string, patch: Partial<ElectricPoint>) => void
   onDeletePoint: (id: string) => void
+  /** the points placed since the last Done, so they can all be put in a room together */
+  justPlaced: ElectricPoint[]
+  /** puts these points in a room (a blank room leaves them where they are) */
+  onMoveToRoom: (ids: string[], room: string) => void
+  /** finished with the points just placed */
+  onPlacedDone: (room: string) => void
   /** the calculator's saved result, once Save & Price has been used */
   saved?: { lines: CostedLine[]; location?: string }
   /** the points on the plan have changed since the calculator was last saved */
@@ -56,6 +63,13 @@ export default function ElectricalPointsPanel(p: Props) {
     p.points.reduce((m, pt) => { const k = pt.roomName.trim() || UNNAMED_ROOM; m.set(k, [...(m.get(k) ?? []), pt]); return m }, new Map<string, ElectricPoint[]>()),
   )
   const clickable = POINT_TYPES.filter(t => t.unit === 'nr' && !t.retired)
+  // the room for the points just placed: what has been picked, or the room they are all in already
+  const [picked, setPicked] = useState<string | null>(null)
+  const placedRooms = Array.from(new Set(p.justPlaced.map(q => q.roomName.trim())))
+  const batchRoom = picked ?? (placedRooms.length === 1 ? placedRooms[0] : '')
+  const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null)
+  const countWords = (pts: ElectricPoint[]) => Array.from(pts.reduce((m, pt) => m.set(pt.typeId, (m.get(pt.typeId) ?? 0) + 1), new Map<string, number>()))
+    .map(([tid, n]) => `${n} × ${pointName(tid)}`).join(', ')
 
   return (
     <div style={{ padding: 12 }}>
@@ -69,6 +83,19 @@ export default function ElectricalPointsPanel(p: Props) {
           border: `1px solid ${p.placing ? '#16a34a' : 'var(--to-border)'}`, background: p.placing ? '#16a34a' : 'var(--to-alt)', color: p.placing ? '#fff' : 'var(--to-text)' }}>
         {p.placing ? '● Placing — click the plan (press again to stop)' : '⚡ Start placing points'}
       </button>
+
+      {p.justPlaced.length > 0 && (
+        <div data-just-placed style={{ ...box, borderColor: '#16a34a', borderWidth: 2 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--to-textb)' }}>{p.justPlaced.length} point{p.justPlaced.length === 1 ? '' : 's'} just placed</div>
+          <div style={{ fontSize: 10.5, color: 'var(--to-muted)', lineHeight: 1.5, marginBottom: 7 }}>{countWords(p.justPlaced)}</div>
+          <div style={label}>Which room are they in?</div>
+          <LocationInput value={batchRoom} onChange={setPicked} extra={p.roomSuggestions} placeholder="Pick or type a room" style={{ ...input, width: '100%' }} />
+          <button type="button" onClick={() => { p.onPlacedDone(batchRoom); setPicked(null) }}
+            style={{ width: '100%', marginTop: 7, padding: '8px 10px', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', border: '1px solid #15803d', background: '#16a34a', color: '#fff' }}>
+            {batchRoom.trim() ? `✓ Done: ${p.justPlaced.length === 1 ? 'it is' : `all ${p.justPlaced.length} are`} in ${batchRoom.trim()}` : '✓ Done: leave them with no room'}
+          </button>
+        </div>
+      )}
 
       <div style={box}>
         <div style={label}>Kind of point</div>
@@ -123,16 +150,33 @@ export default function ElectricalPointsPanel(p: Props) {
         <div style={label}>Placed so far — {p.points.length} point{p.points.length === 1 ? '' : 's'} in {rooms.length} room{rooms.length === 1 ? '' : 's'}</div>
         {rooms.length === 0 && <div style={{ fontSize: 11.5, color: 'var(--to-muted)' }}>None yet.</div>}
         {rooms.map(([name, pts]) => {
-          const counts = pts.reduce((m, pt) => m.set(pt.typeId, (m.get(pt.typeId) ?? 0) + 1), new Map<string, number>())
+          if (renaming?.from === name) {
+            return (
+              <div key={name} style={{ padding: '6px 0', borderBottom: '1px solid var(--to-blt, var(--to-border))' }}>
+                <div style={{ fontSize: 11, color: 'var(--to-muted)', marginBottom: 4 }}>Move all {pts.length} from <strong>{name}</strong> to:</div>
+                <LocationInput value={renaming.to} onChange={to => setRenaming({ from: name, to })} extra={p.roomSuggestions} placeholder="Pick or type a room" style={{ ...input, width: '100%' }} />
+                <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <button type="button" onClick={() => { p.onMoveToRoom(pts.map(q => q.id), renaming.to); setRenaming(null) }}
+                    style={{ flex: 1, padding: 6, fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: 'pointer', border: '1px solid #15803d', background: '#16a34a', color: '#fff', fontFamily: 'inherit' }}>Move them</button>
+                  <button type="button" onClick={() => setRenaming(null)}
+                    style={{ flex: 1, padding: 6, fontSize: 12, borderRadius: 5, cursor: 'pointer', border: '1px solid var(--to-border)', background: 'transparent', color: 'var(--to-text)', fontFamily: 'inherit' }}>Cancel</button>
+                </div>
+              </div>
+            )
+          }
           return (
             <div key={name} onClick={() => p.onRoomName(name === UNNAMED_ROOM ? '' : name)} title="Use this room for the next points"
               style={{ padding: '5px 0', borderBottom: '1px solid var(--to-blt, var(--to-border))', cursor: 'pointer' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: 'var(--to-textb)' }}>
-                <span>{name}</span><span style={{ fontFamily: 'monospace' }}>{pts.length}</span>
+                <span>{name}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button type="button" title="Move everything in this room to another room, or give it another name"
+                    onClick={e => { e.stopPropagation(); setRenaming({ from: name, to: name === UNNAMED_ROOM ? '' : name }) }}
+                    style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 4, cursor: 'pointer', border: '1px solid var(--to-border)', background: 'transparent', color: 'var(--to-text)', fontFamily: 'inherit' }}>Change room</button>
+                  <span style={{ fontFamily: 'monospace' }}>{pts.length}</span>
+                </span>
               </div>
-              <div style={{ fontSize: 10.5, color: 'var(--to-muted)', lineHeight: 1.5 }}>
-                {Array.from(counts).map(([tid, n]) => `${n} × ${pointName(tid)}`).join(', ')}
-              </div>
+              <div style={{ fontSize: 10.5, color: 'var(--to-muted)', lineHeight: 1.5 }}>{countWords(pts)}</div>
             </div>
           )
         })}
