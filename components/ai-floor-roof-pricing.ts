@@ -11,11 +11,12 @@ import { JOINERY_AI_SET } from '@/lib/joinery-ai'
 import { priceJoineryOne } from '@/components/ai-joinery-pricing'
 import { STRUCTURAL_AI_SET } from '@/lib/structural-ai'
 import { priceStructuralOne } from '@/components/ai-structural-pricing'
+import { priceSiteOne, SITE_AI_SET } from '@/components/ai-site-pricing'
 import { priceCalculatorHeadless } from '@/components/ai-headless-pricing'
 import type { PricedCalc } from '@/components/ai-drainage-pricing'
 
 /** every calculator line priced by mounting the calculator itself: the floors and roofs, and (the same way) the Joinery & Fixtures and the Windows and Doors calculators */
-export const FLOOR_ROOF_AI_IDS: ReadonlySet<string> = new Set<string>([...FLOOR_ROOF_ONLY_IDS, ...JOINERY_AI_SET, ...STRUCTURAL_AI_SET])
+export const FLOOR_ROOF_AI_IDS: ReadonlySet<string> = new Set<string>([...FLOOR_ROOF_ONLY_IDS, ...JOINERY_AI_SET, ...STRUCTURAL_AI_SET, ...SITE_AI_SET])
 
 const FLOOR_NS: Record<string, string> = {
   'fs-screeded-floor': 'AssemblyScreedFloorDemo',
@@ -118,7 +119,7 @@ export async function priceFloorRoofPhases(
     const calcSub = boSubPhases.filter(s => s.name === sp.phase).find(s => s.canonical_id && BUILT_ASSEMBLY_CANONICAL_IDS.has(s.canonical_id))
     const id = calcSub?.canonical_id
     if (!id || !FLOOR_ROOF_AI_IDS.has(id)) continue
-    out.set(sp, await (JOINERY_AI_SET.has(id) ? priceJoineryOne(id, sp.calc, labourTrades) : STRUCTURAL_AI_SET.has(id) ? priceStructuralOne(id, sp.calc, labourTrades) : priceOne(id, sp.calc, labourTrades)).catch(() => null))
+    out.set(sp, await (JOINERY_AI_SET.has(id) ? priceJoineryOne(id, sp.calc, labourTrades) : STRUCTURAL_AI_SET.has(id) ? priceStructuralOne(id, sp.calc, labourTrades) : SITE_AI_SET.has(id) ? priceSiteOne(id, sp.calc, labourTrades) : priceOne(id, sp.calc, labourTrades)).catch(() => null))
   }
   return out
 }

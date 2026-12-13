@@ -21,6 +21,7 @@ import { solidBrickPromptGuide } from '@/lib/solid-brick-ai'
 import { floorRoofPromptGuide } from '@/lib/floor-roof-ai'
 import { joineryPromptGuide } from '@/lib/joinery-ai'
 import { structuralPromptGuide } from '@/lib/structural-ai'
+import { sitePromptGuide } from '@/lib/site-setup-ai'
 import { oldPhasesToHide, redirectOldPhases } from '@/lib/ai-calc-first'
 import { isRetiredSubPhase } from '@/lib/retired-subphases'
 
@@ -39,6 +40,7 @@ const CALC_OBJECT_ASK_IDS = new Set([
   'roof-structure', 'roof-covering', 'roof-rainwater', 'roof-fascia-soffit', 'roof-flat',
   'join-skirting-rooms', 'join-flooring-rooms', 'join-stairs-calc', 'join-kitchen-fit', 'join-furniture-calc', 'join-secondfix-calc', 'wd-windows', 'wd-doors',
   'ew-timber-frame-brick', 'sf-openings-calc',
+  'site-scaffold-calc', 'site-setup-calc',
 ])
 import { ESTIMATOR_PHASE_DEFAULTS } from '@/lib/estimatorDefaults'
 
@@ -342,6 +344,7 @@ Rules:
   - ${floorRoofPromptGuide()}
   - ${joineryPromptGuide()}
   - ${structuralPromptGuide()}
+  - ${sitePromptGuide()}
 - "extraTasks" should ONLY be used for work genuinely outside the standard library; include all fields:
   { "name": "...", "description": "...", "measurementType": "quantity|area|linear|volume", "unit": "...", "labourRate": 0, "materialsRate": 0, "plantRate": 0, "subRate": 0, "otherRate": 0, "wastePercent": 0 }
 - Select enough tasks to fully represent each phase — don't under-select

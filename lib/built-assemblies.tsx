@@ -53,6 +53,8 @@ import AssemblyKitchenFitDemo from '@/components/AssemblyKitchenFitDemo'
 import AssemblyFurnitureDemo from '@/components/AssemblyFurnitureDemo'
 import AssemblySecondFixDemo from '@/components/AssemblySecondFixDemo'
 import AssemblyStructuralOpeningsDemo from '@/components/AssemblyStructuralOpeningsDemo'
+import AssemblyScaffoldDemo from '@/components/AssemblyScaffoldDemo'
+import AssemblySiteSetupDemo from '@/components/AssemblySiteSetupDemo'
 import AssemblySteelworkDemo from '@/components/AssemblySteelworkDemo'
 import AssemblyPipeworkDemo from '@/components/AssemblyPipeworkDemo'
 import AssemblyDrainageDemo from '@/components/AssemblyDrainageDemo'
@@ -83,7 +85,7 @@ import type { PlanRoomInfo } from '@/lib/rooms-from-walls'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import type { CalcSize } from '@/lib/calc-size'
 
-export type AssemblyIcon = 'stud-wall' | 'metal-stud-wall' | 'block-wall' | 'cavity-wall' | 'timber-frame-wall' | 'dwarf-wall' | 'sleeper-wall' | 'flat-roof' | 'parapet-wall' | 'roof-covering' | 'gutters' | 'rooflights' | 'fascia-soffit' | 'strip-foundation' | 'raft-foundation' | 'pad-foundation' | 'piled-foundation' | 'underpinning' | 'electrics' | 'decoration' | 'plaster-rooms' | 'render' | 'render-hackoff' | 'wall-insulation' | 'screed-floor' | 'floor-overlay' | 'concrete-slab' | 'block-beam' | 'timber-floor' | 'insulated-concrete' | 'plumbing' | 'heating' | 'ufh' | 'pipework' | 'drainage' | 'drain-chambers' | 'soakaway' | 'services' | 'wall-removal' | 'strip-out' | 'waste-skips' | 'external-demo' | 'tile-floor' | 'tile-wall' | 'tile-prep' | 'tile-ufh' | 'windows-doors' | 'skirting' | 'flooring' | 'stairs' | 'kitchen-fit' | 'furniture' | 'second-fix' | 'struct-opening' | 'steel-member'
+export type AssemblyIcon = 'stud-wall' | 'metal-stud-wall' | 'block-wall' | 'cavity-wall' | 'timber-frame-wall' | 'dwarf-wall' | 'sleeper-wall' | 'flat-roof' | 'parapet-wall' | 'roof-covering' | 'gutters' | 'rooflights' | 'fascia-soffit' | 'strip-foundation' | 'raft-foundation' | 'pad-foundation' | 'piled-foundation' | 'underpinning' | 'electrics' | 'decoration' | 'plaster-rooms' | 'render' | 'render-hackoff' | 'wall-insulation' | 'screed-floor' | 'floor-overlay' | 'concrete-slab' | 'block-beam' | 'timber-floor' | 'insulated-concrete' | 'plumbing' | 'heating' | 'ufh' | 'pipework' | 'drainage' | 'drain-chambers' | 'soakaway' | 'services' | 'wall-removal' | 'strip-out' | 'waste-skips' | 'external-demo' | 'tile-floor' | 'tile-wall' | 'tile-prep' | 'tile-ufh' | 'windows-doors' | 'skirting' | 'flooring' | 'stairs' | 'kitchen-fit' | 'furniture' | 'second-fix' | 'struct-opening' | 'steel-member' | 'scaffold' | 'site-setup'
 
 /** Fired when a calculator's "Save & Price" is used from inside a real quote — absent in
  * the Back Office preview context, which has no quote to save into. */
@@ -212,6 +214,8 @@ const RAW_BUILT_ASSEMBLIES: Record<string, BuiltAssemblyEntry> = {
   'wd-schedule': { icon: 'windows-doors', render: opts => <AssemblyWindowsDoorsDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} planOpenings={opts?.planOpenings} /> },
   'join-secondfix-calc': { icon: 'second-fix', render: opts => <AssemblySecondFixDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'sf-steel-calc': { icon: 'steel-member', render: opts => <AssemblySteelworkDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalLengthMm={opts?.externalLengthMm} /> },
+  'site-scaffold-calc': { icon: 'scaffold', render: opts => <AssemblyScaffoldDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
+  'site-setup-calc': { icon: 'site-setup', render: opts => <AssemblySiteSetupDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'sf-openings-calc': { icon: 'struct-opening', render: opts => <AssemblyStructuralOpeningsDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalLengthMm={opts?.externalLengthMm} planOpenings={opts?.structPlan} /> },
   'join-furniture-calc': { icon: 'furniture', render: opts => <AssemblyFurnitureDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'join-kitchen-fit': { icon: 'kitchen-fit', render: opts => <AssemblyKitchenFitDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} kitchenPlan={opts?.kitchenPlan} /> },
@@ -369,6 +373,25 @@ export function AssemblyIconGlyph({ icon, size = 24 }: { icon: AssemblyIcon; siz
           <rect x="3" y="11" width="18" height="3" fill="#bfdbfe" stroke="#1d4ed8" strokeWidth="1.3" />
           <rect x="9" y="14" width="6" height="6" fill="#93c5fd" stroke="#1d4ed8" strokeWidth="1.3" />
           <rect x="6" y="20" width="12" height="2" fill="#d6d3d1" stroke="#78716c" strokeWidth="1" />
+        </svg>
+      )
+    case 'scaffold':
+      // two standards, two lifts of boards and a brace
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M6 3V22M18 3V22" stroke="#64748b" strokeWidth="1.6" />
+          <path d="M3 8H21M3 15H21" stroke="#d97706" strokeWidth="2.2" />
+          <path d="M6 15L18 8M6 22L18 15" stroke="#64748b" strokeWidth="1.2" />
+        </svg>
+      )
+    case 'site-setup':
+      // a length of hoarding with a gate
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2" y="8" width="20" height="12" fill="#fef3c7" stroke="#b45309" strokeWidth="1.3" />
+          <path d="M7 8V20M17 8V20" stroke="#b45309" strokeWidth="1.1" />
+          <rect x="9.5" y="11" width="5" height="9" fill="#ffffff" stroke="#b45309" strokeWidth="1.1" />
+          <path d="M2 4H22" stroke="#64748b" strokeWidth="1.2" strokeDasharray="3 2" />
         </svg>
       )
     case 'struct-opening':

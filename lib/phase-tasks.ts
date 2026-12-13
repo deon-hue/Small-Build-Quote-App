@@ -1664,6 +1664,9 @@ const dwarfWallSubphases: PhaseSubphase[] = [
 
 // ── Site Setup subphases ───────────────────────────────────────────────────────
 const siteSetupSubphases: PhaseSubphase[] = [
+  // the two calculators; they replace the older flat lines below for new work (lib/ai-calc-first.ts)
+  { id: 'site-scaffold-calc', phase: 'Site Setup', name: 'Scaffolding (by scaffold)', markupPct: 20, tasks: [] },
+  { id: 'site-setup-calc', phase: 'Site Setup', name: 'Site Setup (by job)', markupPct: 20, tasks: [] },
   {
     id: 'site_scaffold', phase: 'Site Setup', name: 'Scaffolding', markupPct: 20,
     tasks: [

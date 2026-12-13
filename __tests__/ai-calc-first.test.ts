@@ -20,8 +20,10 @@ for (const [old, targets] of Object.entries(OLD_TO_CALC)) {
 }
 // things with NO calculator are never hidden
 t('deco-floor-finishes is replaced by the flooring calculator', OLD_TO_CALC['deco-floor-finishes']?.[0] === 'join-flooring-rooms')
-for (const keep of ['plaster-ceiling', 'sf-timber-frame', 'sf-masonry', 'roof-flashings', 'drain-above-ground', 'drain-cap-off', 'plumb-boiler-heating', 'deco-specialist', 'deco-external', 'iw-party-wall', 'site_scaffold'])
+for (const keep of ['plaster-ceiling', 'sf-timber-frame', 'sf-masonry', 'roof-flashings', 'drain-above-ground', 'drain-cap-off', 'plumb-boiler-heating', 'deco-specialist', 'deco-external', 'iw-party-wall', 'site_disposal_waste'])
   t(`${keep} has no calculator, so it is not redirected`, !(keep in OLD_TO_CALC))
+t('the old scaffold line is replaced by the scaffolding calculator', OLD_TO_CALC['site_scaffold']?.[0] === 'site-scaffold-calc')
+t('old hoarding, welfare and access are all the one site setup calculator', ['site_hoarding', 'site_welfare', 'site_access'].every(o => OLD_TO_CALC[o]?.join() === 'site-setup-calc'))
 
 const sub = (name: string, canonical_id: string) => ({ name, canonical_id })
 const full = [
