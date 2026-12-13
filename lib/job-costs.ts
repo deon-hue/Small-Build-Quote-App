@@ -94,6 +94,21 @@ export async function deleteJobCost(sb: SupabaseClient, id: string): Promise<voi
   await sb.from('job_costs').delete().eq('id', id)
 }
 
+/** Every job cost, only what is needed to spot a double-up (in pages: the database hands out 1000 at a time). */
+export async function fetchAllCostFacts(sb: SupabaseClient, userId: string): Promise<{ id: string; documentId?: string; billId?: string; jobId?: string; supplier: string; docNumber: string; docDate: string; grossAmount: number }[]> {
+  const rows: Record<string, unknown>[] = []
+  for (let from = 0; from < 10000; from += 1000) {
+    const { data } = await sb.from('job_costs').select('id, document_id, bill_id, job_id, supplier, doc_number, doc_date, gross_amount')
+      .eq('user_id', userId).order('created_at', { ascending: false }).range(from, from + 999)
+    rows.push(...(data ?? []))
+    if ((data?.length ?? 0) < 1000) break
+  }
+  return rows.map(r => ({
+    id: r.id as string, documentId: (r.document_id as string) || undefined, billId: (r.bill_id as string) || undefined, jobId: (r.job_id as string) || undefined,
+    supplier: (r.supplier as string) ?? '', docNumber: (r.doc_number as string) ?? '', docDate: (r.doc_date as string) || '', grossAmount: Number(r.gross_amount) || 0,
+  }))
+}
+
 // ── Documents ─────────────────────────────────────────────────────────────────
 export async function insertJobDocument(sb: SupabaseClient, userId: string, doc: {
   jobId: string; quoteId?: string; fileName: string; storagePath: string; mimeType: string; fileSize: number;
