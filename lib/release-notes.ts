@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T19:30:00+00:00',
+    title: 'A quote from a template takes the template name as its job type',
+    detail: 'A quote made from your own template now shows that name under Job Type, not Rear Extension. The extra kind of job box has gone from Job Templates. Jobs with your own job type also show it correctly when you edit them.',
+  },
+  {
     at: '2026-12-13T18:30:00+00:00',
     title: 'Job Templates show only what is in them',
     detail: 'A template now lists only the phases it uses, with + Add phases to put more in. A new template starts empty. Changes save themselves. Fixed: clicking a part-ticked main phase box ticked everything under it instead of taking it out.',
