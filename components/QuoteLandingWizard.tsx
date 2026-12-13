@@ -7,14 +7,14 @@
  */
 
 import { useEffect, useState } from 'react'
-import { JOB_TYPES } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { fetchQuoteTemplates, type QuoteTemplate } from '@/lib/quote-templates'
+import TemplateOptions from '@/components/TemplateOptions'
 
 export type QuoteCreationMode = 'takeoff' | 'ai' | 'manual' | 'quick'
 
 interface Props {
-  /** for a manual quote: the job type, and the template's id when one of "My templates" was picked */
+  /** for a quote from a template: the template's kind of job and its id; neither for a blank quote */
   onSelect: (mode: QuoteCreationMode, jobType?: string, templateId?: string) => void
 }
 
@@ -55,16 +55,16 @@ const ctaBtn = (bg: string, text: string): React.CSSProperties => ({
 })
 
 export default function QuoteLandingWizard({ onSelect }: Props) {
-  const [jobType, setJobType] = useState('Rear Extension')
+  const [picked, setPicked] = useState('')   // a template's id, 'blank', or nothing chosen yet
   const [hovered, setHovered] = useState<QuoteCreationMode | null>(null)
-  // "My templates" from Back Office > Job Templates; none (or the table not there yet) just means the list is the job types as before
-  const [templates, setTemplates] = useState<QuoteTemplate[]>([])
-  useEffect(() => { fetchQuoteTemplates(createClient()).then(r => setTemplates(r.templates)).catch(() => {}) }, [])
+  // the company's own templates, from Back Office > Job Templates (null while they are being fetched)
+  const [templates, setTemplates] = useState<QuoteTemplate[] | null>(null)
+  useEffect(() => { fetchQuoteTemplates(createClient()).then(r => setTemplates(r.templates)).catch(() => setTemplates([])) }, [])
   function choose(mode: QuoteCreationMode) {
     if (mode !== 'manual') return onSelect(mode)
-    const t = jobType.startsWith('tpl:') ? templates.find(x => x.id === jobType.slice(4)) : undefined
+    if (picked === 'blank') return onSelect('manual')
+    const t = templates?.find(x => x.id === picked)
     if (t) onSelect('manual', t.baseJobType, t.id)
-    else onSelect('manual', jobType)
   }
 
   const CARDS: Array<{
@@ -131,21 +131,21 @@ export default function QuoteLandingWizard({ onSelect }: Props) {
       mode:   'manual',
       icon:   '✏️',
       iconBg: '#f0fdf4',
-      title:  'Manual Quote',
-      tagline:'Build a quote manually using predefined job templates.',
+      title:  'Quote from Template',
+      tagline:'Start from one of your own job templates, then change what you like.',
       when: [
-        'You want full control over the quote',
-        'The project is simple or non-standard',
+        'The job is like one you have a template for',
+        'You want to choose and price the items yourself',
         'No takeoff or scope exists',
       ],
       does: [
-        'Ask for the job type',
-        'Load default phases and sub-phases',
-        'Load default tasks from Back Office',
+        'Load the phases and sub-phases in the template',
+        'Bring their tasks, prices and calculators from Back Office',
         'Allow manual editing of all items',
+        'Or start with a blank quote',
       ],
       best:       'Quick quotes and bespoke projects.',
-      ctaLabel:   'Create Manual Quote',
+      ctaLabel:   'Create Quote From Template',
       ctaColor:   '#16a34a',
       ctaTextColor: '#fff',
       borderHover: '#86efac',
@@ -214,29 +214,28 @@ export default function QuoteLandingWizard({ onSelect }: Props) {
               <strong style={{ color: '#1e293b' }}>Best for:</strong> {c.best}
             </div>
 
-            {/* Job type picker for manual */}
+            {/* Which template (or a blank quote) */}
             {c.mode === 'manual' && (
               <div style={{ marginTop: 14 }}>
                 <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b', display: 'block', marginBottom: 5 }}>
-                  Job Type
+                  Job template
                 </label>
                 <select
-                  value={jobType}
-                  onChange={e => setJobType(e.target.value)}
+                  aria-label="Job template"
+                  value={picked}
+                  onChange={e => setPicked(e.target.value)}
                   onClick={e => e.stopPropagation()}
+                  disabled={templates === null}
                   style={{ width: '100%', padding: '8px 10px', border: '1.5px solid #e2e8f0', borderRadius: 7, fontSize: 13, outline: 'none' }}
                 >
-                  {templates.length > 0 && (
-                    <optgroup label="My templates">
-                      {templates.map(t => <option key={t.id} value={'tpl:' + t.id}>{t.name}</option>)}
-                    </optgroup>
-                  )}
-                  <optgroup label={templates.length ? 'Other job types' : 'Job types'}>
-                    {JOB_TYPES.filter(t => !templates.some(x => x.name === t)).map(t => <option key={t} value={t}>{t}</option>)}
-                  </optgroup>
+                  <option value="" disabled>{templates === null ? 'Loading your templates…' : 'Choose a template…'}</option>
+                  <TemplateOptions templates={templates ?? []} />
+                  <option value="blank">Blank quote (no template)</option>
                 </select>
                 <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 4 }}>
-                  {jobType.startsWith('tpl:') ? 'Phases and tasks for this template will be loaded from Phases & Tasks.' : 'Phases and tasks will be loaded for this job type.'}
+                  {templates !== null && templates.length === 0
+                    ? 'No templates yet. Make them in Back Office > Job Templates.'
+                    : 'These are your templates in Back Office > Job Templates.'}
                 </div>
               </div>
             )}
@@ -245,10 +244,11 @@ export default function QuoteLandingWizard({ onSelect }: Props) {
             <div style={ctaBtn(c.ctaColor, c.ctaTextColor)}>
               <button
                 onClick={() => choose(c.mode)}
+                disabled={c.mode === 'manual' && !picked}
                 style={{
                   width: '100%', padding: '12px', borderRadius: 8, border: 'none',
                   background: c.ctaColor, color: c.ctaTextColor,
-                  fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                  fontSize: 13, fontWeight: 700, cursor: c.mode === 'manual' && !picked ? 'not-allowed' : 'pointer',
                   marginTop: 16,
                   transition: 'opacity 0.15s',
                 }}

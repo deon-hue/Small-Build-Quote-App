@@ -2212,7 +2212,8 @@ export interface QuoteWorkspaceProps {
   onChange:          (phases: QuotePhase[]) => void
   onAIGenerate?:     () => void
   aiGenerating?:     boolean
-  onLoadTemplate?:   (jobType: string) => void
+  /** why the quote started empty (an empty or missing template) */
+  emptyNote?:        string
   jobType?:          string
   /** Called when user clicks "Save to BO" on a sub-phase */
   onSaveToBO?:       (phase: QuotePhase) => void
@@ -2251,7 +2252,7 @@ function collapseKeysFor(list: QuotePhase[], keys: Set<string>): Set<string> {
   return keys
 }
 
-export default function QuoteWorkspace({ phases, markup, vatOn = true, isLocked = false, onChange, onAIGenerate, aiGenerating, onLoadTemplate, jobType, onSaveToBO, labourTrades = [], boProducts = [], boPlantItems = [], boPhases = [], boSubPhases = [], boTasks = [], quoteSource, onOpenLibrary, quoteRefs = [], customerDiscountExVat = 0 }: QuoteWorkspaceProps) {
+export default function QuoteWorkspace({ phases, markup, vatOn = true, isLocked = false, onChange, onAIGenerate, aiGenerating, emptyNote, jobType, onSaveToBO, labourTrades = [], boProducts = [], boPlantItems = [], boPhases = [], boSubPhases = [], boTasks = [], quoteSource, onOpenLibrary, quoteRefs = [], customerDiscountExVat = 0 }: QuoteWorkspaceProps) {
   // A quote opens with its phases collapsed (no flash of everything open first)
   const [collapsed, setCollapsed] = useState<Set<string>>(() => collapseKeysFor(phases, new Set<string>()))
   const [search,    setSearch]    = useState('')
@@ -2473,6 +2474,7 @@ export default function QuoteWorkspace({ phases, markup, vatOn = true, isLocked 
               <div style={{ fontSize: 13, color: '#64748b', margin: '0 auto', maxWidth: 360, lineHeight: 1.6 }}>
                 Click <strong>+ Add Phase</strong> above to choose from your Back Office phases, or use the search to filter once phases are added.
               </div>
+              {emptyNote && <div role="status" style={{ fontSize: 13, color: '#92400e', background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: '8px 12px', margin: '14px auto 0', maxWidth: 420, lineHeight: 1.5 }}>{emptyNote}</div>}
             </>
           ) : (
             <>
@@ -2481,7 +2483,7 @@ export default function QuoteWorkspace({ phases, markup, vatOn = true, isLocked 
             Your quote workspace is empty
           </div>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 28, maxWidth: 420, margin: '0 auto 28px' }}>
-            Start by importing from the Takeoff tool, generating from a scope of works, or loading a job template.
+            Start by importing from the Takeoff tool or generating from a scope of works.
           </div>
 
           {/* Primary CTAs */}
@@ -2506,18 +2508,6 @@ export default function QuoteWorkspace({ phases, markup, vatOn = true, isLocked 
             </button>
           </div>
 
-          {/* Secondary: load template */}
-          {onLoadTemplate && (
-            <div style={{ fontSize: 12, color: '#94a3b8' }}>
-              Or{' '}
-              <button
-                onClick={() => onLoadTemplate(jobType ?? 'Rear Extension')}
-                style={{ background: 'none', border: 'none', color: '#4a90a4', cursor: 'pointer', fontSize: 12, textDecoration: 'underline', padding: 0 }}>
-                load a {jobType ?? 'Rear Extension'} template
-              </button>
-              {' '}to start with standard phases and edit manually.
-            </div>
-          )}
             </> /* end non-manual empty state */
           )}
         </div>

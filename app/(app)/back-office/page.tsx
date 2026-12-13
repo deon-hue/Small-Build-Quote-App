@@ -335,7 +335,7 @@ export default function BackOfficePage() {
                   style={{ padding: '6px 14px', borderRadius: 99, fontSize: 13, fontWeight: 600, cursor: 'pointer', border: '1px solid #d1d5db', background: tplMode === k ? '#4a90a4' : '#fff', color: tplMode === k ? '#fff' : '#475569' }}>{label}</button>
               ))}
               <span style={{ fontSize: 12, color: '#64748b' }}>
-                {tplMode === 'linked' ? 'Built from the sub-phases in Phases & Tasks, so prices and calculators stay in one place.' : 'The older templates, with their own list of phases. They are being replaced by My templates.'}
+                {tplMode === 'linked' ? 'Built from the sub-phases in Phases & Tasks, so prices and calculators stay in one place.' : 'The older templates. A quote from a template no longer uses these: make your changes in My templates.'}
               </span>
             </div>
             {tplMode === 'linked' && userId && <SectionTemplates userId={userId} />}
