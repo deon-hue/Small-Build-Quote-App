@@ -211,13 +211,14 @@ export default function InvoicesPage() {
   }
 
   function loadMilestonesFromPhases() {
-    // Line items (quote phases) as the milestone basis…
+    // Line items (quote phases) as the milestone basis. A milestone amount INCLUDES VAT (billing a ticked one takes the VAT back off), and a line total does not.
+    const vatMult = vatOn ? 1.2 : 1
     const newMilestones: PaymentMilestone[] = lineItems
       .filter(l => l.total > 0)
       .map(l => ({
         id: ++milestoneCounter,
         description: l.desc || 'Payment milestone',
-        amount: l.total,
+        amount: Math.round(l.total * vatMult * 100) / 100,
         dueDate: '',
         paid: false,
         paidDate: '',
@@ -226,7 +227,6 @@ export default function InvoicesPage() {
     // …plus approved, not-yet-invoiced variations on the linked job, on the same VAT
     // basis as the rest of this invoice.
     if (fromJobId) {
-      const vatMult = vatOn ? 1.2 : 1
       for (const v of variations.filter(x => x.jobId === fromJobId && x.status === 'approved')) {
         const netAmount = v.vatIncluded ? v.total / 1.2 : v.total
         newMilestones.push({

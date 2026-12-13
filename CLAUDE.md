@@ -759,7 +759,7 @@ Two calculators in the Site Setup phase, on the shared `TilingCalcFrame`, tested
 
 ## A part-billed phase can be billed again for the rest (Deon, 2026-12-13)
 
-Loading a job onto an invoice used to drop every phase whose name was on an earlier invoice, whatever percentage had been billed. It now offers each phase less what earlier invoices billed for it (`lib/invoice-remaining.ts`, pure, tested: `__tests__/invoice-remaining.test.ts`): the line shows the full price and the remaining %, a fully billed one does not return, and the payment plan's customer discount is never given twice. Matching is still by the line's description (no phase id on an invoice line), so a renamed line is offered in full. **Never decide "already billed" from a name alone: compare amounts.**
+Loading a job onto an invoice used to drop every phase whose name was on an earlier invoice, whatever percentage had been billed. It now offers each phase less what earlier invoices billed for it (`lib/invoice-remaining.ts`, pure, tested: `__tests__/invoice-remaining.test.ts`): the line shows the full price and the remaining %, a fully billed one does not return, and the payment plan's customer discount is never given twice. Matching is still by the line's description (no phase id on an invoice line), so a renamed line is offered in full. **Never decide "already billed" from a name alone: compare amounts.** **A payment milestone's `amount` includes VAT** when the invoice has VAT: billing a ticked one takes the VAT off, so anything that makes milestones from line totals (which are ex VAT) must add it first ("Load from line items" did not, and billed ticked rows short by the VAT until 2026-12-13).
 
 ## Tech Stack
 - Next.js 14 App Router, TypeScript strict
