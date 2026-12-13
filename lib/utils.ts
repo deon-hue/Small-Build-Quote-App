@@ -262,6 +262,14 @@ export const JOB_TYPES = [
   'Landscaping','New Build','Other',
 ]
 
+/** The choices in a Job Type drop-down: the standard ones, the company's own template names, and whatever the record already says (a drop-down
+ *  that does not list its value shows the first one instead, which is how a "Small Refurbishment" quote read "Rear Extension"). "Other" stays last. */
+export function jobTypeOptions(current: string, extra: string[] = []): string[] {
+  const out: string[] = [...JOB_TYPES]
+  for (const t of [...extra, current]) if (t && !out.includes(t)) out.splice(out.indexOf('Other'), 0, t)
+  return out
+}
+
 // tp(parentPhase, subPhase, labour, materials, plant, subcontractors, other, labourNotes, materialsNotes, plantNotes, subNotes, otherNotes)
 function tp(
   pp: string, ph: string,

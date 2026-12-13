@@ -14,7 +14,7 @@ import TemplateOptions from '@/components/TemplateOptions'
 export type QuoteCreationMode = 'takeoff' | 'ai' | 'manual' | 'quick'
 
 interface Props {
-  /** for a quote from a template: the template's kind of job and its id; neither for a blank quote */
+  /** for a quote from a template: the template's name (the quote's job type) and its id; neither for a blank quote */
   onSelect: (mode: QuoteCreationMode, jobType?: string, templateId?: string) => void
 }
 
@@ -64,7 +64,7 @@ export default function QuoteLandingWizard({ onSelect }: Props) {
     if (mode !== 'manual') return onSelect(mode)
     if (picked === 'blank') return onSelect('manual')
     const t = templates?.find(x => x.id === picked)
-    if (t) onSelect('manual', t.baseJobType, t.id)
+    if (t) onSelect('manual', t.name, t.id)   // the quote's job type is the template's name
   }
 
   const CARDS: Array<{

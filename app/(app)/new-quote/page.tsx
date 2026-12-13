@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useApp } from '@/contexts/AppContext'
 import { QuoteGoneError, quoteSaveMessage } from '@/lib/quote-errors'
 import VaultedCeilingReminder from '@/components/VaultedCeilingReminder'
-import { fmt, VAT, JOB_TYPES, calcPhase, calcPhaseSell, uid, quoteDiscount } from '@/lib/utils'
+import { fmt, VAT, jobTypeOptions, calcPhase, calcPhaseSell, uid, quoteDiscount } from '@/lib/utils'
 import { statusAfterUpdate, draftWouldHideFromClient, isQuoteVisibleToClient } from '@/lib/portal-visibility'
 import { unpublishedSignature, unpublishedDraftKey, parseUnpublishedDraft, serialiseUnpublishedDraft, shouldOfferUnpublishedDraft, draftValues, type QuoteEditValues } from '@/lib/unpublished-quote'
 import { PRODUCT_NAME } from '@/lib/product-config'
@@ -985,7 +985,7 @@ export default function NewQuotePage() {
     const t = quoteTemplates.find(x => x.id === id)
     if (!t) return
     if (phases.length && !confirm('Load the template "' + t.name + '"? This replaces current lines.')) return
-    setJobType(t.baseJobType)
+    setJobType(t.name)
     loadFromTemplate(t.id)
   }
 
@@ -2370,7 +2370,7 @@ export default function NewQuotePage() {
                   onChange={e => setJobType(e.target.value)}
                   style={{ width: '100%', padding: '7px 10px', border: '1.5px solid var(--border)', borderRadius: 6, fontSize: 13, fontWeight: 600, background: 'white' }}
                 >
-                  {JOB_TYPES.map(t => <option key={t}>{t}</option>)}
+                  {jobTypeOptions(jobType, quoteTemplates.map(t => t.name)).map(t => <option key={t}>{t}</option>)}
                 </select>
               </div>
               {custAddr && (
