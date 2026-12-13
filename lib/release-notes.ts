@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T23:30:00+00:00',
+    title: 'Documents inbox: duplicate warnings',
+    detail: 'A document that looks like one already entered is marked "Likely duplicate" or "Possible duplicate", including ones already sent to Xero and ones on your Bills. A Duplicates button lists them all. Opening a document shows what it matches (Xero is checked too), and Publish to Xero asks before sending a suspect one. "Not a duplicate" stops the warning.',
+  },
+  {
     at: '2026-12-13T22:30:00+00:00',
     title: 'Invoices: bill the rest of a part-billed task, and a VAT fault fixed',
     detail: 'A task you billed only part of now comes back on the next invoice for that job with the remaining percentage, instead of being left off. Under Payment Plan, "Load from line items" then invoicing a ticked row billed short by the VAT: that is fixed. Invoices already saved are not changed.',

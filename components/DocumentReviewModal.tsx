@@ -11,10 +11,28 @@ import type { InboxDocument, JobCostCategory, PaymentStatus, BillLineItem, Varia
 import type { ExtractedCostLine } from '@/lib/doc-extract/types'
 import { useRouter } from 'next/navigation'
 import DocumentPreviewPane from './DocumentPreviewPane'
+import { findDuplicates, thingsFromXero, type DupThing, type DupMatch } from '@/lib/duplicate-docs'
+import { fmtDate } from '@/lib/utils'
 import { NewClientModal } from './NewClientModal'
 
 interface JobOption { id: string; label: string }
-interface Props { doc: InboxDocument; jobs: JobOption[]; userId: string; onClose: () => void; onSaved: () => void }
+interface Props {
+  doc: InboxDocument; jobs: JobOption[]; userId: string; onClose: () => void; onSaved: () => void
+  /** every document, bill and job cost, to spot a double-up (lib/duplicate-docs.ts) */
+  things: DupThing[]
+  /** a key: "that one is not the same as this"; null: forget what was said for this document */
+  onNotDuplicate: (key: string | null) => void
+}
+type XeroLook = { state: 'ok' | 'not-connected' | 'failed' | 'looking'; records: Parameters<typeof thingsFromXero>[0] }
+
+async function lookInXero(number: string, date: string): Promise<XeroLook> {
+  if (!number && !date) return { state: 'ok', records: [] }
+  try {
+    const r = await fetch(`/api/check-duplicate?${new URLSearchParams({ number, date })}`)
+    const d = await r.json() as Partial<XeroLook>
+    return { state: d.state ?? 'failed', records: d.records ?? [] }
+  } catch { return { state: 'failed', records: [] } }
+}
 
 const CATS: { value: JobCostCategory; label: string; emoji: string }[] = [
   { value: 'labour', label: 'Labour', emoji: '🔨' },
@@ -44,7 +62,7 @@ function initialLines(ex: Record<string, unknown> | null | undefined): Extracted
   return [{ description: String(raw?.description ?? ''), costCategory: (raw?.costCategory as JobCostCategory) || 'materials', netAmount: net, vatAmount: vat, grossAmount: gross }]
 }
 
-export default function DocumentReviewModal({ doc, jobs, userId, onClose: onCloseProp, onSaved }: Props) {
+export default function DocumentReviewModal({ doc, jobs, userId, onClose: onCloseProp, onSaved, things, onNotDuplicate }: Props) {
   const sb = createClient()
   const { addBill, updateBill, bills, clients, addVariation } = useApp()
   const ex = doc.extraction ?? {}
@@ -70,8 +88,6 @@ export default function DocumentReviewModal({ doc, jobs, userId, onClose: onClos
 
   const [xeroAccounts, setXeroAccounts] = useState<Array<{ code: string; name: string; type: string }>>([])
   const [xeroAccount, setXeroAccount] = useState('')
-  const [duplicates, setDuplicates] = useState<Array<{ label: string; detail: string; confidence: string; storagePath?: string; mimeType?: string; jobId?: string; jobLabel?: string }>>([])
-  const [dupDismissed, setDupDismissed] = useState(false)
   const [subContracts, setSubContracts] = useState<Array<{ id: string; contactName: string; description: string; jobLabel: string }>>([])
   const [linkSubId, setLinkSubId] = useState('')
   const [linkedSub, setLinkedSub] = useState<{ id: string; contactName: string } | null>(null)
@@ -110,28 +126,6 @@ export default function DocumentReviewModal({ doc, jobs, userId, onClose: onClos
       })
       .catch(() => {})
 
-    // Check for duplicate invoices / receipts
-    const ex = doc.extraction as Record<string, unknown> | null
-    const docNum = String(ex?.docNumber ?? '').trim()
-    const sup    = String(ex?.supplier ?? '').trim()
-    const date   = String(ex?.docDate ?? '').trim()
-    // Compute gross from top-level OR sum of lines (AI sometimes omits top-level grossAmount)
-    const rawLines = Array.isArray(ex?.lines) ? ex.lines as Record<string, unknown>[] : []
-    const computedGross = Number(ex?.grossAmount) || rawLines.reduce((s, l) => s + (Number(l.grossAmount) || 0), 0)
-    const gross = computedGross ? String(computedGross) : ''
-    if (sup || docNum) {
-      const qs = new URLSearchParams({ excludeDocId: doc.id })
-      if (docNum)  qs.set('docNumber', docNum)
-      if (sup)     qs.set('supplier', sup)
-      if (gross)   qs.set('grossAmount', gross)
-      if (date)    qs.set('docDate', date)
-      fetch(`/api/check-duplicate?${qs}`)
-        .then(r => r.json())
-        .then((d: { matches?: Array<{ label: string; detail: string; confidence: string; storagePath?: string; mimeType?: string }> }) => {
-          if (d.matches?.length) setDuplicates(d.matches)
-        })
-        .catch(() => {})
-    }
   }, [doc.storagePath]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -292,8 +286,36 @@ export default function DocumentReviewModal({ doc, jobs, userId, onClose: onClos
 // Allocation is valid when every line can resolve to a job
   const allLinesHaveJob = lines.every(l => l.jobId || jobId)
 
+  // ── Is this already in? Checked against what is on screen, so a corrected number or amount is checked again ──
+  const own = things.find(t => t.docId === doc.id)
+  const target: DupThing = {
+    key: `doc:${doc.id}`, docId: doc.id, where: [],
+    facts: [{ supplier, number: docNumber.trim(), date: docDate, gross: +total.toFixed(2) }],
+    fileName: doc.fileName, fileSize: doc.fileSize,
+    xeroIds: own?.xeroIds ?? [], notDuplicate: own?.notDuplicate ?? [],
+  }
+  const matchesWith = (x: XeroLook): DupMatch[] => findDuplicates(target, [...things, ...thingsFromXero(x.records, things)])
+  const [xero, setXero] = useState<XeroLook>({ state: 'looking', records: [] })
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => { lookInXero(docNumber.trim(), docDate).then(x => { if (live) setXero(x) }) }, 600)
+    return () => { live = false; clearTimeout(t) }
+  }, [docNumber, docDate])
+  const matches = matchesWith(xero)
+  const ignored = target.notDuplicate.length
+
   async function allocate(publishToXero = false, forceNew = false) {
     if (!publishToXero && !allLinesHaveJob) return
+    // ask before anything is saved or sent ("Push as new bill" has been through this already)
+    if (publishToXero && !forceNew) {
+      setBusy(true)
+      const found = matchesWith(await lookInXero(docNumber.trim(), docDate))
+      setBusy(false)
+      if (found.length) {
+        const list = found.slice(0, 4).map(x => `• ${x.reason}: ${[x.facts.supplier, x.facts.number && '#' + x.facts.number, x.facts.gross ? fmt(x.facts.gross) : ''].filter(Boolean).join(' ')} (${x.thing.where.join(', ')})`).join('\n')
+        if (!confirm(`This may already be entered:\n\n${list}\n\nSend it to Xero anyway?`)) return
+      }
+    }
     setBusy(true)
     setXeroError(null)
     setXeroStatusLocked(false)
@@ -416,26 +438,24 @@ export default function DocumentReviewModal({ doc, jobs, userId, onClose: onClos
               </Field>
             </div>
 
-            {duplicates.length > 0 && !dupDismissed && (
-              <div style={{ margin: '8px 0 12px', padding: '10px 12px', background: '#fffbeb', border: '1px solid #fbbf24', borderRadius: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 12, color: '#92400e', marginBottom: 4 }}>⚠ Possible duplicate</div>
-                    {duplicates.map((m, i) => (
-                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                        <div style={{ fontSize: 12, color: '#78350f', flex: 1 }}>
-                          {m.confidence === 'high' ? '🔴' : '🟡'} {m.label}
-                          {m.detail && <span style={{ color: '#a16207', marginLeft: 6 }}>{m.detail}</span>}
-                          {m.jobLabel && <span style={{ display: 'block', fontSize: 11, color: '#92400e', marginTop: 2 }}>📋 Job: {m.jobLabel}</span>}
-                        </div>
-                        {m.storagePath && (
-                          <ViewDupButton sb={sb} storagePath={m.storagePath} mimeType={m.mimeType} />
-                        )}
-                      </div>
-                    ))}
+            {(matches.length > 0 || ignored > 0 || xero.state === 'failed') && (
+              <div style={{ margin: '8px 0 12px', padding: '10px 12px', background: matches.some(x => x.confidence === 'high') ? '#fef2f2' : '#fffbeb', border: `1px solid ${matches.some(x => x.confidence === 'high') ? '#fca5a5' : '#fbbf24'}`, borderRadius: 8 }}>
+                {matches.length > 0 && <div style={{ fontWeight: 700, fontSize: 13, color: '#92400e', marginBottom: 6 }}>⚠ {matches.some(x => x.confidence === 'high') ? 'This looks like a duplicate' : 'Possible duplicate: please check'}</div>}
+                {matches.map(x => (
+                  <div key={x.thing.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
+                    <div style={{ fontSize: 12, color: '#78350f', flex: 1 }}>
+                      <b>{x.confidence === 'high' ? '🔴' : '🟡'} {x.reason}</b>
+                      <span style={{ display: 'block' }}>{[x.facts.supplier || x.thing.fileName, x.facts.number && `#${x.facts.number}`, x.facts.date && fmtDate(x.facts.date), x.facts.gross ? fmt(x.facts.gross) : ''].filter(Boolean).join(' · ')}</span>
+                      <span style={{ display: 'block', fontSize: 11 }}>{x.thing.where.join(' · ')}{x.thing.jobId && jobs.find(j => j.id === x.thing.jobId) ? ` · ${jobs.find(j => j.id === x.thing.jobId)!.label}` : ''}</span>
+                    </div>
+                    {x.thing.storagePath && <ViewDupButton sb={sb} storagePath={x.thing.storagePath} mimeType={x.thing.mimeType} />}
+                    <button type="button" onClick={() => onNotDuplicate(x.thing.key)} style={dupBtn}>Not a duplicate</button>
                   </div>
-                  <button onClick={() => setDupDismissed(true)} style={{ border: 'none', background: 'none', color: '#a16207', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: 0, flexShrink: 0 }}>×</button>
-                </div>
+                ))}
+                {ignored > 0 && (
+                  <div style={{ fontSize: 11, color: '#92400e' }}>{ignored} marked as not a duplicate. <button type="button" onClick={() => onNotDuplicate(null)} style={{ border: 'none', background: 'none', padding: 0, color: '#2a7090', cursor: 'pointer', fontSize: 11, textDecoration: 'underline' }}>Check again</button></div>
+                )}
+                {xero.state === 'failed' && <div style={{ fontSize: 11, color: '#92400e' }}>Xero itself could not be checked just now (only what is in this app was).</div>}
               </div>
             )}
 
@@ -694,6 +714,7 @@ function ViewDupButton({ sb, storagePath, mimeType }: { sb: SupabaseClient; stor
     </button>
   )
 }
+const dupBtn: React.CSSProperties = { flexShrink: 0, fontSize: 11, padding: '2px 8px', border: '1px solid #cbd5e1', borderRadius: 5, background: '#fff', color: '#475569', cursor: 'pointer', fontWeight: 600 }
 const overlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }
 const panel: React.CSSProperties = { background: '#fff', borderRadius: 12, width: '100%', maxWidth: 1000, height: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.3)', overflow: 'hidden' }
 const btn: React.CSSProperties = { padding: '7px 14px', border: '1px solid #d1d5db', borderRadius: 7, background: '#fff', color: '#374151', fontSize: 13, fontWeight: 600, cursor: 'pointer' }

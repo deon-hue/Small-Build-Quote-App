@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
   fetchDocuments, uploadInboxFile, createInboxDocument, deleteDocument,
-  readAsBase64, compressImage, compressImageFull,
+  readAsBase64, compressImage, compressImageFull, fetchAllCostFacts,
 } from '@/lib/job-costs'
+import { buildThings, findDuplicates, type DupCost, type DupMatch } from '@/lib/duplicate-docs'
 import DocumentReviewModal from './DocumentReviewModal'
 import type { InboxDocument, Job } from '@/lib/types'
 import { useApp } from '@/contexts/AppContext'
@@ -35,7 +36,8 @@ export default function DocumentInbox({ jobs }: Props) {
   const [docs, setDocs] = useState<InboxDocument[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(0)
-  const [filter, setFilter] = useState<'all' | 'unallocated' | 'allocated' | 'archived'>('all')
+  const [filter, setFilter] = useState<'all' | 'unallocated' | 'allocated' | 'archived' | 'duplicates'>('all')
+  const [costs, setCosts] = useState<DupCost[]>([])
   const [search, setSearch] = useState('')
   const [openDoc, setOpenDoc] = useState<InboxDocument | null>(null)
   const [error, setError] = useState('')
@@ -53,7 +55,11 @@ export default function DocumentInbox({ jobs }: Props) {
   const load = useCallback(async () => {
     setLoading(true)
     const { data: { user } } = await sb.auth.getUser()
-    if (user) { setUserId(user.id); setDocs(await fetchDocuments(sb, user.id)) }
+    if (user) {
+      setUserId(user.id)
+      const [d, c] = await Promise.all([fetchDocuments(sb, user.id), fetchAllCostFacts(sb, user.id)])
+      setDocs(d); setCosts(c)
+    }
     setLoading(false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -127,8 +133,38 @@ export default function DocumentInbox({ jobs }: Props) {
     setDocs(prev => prev.map(d => d.id === doc.id ? { ...d, status: 'archived' } : d))
   }
 
+  // double-ups: each document against every other document (archived too), bill and job cost
+  const things = useMemo(() => buildThings(docs, bills, costs), [docs, bills, costs])
+  const dupes = useMemo(() => {
+    const map = new Map<string, DupMatch[]>()
+    for (const t of things) {
+      if (!t.docId) continue
+      const found = findDuplicates(t, things)
+      if (found.length) map.set(t.docId, found)
+    }
+    return map
+  }, [things])
+  const chips = ['all', 'unallocated', 'allocated', 'archived', 'duplicates'] as const
+  const chipLabel = (k: typeof chips[number]) => k === 'duplicates' && dupes.size ? `⚠ duplicates (${dupes.size})` : k
+
+  // "not a duplicate" is remembered on the document itself; null forgets it again
+  async function notDuplicate(doc: InboxDocument, key: string | null) {
+    const saidBy = (d: InboxDocument) => Array.isArray(d.extraction?.notDuplicate) ? d.extraction!.notDuplicate as string[] : []
+    const extraction = { ...(doc.extraction ?? {}), notDuplicate: key ? [...saidBy(doc), key] : [] }
+    // forgetting also clears it where the OTHER document said it about this one
+    const others = key ? [] : docs.filter(d => saidBy(d).includes(`doc:${doc.id}`))
+    const changes = [{ id: doc.id, extraction }, ...others.map(d => ({ id: d.id, extraction: { ...d.extraction!, notDuplicate: saidBy(d).filter(k => k !== `doc:${doc.id}`) } }))]
+    setDocs(prev => prev.map(d => { const c = changes.find(x => x.id === d.id); return c ? { ...d, extraction: c.extraction } : d }))
+    setOpenDoc(prev => prev?.id === doc.id ? { ...prev, extraction } : prev)
+    for (const c of changes) {
+      const { error: saveError } = await sb.from('job_documents').update({ raw_extraction: c.extraction }).eq('id', c.id)
+      if (saveError) setError('Could not remember that: ' + saveError.message)
+    }
+  }
+
   const shown = docs.filter(d => {
-    if (filter === 'all' ? d.status === 'archived' : d.status !== filter) return false
+    if (filter === 'duplicates') { if (!dupes.has(d.id)) return false }
+    else if (filter === 'all' ? d.status === 'archived' : d.status !== filter) return false
     if (search.trim()) {
       const q = search.toLowerCase()
       const s = summary(d)
@@ -160,8 +196,8 @@ export default function DocumentInbox({ jobs }: Props) {
       </div>
       <input className="tp-search" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search supplier, date, job…" />
       <div className="tp-chips">
-        {(['all', 'unallocated', 'allocated', 'archived'] as const).map(fk => (
-          <button key={fk} className={`tp-chip${filter === fk ? ' on' : ''}`} onClick={() => setFilter(fk)} style={{ textTransform: 'capitalize' }}>{fk}</button>
+        {chips.map(fk => (
+          <button key={fk} className={`tp-chip${filter === fk ? ' on' : ''}`} onClick={() => setFilter(fk)} style={{ textTransform: 'capitalize' }}>{chipLabel(fk)}</button>
         ))}
       </div>
       <div className="card-hd tp-hide" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -193,8 +229,8 @@ export default function DocumentInbox({ jobs }: Props) {
                 style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', borderRadius: '50%', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 15, lineHeight: 1, padding: 0 }}>✕</button>
             )}
           </div>
-          {(['all', 'unallocated', 'allocated', 'archived'] as const).map(fk => (
-            <button key={fk} onClick={() => setFilter(fk)} className={filter === fk ? 'btn-sm btn-primary' : 'btn-sm btn-outline'} style={{ textTransform: 'capitalize' }}>{fk}</button>
+          {chips.map(fk => (
+            <button key={fk} onClick={() => setFilter(fk)} className={filter === fk ? 'btn-sm btn-primary' : 'btn-sm btn-outline'} style={{ textTransform: 'capitalize' }}>{chipLabel(fk)}</button>
           ))}
         </div>
 
@@ -226,6 +262,16 @@ export default function DocumentInbox({ jobs }: Props) {
                     <div style={{ fontSize: 13, color: '#334155', marginTop: 2, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 500 }}>{fmtDate(s.date) || '—'}</span>
                       {s.gross ? <span style={{ fontWeight: 700, color: '#1e293b' }}>{fmt(s.gross)}</span> : null}
+                      {dupes.has(doc.id) && (() => {
+                        const found = dupes.get(doc.id)!
+                        const sure = found.some(x => x.confidence === 'high')
+                        return (
+                          <button type="button" onClick={() => setOpenDoc(doc)} title={found.map(x => `${x.reason} (${x.thing.where.join(', ')})`).join('\n')}
+                            style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, cursor: 'pointer', border: `1px solid ${sure ? '#fca5a5' : '#fbbf24'}`, background: sure ? '#fef2f2' : '#fffbeb', color: sure ? '#b91c1c' : '#92400e' }}>
+                            ⚠ {sure ? 'Likely duplicate' : 'Possible duplicate'}
+                          </button>
+                        )
+                      })()}
                     </div>
                   </div>
                   {doc.status === 'allocated'
@@ -260,6 +306,8 @@ export default function DocumentInbox({ jobs }: Props) {
             ? [...assignableJobOptions, ...jobOptions.filter(j => j.id === openDoc.jobId)]
             : assignableJobOptions}
           userId={userId}
+          things={things}
+          onNotDuplicate={key => notDuplicate(openDoc, key)}
           onClose={() => setOpenDoc(null)}
           onSaved={() => { setOpenDoc(null); load() }}
         />
