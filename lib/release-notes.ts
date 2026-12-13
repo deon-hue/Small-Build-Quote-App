@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T20:30:00+00:00',
+    title: 'The scope warning shows you the lines it means',
+    detail: 'When the scope seems to include something it also says is not included, the warning now shows both lines in full with the matching words highlighted, and Show me jumps to each one. Two kinds of false warning are fixed: a line that only mentions the engineer against excluding their fees, and a longer exclusion split into the single word removal.',
+  },
+  {
     at: '2026-12-13T19:30:00+00:00',
     title: 'A quote from a template takes the template name as its job type',
     detail: 'A quote made from your own template now shows that name under Job Type, not Rear Extension. The extra kind of job box has gone from Job Templates. Jobs with your own job type also show it correctly when you edit them.',
