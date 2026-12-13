@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import NumInput from '@/components/NumInput'
 import { useApp } from '@/contexts/AppContext'
-import { fmt, quoteTotal, STAGE_LABEL, Q_BADGE, Q_LABEL, jobDisplayTitle, quoteDisplayTitle, jobNumber, quoteExpiryDays, quoteExpiryDate, isQuoteExpired } from '@/lib/utils'
+import { fmt, quoteTotal, STAGE_LABEL, Q_BADGE, Q_LABEL, jobDisplayTitle, quoteDisplayTitle, jobNumber } from '@/lib/utils'
+import { quoteDates, isQuoteExpired, notSentYet, validUntilOnSending, daysToStore, toDateBox, chosenDate } from '@/lib/quote-dates'
 import { buildHtmlClientView } from '@/lib/quoteHtml'
 import { stripScopeMarks } from '@/lib/scope-format'
 import { buildGanttFromQuote } from '@/lib/gantt-utils'
@@ -39,7 +39,7 @@ export default function SavedQuotesPage() {
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({})
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null)
   const [editingExpiryId, setEditingExpiryId] = useState<string | null>(null)
-  const [editExpiryDays, setEditExpiryDays] = useState('')
+  const [editExpiryDate, setEditExpiryDate] = useState('')
   // Phone/tablet only (the chips and tap-to-open are hidden/ignored on desktop by CSS)
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'sent' | 'accepted' | 'declined'>('all')
   const [openQuoteId, setOpenQuoteId] = useState<string | null>(null)
@@ -115,7 +115,9 @@ export default function SavedQuotesPage() {
   }
 
   async function handleStatusChange(quote: Quote, status: Quote['status']) {
-    if (!(await save({ ...quote, status }))) return
+    // marked as sent by hand (given to them some other way): its clock starts today, as when it is emailed
+    const clock = status === 'sent' && quote.status !== 'sent' ? { expiryDays: daysToStore(quote, validUntilOnSending(quote)) } : {}
+    if (!(await save({ ...quote, ...clock, status }))) return
     if (status === 'accepted' || status === 'rejected' || status === 'declined') {
       try {
         const sb = createClient()
@@ -305,14 +307,16 @@ export default function SavedQuotesPage() {
       : <span style={style}>✉ {followUpLabel(list)}</span>
   }
 
+  /** the day a quote that has been sent runs out; '' for one not sent yet or already accepted */
   function quoteExpiry(q: Quote) {
-    const d = quoteExpiryDate(q)
-    return d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+    if (notSentYet(q.status) || q.status === 'accepted' || q.status === 'approved') return ''
+    return quoteDates(q).validUntil.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
   }
 
-  async function handleSetExpiryDays(q: Quote, days: number) {
-    await save({ ...q, expiryDays: days > 0 ? days : null })
-    setEditingExpiryId(null)
+  async function handleSetExpiry(q: Quote) {
+    const date = chosenDate(editExpiryDate)
+    if (!date) { alert('Pick a date after today.'); return }
+    if (await save({ ...q, expiryDays: daysToStore(q, date) })) setEditingExpiryId(null)
   }
 
   async function handleArchiveExpired() {
@@ -446,32 +450,34 @@ export default function SavedQuotesPage() {
                   <div className="sq-sub">
                     {q.customer.address || ''} · Saved {q.savedDate || '—'}
                     {q.lastEdited ? ' · Edited ' + q.lastEdited : ''}
+                    {notSentYet(q.status) && <span style={{ marginLeft: 6, color: 'var(--muted)' }}>· Valid 30 days from sending</span>}
                     {quoteExpiry(q) && (
                       <span style={{ marginLeft: 6, color: isQuoteExpired(q) ? 'var(--terra)' : 'var(--muted)' }}>
                         · {isQuoteExpired(q) ? '⚠ Expired' : 'Expires'} {quoteExpiry(q)}
                         {editingExpiryId === q.id ? (
-                          <span onClick={e => e.stopPropagation()} style={{ marginLeft: 4 }}>
-                            (
-                            <NumInput
-                              type="number"
-                              min={1}
+                          <span onClick={e => e.stopPropagation()} style={{ marginLeft: 6, display: 'inline-flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <input
+                              type="date"
                               autoFocus
-                              value={editExpiryDays}
-                              onChange={e => setEditExpiryDays(e.target.value)}
-                              onKeyDown={e => { if (e.key === 'Enter') handleSetExpiryDays(q, Number(editExpiryDays)); if (e.key === 'Escape') setEditingExpiryId(null) }}
-                              onBlur={() => handleSetExpiryDays(q, Number(editExpiryDays))}
-                              style={{ width: 40, fontSize: 11, padding: '0 3px' }}
-                            /> days
-                            )
+                              aria-label="Valid until"
+                              value={editExpiryDate}
+                              min={toDateBox(new Date(Date.now() + 86_400_000))}
+                              onChange={e => setEditExpiryDate(e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') void handleSetExpiry(q); if (e.key === 'Escape') setEditingExpiryId(null) }}
+                              style={{ fontSize: 12, padding: '2px 4px' }}
+                            />
+                            <button type="button" className="btn-sm btn-primary" style={{ fontSize: 11, padding: '2px 8px' }} onClick={() => void handleSetExpiry(q)}>Save date</button>
+                            <button type="button" className="btn-sm btn-outline" style={{ fontSize: 11, padding: '2px 8px' }} onClick={() => setEditingExpiryId(null)}>Cancel</button>
                           </span>
                         ) : (
-                          <span
-                            onClick={e => { e.stopPropagation(); setEditingExpiryId(q.id); setEditExpiryDays(String(quoteExpiryDays(q))) }}
-                            title="Change how many days this quote is valid for"
-                            style={{ marginLeft: 4, cursor: 'pointer', textDecoration: 'underline dotted' }}
+                          <button
+                            type="button"
+                            onClick={e => { e.stopPropagation(); setEditingExpiryId(q.id); setEditExpiryDate(toDateBox(isQuoteExpired(q) ? validUntilOnSending(q) : quoteDates(q).validUntil)) }}
+                            title="Change the date this quote is valid until"
+                            style={{ marginLeft: 6, cursor: 'pointer', textDecoration: 'underline', background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit' }}
                           >
-                            ({quoteExpiryDays(q)}d ✎)
-                          </span>
+                            Change date ✎
+                          </button>
                         )}
                       </span>
                     )}
@@ -726,7 +732,7 @@ export default function SavedQuotesPage() {
         <SendQuoteModal
           quote={emailingQuote}
           onClose={() => setEmailingQuote(null)}
-          onSent={view => { void save({ ...emailingQuote, status: 'sent', ...(emailingQuote.clientView !== undefined ? { clientView: view } : {}) }) }}
+          onSent={(view, expiryDays) => { void save({ ...emailingQuote, status: 'sent', expiryDays, ...(emailingQuote.clientView !== undefined ? { clientView: view } : {}) }) }}
         />
       )}
     </>

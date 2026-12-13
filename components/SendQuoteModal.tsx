@@ -22,7 +22,7 @@ import QuoteAttachments from './QuoteAttachments'
 import { fileCountWords } from './QuotePhotosFiles'
 import type { QuoteDocument, QuoteView } from '@/lib/types'
 import { QUOTE_VIEW_CHOICES, VIEW_FLAGS, viewForQuote, subPhasesWithoutDescription } from '@/lib/client-quote-view'
-import { quoteDates, longDate } from '@/lib/quote-dates'
+import { longDate, validUntilOnSending, daysToStore, toDateBox, chosenDate } from '@/lib/quote-dates'
 import { saveSentCopy, listSentCopies, sentCopyUrl, type SentCopy } from '@/lib/quote-sent-copies'
 import { createClient } from '@/lib/supabase/client'
 import QuoteSendPreview from './QuoteSendPreview'
@@ -31,8 +31,8 @@ import { useQuoteWithPhoto } from './useQuoteWithPhoto'
 interface Props {
   quote: Quote
   onClose: () => void
-  /** the email has gone, showing the client this view of the quote */
-  onSent?: (view: QuoteView) => void
+  /** the email has gone, showing the client this view of the quote, which is now valid for this many days from the day it was made */
+  onSent?: (view: QuoteView, expiryDays: number) => void
 }
 
 export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
@@ -52,7 +52,12 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
   const [view, setView]           = useState<QuoteView>(viewForQuote(quote, clientSettings.quoteView))
   const [previewing, setPreviewing] = useState(false)
   const [copies, setCopies]       = useState<SentCopy[]>([])
-  const dates = quoteDates(quote)
+  // the clock starts today: 30 days, or the date it already has if that is later, and it can be changed here
+  const [until, setUntil] = useState(() => toDateBox(validUntilOnSending(quote)))
+  const untilDate = chosenDate(until)
+  const expiryDays = untilDate ? daysToStore(quote, untilDate) : quote.expiryDays ?? null
+  // the quote as it will be once sent: the PDF, the preview and the email all carry the date chosen
+  const asSent: Quote = { ...quote, status: 'sent', expiryDays }
   const choice = QUOTE_VIEW_CHOICES.find(c => c.value === view) ?? QUOTE_VIEW_CHOICES[0]
   const noWords = VIEW_FLAGS[view].phases ? subPhasesWithoutDescription(quote) : []
   useEffect(() => {
@@ -78,6 +83,7 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
 
   async function handleSend() {
     if (!toEmail.trim()) { setError('Please enter a recipient email address.'); return }
+    if (!untilDate) { setError('Please pick a "Valid until" date after today.'); return }
     setError('')
     setBusy('pdf')
 
@@ -87,7 +93,7 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({
-          quote,
+          quote: asSent,
           settings,
           quoteView:        view,
           showScope:        clientSettings.showScope,
@@ -130,7 +136,7 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
         portalUrl,
         pdfBase64,
         pdfFilename:  filename,
-        quoteValidUntil: longDate(dates.validUntil),
+        quoteValidUntil: longDate(untilDate),
       }
 
       const notifyRes = await fetch('/api/notify-client', {
@@ -153,7 +159,7 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
       setSent(true)
       // a copy of exactly what was attached, kept to look back at (the email has gone whether or not this works)
       await saveSentCopy(createClient(), quote.id, view, pdfBase64)
-      onSent?.(view)
+      onSent?.(view, daysToStore(quote, untilDate))
 
     } catch (err) {
       // Supabase errors are plain objects, not Error instances — extract .message from
@@ -251,18 +257,27 @@ export default function SendQuoteModal({ quote, onClose, onSent }: Props) {
                   </div>
                 )}
                 {previewing && (
-                  <QuoteSendPreview quote={withPhoto} settings={settings} view={view} viewLabel={choice.label} showScope={clientSettings.showScope} showPaymentTerms={clientSettings.showPaymentTerms} onClose={() => setPreviewing(false)} />
+                  <QuoteSendPreview quote={{ ...withPhoto, status: 'sent', expiryDays }} settings={settings} view={view} viewLabel={choice.label} showScope={clientSettings.showScope} showPaymentTerms={clientSettings.showPaymentTerms} onClose={() => setPreviewing(false)} />
                 )}
               </div>
 
               {/* Things worth a look before it goes */}
-              {(noWords.length > 0 || dates.expired || !clientSettings.showPaymentTerms) && (
+              {(noWords.length > 0 || !clientSettings.showPaymentTerms) && (
                 <div style={{ fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 6, padding: '8px 12px', lineHeight: 1.5 }}>
-                  {dates.expired && <div>⚠ This quote ran out on {longDate(dates.validUntil)}. Your client cannot approve it: change its expiry days on Saved Quotes first.</div>}
                   {noWords.length > 0 && <div>⚠ No description, so your client sees the name only: {noWords.slice(0, 8).join(', ')}{noWords.length > 8 ? ` and ${noWords.length - 8} more` : ''}.</div>}
                   {!clientSettings.showPaymentTerms && <div>⚠ Payment terms are switched off on this contact, so they are not shown.</div>}
                 </div>
               )}
+
+              {/* How long the price holds, counted from today */}
+              <div>
+                <label htmlFor="quote-valid-until" style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 5 }}>Valid until</label>
+                <input id="quote-valid-until" type="date" value={until} min={toDateBox(new Date(Date.now() + 86_400_000))} onChange={e => setUntil(e.target.value)}
+                  style={{ padding: '7px 10px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 4, fontFamily: 'inherit' }} />
+                <div style={{ fontSize: 11, color: untilDate ? 'var(--muted)' : '#c00', marginTop: 4 }}>
+                  {untilDate ? 'Starts at 30 days from today. Your client cannot approve it after this date.' : 'Pick a date after today.'}
+                </div>
+              </div>
 
               {/* What has been sent before */}
               {copies.length > 0 && (

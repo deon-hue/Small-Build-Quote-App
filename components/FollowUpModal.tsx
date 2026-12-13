@@ -131,7 +131,7 @@ export default function FollowUpModal({ quote, history, canRecord, onClose, onSe
           ) : (
             <>
               {!canRecord && <div style={amber}>⚠ This follow-up would not be noted on the quote until <code>supabase/quote-follow-ups.sql</code> has been run.</div>}
-              {dates.expired && <div style={amber}>⚠ This quote ran out on {longDate(dates.validUntil)}, so they cannot approve it. Change its expiry days on Saved Quotes first.</div>}
+              {dates.expired && <div style={amber}>⚠ This quote ran out on {longDate(dates.validUntil)}, so they cannot approve it. Change its expiry date on Saved Quotes first.</div>}
 
               {history.length > 0 && (
                 <div>
