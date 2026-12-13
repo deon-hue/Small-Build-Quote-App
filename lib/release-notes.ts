@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T22:30:00+00:00',
+    title: 'Invoices: bill the rest of a part-billed task, and a VAT fault fixed',
+    detail: 'A task you billed only part of now comes back on the next invoice for that job with the remaining percentage, instead of being left off. Under Payment Plan, "Load from line items" then invoicing a ticked row billed short by the VAT: that is fixed. Invoices already saved are not changed.',
+  },
+  {
     at: '2026-12-13T21:30:00+00:00',
     title: 'Two new calculators under Site Setup: Scaffolding, and Site Setup',
     detail: 'Scaffolding prices each scaffold from its size or from your scaffolder\'s quote, with extra weeks of hire and the council licence. Site Setup prices fencing and hoarding, welfare, temporary services, protection and access for the weeks the job runs. They replace the old flat price lines, and the AI quote can price them. All prices are samples to check. Open Back Office once so they appear.',

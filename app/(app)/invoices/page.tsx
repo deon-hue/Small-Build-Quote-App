@@ -12,6 +12,8 @@ import type { Invoice, InvoiceLineItem, PaymentMilestone } from '@/lib/types'
 import { planToMilestones } from '@/lib/payment-plan'
 import { changedForXero, xeroWhere } from '@/lib/xero-invoice'
 import { clientPhaseName, builderMarksOff } from '@/lib/client-items'
+import { remainingToBill, DISCOUNT_LINE } from '@/lib/invoice-remaining'
+import { invoiceLineView } from '@/lib/invoice-lines'
 import { useDraggableModal } from '@/components/useDraggableModal'
 import ModalResizeHandle from '@/components/ModalResizeHandle'
 import ModalMaximizeButton from '@/components/ModalMaximizeButton'
@@ -161,28 +163,22 @@ export default function InvoicesPage() {
         const jn = (job.client || '').toLowerCase()
         return qn === jn || qn.includes(jn) || jn.includes(qn)
       })
-    // Phases already billed on a previous invoice for this job shouldn't be proposed
-    // again — matched by description, same as the "already invoiced" check below.
-    const alreadyInvoicedDescs = new Set(
-      invoices.filter(i => i.jobId === jobId).flatMap(i => i.lineItems.map(li => li.desc))
-    )
-    // an invoice line may carry the builder's own name, today's client name, or the client name as it used to be written
-    const alreadyInvoiced = (name: string) => [name, clientPhaseName(name), builderMarksOff(name)].some(n => alreadyInvoicedDescs.has(n))
-
     if (linked) {
       setClientEmail(linked.customer.email || '')
-      const items: InvoiceLineItem[] = linked.phases
-        .filter(p => !alreadyInvoiced(p.phase))
-        .map(p => {
-          const sell = calcPhaseSell(p, linked.markup)
-          return { id: ++lineCounter, desc: clientPhaseName(p.phase), qty: 1, unitPrice: Math.round(sell * 100) / 100, total: Math.round(sell * 100) / 100 }
-        })
-      // the customer discount the quote's payment plan gives on the phases billed here, as its own visible negative line (before VAT, like the other lines)
+      // each phase less what earlier invoices on this job have billed for it (a part bill leaves the rest to bill), with the payment plan's customer discount
+      // as its own visible negative line (before VAT, like the other lines)
       const perPhase = quoteDiscountPerPhase(linked)
-      const discIncVat = linked.phases.reduce((s, p, i) => s + (alreadyInvoiced(p.phase) ? 0 : perPhase[i]), 0)
-      if (items.length && discIncVat > 0.004) {
-        const exVat = Math.round((linked.vatIncluded ? discIncVat / 1.2 : discIncVat) * 100) / 100
-        items.push({ id: ++lineCounter, desc: 'Customer discount', qty: 1, unitPrice: -exVat, total: -exVat })
+      const earlier = invoices.filter(i => i.jobId === jobId && i.id !== editing?.id).flatMap(i => i.lineItems)
+      const due = remainingToBill(linked.phases.map((p, i) => ({
+        desc: clientPhaseName(p.phase),
+        // an earlier invoice line may carry the builder's own name, today's client name, or the client name as it used to be written
+        names: [p.phase, clientPhaseName(p.phase), builderMarksOff(p.phase)],
+        sell: calcPhaseSell(p, linked.markup),
+        discount: linked.vatIncluded ? perPhase[i] / 1.2 : perPhase[i],
+      })), earlier)
+      const items: InvoiceLineItem[] = due.lines.map(l => ({ id: ++lineCounter, qty: 1, ...l }))
+      if (items.length && due.discount > 0.004) {
+        items.push({ id: ++lineCounter, desc: DISCOUNT_LINE, qty: 1, unitPrice: -due.discount, total: -due.discount })
       }
       setLineItems(items.length ? items : [BLANK_LINE()])
     } else {
@@ -215,13 +211,14 @@ export default function InvoicesPage() {
   }
 
   function loadMilestonesFromPhases() {
-    // Line items (quote phases) as the milestone basis…
+    // Line items (quote phases) as the milestone basis. A milestone amount INCLUDES VAT (billing a ticked one takes the VAT back off), and a line total does not.
+    const vatMult = vatOn ? 1.2 : 1
     const newMilestones: PaymentMilestone[] = lineItems
       .filter(l => l.total > 0)
       .map(l => ({
         id: ++milestoneCounter,
         description: l.desc || 'Payment milestone',
-        amount: l.total,
+        amount: Math.round(l.total * vatMult * 100) / 100,
         dueDate: '',
         paid: false,
         paidDate: '',
@@ -230,7 +227,6 @@ export default function InvoicesPage() {
     // …plus approved, not-yet-invoiced variations on the linked job, on the same VAT
     // basis as the rest of this invoice.
     if (fromJobId) {
-      const vatMult = vatOn ? 1.2 : 1
       for (const v of variations.filter(x => x.jobId === fromJobId && x.status === 'approved')) {
         const netAmount = v.vatIncluded ? v.total / 1.2 : v.total
         newMilestones.push({
@@ -633,7 +629,7 @@ export default function InvoicesPage() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, borderTop: '1px solid var(--border)', paddingTop: 6 }}>
                         {priorItems.map((li, idx) => (
                           <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                            <span style={{ color: 'var(--ink)' }}>{li.desc || '—'} <span style={{ color: 'var(--muted)' }}>({li.invRef})</span></span>
+                            <span style={{ color: 'var(--ink)' }}>{invoiceLineView(li).desc || '—'} <span style={{ color: 'var(--muted)' }}>({li.invRef})</span></span>
                             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                               <span style={{ fontFamily: 'DM Mono, monospace', color: 'var(--muted)' }}>{fmt(li.total)}</span>
                               <span className={`badge ${INV_BADGE[li.invStatus] || 'b-complete'}`} style={{ fontSize: 9 }}>{INV_LABEL[li.invStatus] || li.invStatus}</span>
