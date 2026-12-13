@@ -61,9 +61,9 @@ export default function SectionTemplates({ userId }: { userId: string }) {
         return template
       }}
       onSave={async t => {
-        const err = await saveQuoteTemplate(createClient(), t)
-        if (!err) setTemplates(prev => prev.map(x => x.id === t.id ? t : x).sort((a, b) => a.name.localeCompare(b.name)))
-        return err
+        // shown at once, so that going to another template and back never shows the old list while it saves
+        setTemplates(prev => prev.map(x => x.id === t.id ? t : x).sort((a, b) => a.name.localeCompare(b.name)))
+        return saveQuoteTemplate(createClient(), t)
       }}
       onDelete={async id => {
         const err = await deleteQuoteTemplate(createClient(), id)

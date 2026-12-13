@@ -33,7 +33,11 @@ const field: React.CSSProperties = { padding: '6px 10px', border: '1px solid #d1
 export default function LinkedTemplatesView({ phases, subPhases, taskCounts, templates, jobTypes, standardNames = [], missingTable, onCreate, onSave, onDelete }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draft, setDraft] = useState<QuoteTemplate | null>(null)
-  const [dirty, setDirty] = useState(false)
+  // every change saves itself; saves go one after another so that the last one wins
+  const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'failed'>('')
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const latest = useRef<QuoteTemplate | null>(null)
+  const [adding, setAdding] = useState(false)   // the "Add phases" list is put away until wanted
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
   const [search, setSearch] = useState('')
@@ -47,7 +51,7 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
   useEffect(() => {
     const t = templates.find(x => x.id === selectedId) ?? null
     setDraft(t ? { ...t, subPhaseIds: [...t.subPhaseIds] } : null)
-    setDirty(false)
+    setSaveState('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId])
   // if the selected template disappears (deleted), clear the selection
@@ -74,34 +78,40 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
     : taskCounts[s.id] ? `${taskCounts[s.id]} task${taskCounts[s.id] === 1 ? '' : 's'}` : 'no tasks yet'
   const pricedColour = (s: TplSubPhase) => s.kind === 'calculator' || taskCounts[s.id] ? '#64748b' : '#b45309'
 
-  function edit(next: Partial<QuoteTemplate>) { setDraft(d => d ? { ...d, ...next } : d); setDirty(true); setMessage(null) }
+  function persist(t: QuoteTemplate) {
+    latest.current = t; setSaveState('saving')
+    queue.current = queue.current.then(async () => {
+      const err = await onSave(t).catch(() => 'no connection')
+      if (err) { setSaveState('failed'); setMessage({ text: 'Could not save: ' + err, ok: false }) }
+      else if (latest.current === t) setSaveState('saved')
+    })
+  }
+  function edit(next: Partial<QuoteTemplate>) {
+    if (!draft) return
+    const d = { ...draft, ...next }
+    setDraft(d); setMessage(null); persist(d)
+  }
+  /** the name is saved when you leave the box, not on every letter */
+  function saveName() {
+    if (draft && draft.name !== templates.find(t => t.id === draft.id)?.name) persist(draft)
+  }
   function togglePhaseOpen(id: string) { setOpen(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n }) }
   const searching = needle.length > 0
 
   function pick(id: string) {
-    if (dirty && !confirm('You have unsaved changes to this template. Discard them?')) return
-    setSelectedId(id); setSearch(''); setOpen(new Set()); setMessage(null)
+    const t = templates.find(x => x.id === id)
+    setSelectedId(id); setSearch(''); setOpen(new Set()); setMessage(null); setAdding(!t?.subPhaseIds.length)
   }
 
   async function create() {
     if (!newName.trim()) { setMessage({ text: 'Give the template a name first.', ok: false }); return }
-    if (dirty && !confirm('You have unsaved changes to this template. Discard them?')) return
     setBusy(true)
     const from = templates.find(t => t.id === newFrom)
     const t = await onCreate({ name: newName.trim(), baseJobType: from?.baseJobType ?? newBase, subPhaseIds: from?.subPhaseIds ?? [] })
     setBusy(false)
     if (!t) { setMessage({ text: 'Could not create the template. Please try again.', ok: false }); return }
-    setCreating(false); setNewName(''); setNewFrom(''); setSelectedId(t.id); setOpen(new Set()); setSearch('')
+    setCreating(false); setNewName(''); setNewFrom(''); setSelectedId(t.id); setOpen(new Set()); setSearch(''); setAdding(!t.subPhaseIds.length)
     setMessage({ text: from ? `Created "${t.name}" as a copy of "${from.name}".` : `Created "${t.name}". Open a main phase below and tick the sub-phases it needs.`, ok: true })
-  }
-
-  async function save() {
-    if (!draft) return
-    setBusy(true)
-    const err = await onSave(draft)
-    setBusy(false)
-    if (err) setMessage({ text: 'Could not save: ' + err, ok: false })
-    else { setDirty(false); setMessage({ text: 'Saved.', ok: true }) }
   }
 
   async function remove() {
@@ -111,7 +121,7 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
     const err = await onDelete(draft.id)
     setBusy(false)
     if (err) setMessage({ text: 'Could not delete: ' + err, ok: false })
-    else { setDirty(false); setSelectedId(null); setMessage({ text: 'Deleted.', ok: true }) }
+    else { setSelectedId(null); setMessage({ text: 'Deleted.', ok: true }) }
   }
 
   const checkRef = useRef<Record<string, HTMLInputElement | null>>({})
@@ -187,18 +197,19 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
           <>
             <div className="card" style={{ marginBottom: 14, padding: '14px 16px' }}>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <input value={draft.name} onChange={e => edit({ name: e.target.value })} style={{ ...field, flex: 1, minWidth: 200, fontSize: 16, fontWeight: 700 }} />
+                <input aria-label="Template name" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} style={{ ...field, flex: 1, minWidth: 200, fontSize: 16, fontWeight: 700 }} />
                 <select value={draft.baseJobType} onChange={e => edit({ baseJobType: e.target.value })} style={field} title="The kind of job this template is for">
                   {Array.from(new Set([...jobTypes, draft.baseJobType])).map(j => <option key={j}>{j}</option>)}
                 </select>
-                <button style={{ ...btn, background: dirty ? '#4a90a4' : '#cbd5e1', color: '#fff', border: 'none', fontWeight: 600, cursor: dirty && !busy ? 'pointer' : 'not-allowed' }} disabled={!dirty || busy} onClick={save}>{busy ? 'Saving…' : 'Save template'}</button>
+                <span role="status" style={{ fontSize: 12.5, fontWeight: 600, color: saveState === 'failed' ? '#b91c1c' : saveState === 'saved' ? '#166534' : '#64748b', whiteSpace: 'nowrap' }}>
+                  {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : saveState === 'failed' ? 'Not saved' : 'Changes save themselves'}
+                </span>
                 {!standardNames.includes(draft.name) && <button style={{ ...btn, color: '#dc2626', borderColor: '#fca5a5' }} disabled={busy} onClick={remove}>Delete</button>}
               </div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
                 {pickedCount} sub-phase{pickedCount === 1 ? '' : 's'} in {mainPhasesUsed} main phase{mainPhasesUsed === 1 ? '' : 's'}. Prices, tasks and calculators come from Phases & Tasks, so changing them there updates this template.
                 {draft.subPhaseIds.length === 0 && ' This one is empty, so quotes for it use the usual phases for this job type until you fill it in.'}
               </div>
-              {dirty && <div style={{ marginTop: 6, fontSize: 12, color: '#b85c00', fontWeight: 500 }}>● Unsaved changes — click Save template to keep them</div>}
             </div>
 
             {missingIds.length > 0 && (
@@ -210,7 +221,7 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
 
             <div className="card" style={{ marginBottom: 14, padding: 0, overflow: 'hidden' }} data-testid="in-template">
               <div style={{ padding: '10px 14px', borderBottom: '1px solid #e2e8f0', fontWeight: 700, fontSize: 13 }}>In this template</div>
-              {inTemplate.length === 0 && <div style={{ padding: '14px', fontSize: 12.5, color: '#64748b' }}>Nothing yet. Tick what it needs under Add phases below.</div>}
+              {inTemplate.length === 0 && <div style={{ padding: '14px', fontSize: 12.5, color: '#64748b' }}>Nothing yet. Tick what it needs in the list below.</div>}
               {inTemplate.map(g => (
                 <div key={g.phase.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 14px', background: '#f8fafc' }}>
@@ -229,7 +240,9 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
               <div style={{ padding: '8px 14px', fontSize: 11.5, color: '#64748b' }}>To change a phase&apos;s prices or tasks, edit it in Phases & Tasks: that changes it in every template.</div>
             </div>
 
-            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>Add phases</div>
+            <button type="button" aria-expanded={adding} style={{ ...btn, fontWeight: 700, marginBottom: 10 }} onClick={() => setAdding(a => !a)}>{adding ? '▾ Hide the list of phases to add' : '＋ Add phases'}</button>
+            {adding && <>
+            <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>Every phase you have is listed here. A tick means it is in this template.</div>
             <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search sub-phases…" style={{ ...field, width: 220 }} />
               <span style={{ flex: 1 }} />
@@ -249,7 +262,7 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
                 <div key={p.id} style={{ marginBottom: 10 }}>
                   <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: isOpen ? '8px 8px 0 0' : 8, padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
                     <input type="checkbox" ref={el => { checkRef.current[p.id] = el }} checked={all.length > 0 && nPicked === all.length} disabled={all.length === 0}
-                      onChange={() => edit({ subPhaseIds: toggleGroup(draft.subPhaseIds, all.map(s => s.id)) })} title="Tick or untick every sub-phase in this main phase" style={{ width: 16, height: 16, flexShrink: 0 }} />
+                      onChange={() => edit({ subPhaseIds: toggleGroup(draft.subPhaseIds, all.map(s => s.id)) })} title="Ticked or part ticked: click to take this main phase out. Empty: click to put all of it in" style={{ width: 16, height: 16, flexShrink: 0 }} />
                     <button onClick={() => togglePhaseOpen(p.id)} style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0, fontFamily: 'inherit' }}>
                       <span style={{ color: '#94a3b8', fontSize: 12, width: 12 }}>{isOpen ? '▾' : '▸'}</span>
                       <span style={{ fontWeight: 700, fontSize: 13, color: '#1e293b' }}>{p.name}</span>
@@ -272,6 +285,7 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
                 </div>
               )
             })}
+            </>}
           </>
         )}
       </div>
