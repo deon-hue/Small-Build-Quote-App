@@ -37,7 +37,11 @@ async function pictureOfPdf(blob: Blob): Promise<{ src: string; pages: number }>
   }
 }
 
-export function usePlanPreview(active: boolean) {
+/** how a screen other than the plan picker wants it: its own words when a file cannot be shown, its own button style, a bigger hover picture */
+export interface PreviewOptions { failNote?: string; buttonClass?: string; hoverWidth?: number; hoverHeight?: number }
+
+export function usePlanPreview(active: boolean, options: PreviewOptions = {}) {
+  const { failNote = 'You can still use it as the plan.', buttonClass, hoverWidth = 420, hoverHeight = 440 } = options
   const [looked, setLooked] = useState<Record<string, Looked>>({})
   const [hover, setHover] = useState<{ file: PreviewFile; row: DOMRect } | null>(null)
   const [big, setBig] = useState<PreviewFile | null>(null)
@@ -79,9 +83,9 @@ export function usePlanPreview(active: boolean) {
       setLooked(m => ({ ...m, [f.key]: { state: 'ready', ...ready } }))
     } catch {
       asked.current.delete(f.key)   // so it can be tried again
-      setLooked(m => ({ ...m, [f.key]: { state: 'error', why: blobs.current.has(f.key) ? 'This file cannot be previewed here. You can still use it as the plan.' : 'Could not fetch that file. It may have been removed.' } }))
+      setLooked(m => ({ ...m, [f.key]: { state: 'error', why: blobs.current.has(f.key) ? `This file cannot be previewed here. ${failNote}` : 'Could not fetch that file. It may have been removed.' } }))
     }
-  }, [])
+  }, [failNote])
 
   /** on the file's row */
   const rowProps = (f: PreviewFile) => ({
@@ -95,7 +99,8 @@ export function usePlanPreview(active: boolean) {
   })
   const eyeButton = (f: PreviewFile) => (
     <button type="button" title="Look at this file" aria-label={'Preview ' + f.name} onClick={e => { e.stopPropagation(); stopTimer(); setHover(null); setBig(f); look(f) }}
-      style={{ fontSize: 14, padding: '2px 8px', minWidth: 34, borderRadius: 5, border: '1px solid var(--to-border, #e2e8f0)', background: 'transparent', color: 'inherit', cursor: 'pointer' }}>👁</button>
+      className={buttonClass}
+      style={buttonClass ? undefined : { fontSize: 14, padding: '2px 8px', minWidth: 34, borderRadius: 5, border: '1px solid var(--to-border, #e2e8f0)', background: 'transparent', color: 'inherit', cursor: 'pointer' }}>👁</button>
   )
 
   const inside = (f: PreviewFile, maxH: string) => {
@@ -107,7 +112,7 @@ export function usePlanPreview(active: boolean) {
       <>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img data-testid="plan-preview" src={l.src} alt={f.name} style={{ display: 'block', maxWidth: '100%', maxHeight: maxH, margin: '0 auto', background: '#fff' }}
-          onError={() => setLooked(m => ({ ...m, [f.key]: { state: 'error', why: 'This kind of picture cannot be previewed on this device. You can still use it as the plan.' } }))} />
+          onError={() => setLooked(m => ({ ...m, [f.key]: { state: 'error', why: `This kind of picture cannot be previewed on this device. ${failNote}` } }))} />
         {l.pages > 1 && <div style={{ fontSize: 11, color: '#64748b', textAlign: 'center', padding: '4px 0' }}>Page 1 of {l.pages}</div>}
       </>
     )
@@ -134,7 +139,7 @@ export function usePlanPreview(active: boolean) {
       const vw = window.innerWidth, vh = window.innerHeight
       const roomRight = vw - hover.row.right - 28, roomLeft = hover.row.left - 28
       const beside = Math.max(roomRight, roomLeft) >= 260
-      const width = Math.min(420, beside ? Math.max(roomRight, roomLeft) : vw - 24), height = Math.min(440, vh - 24)
+      const width = Math.min(hoverWidth, beside ? Math.max(roomRight, roomLeft) : vw - 24), height = Math.min(hoverHeight, vh - 24)
       const x = !beside ? Math.max(8, Math.min(vw - width - 8, hover.row.left + hover.row.width * 0.2)) : roomRight >= width ? hover.row.right + 20 : hover.row.left - 20 - width
       const y = beside ? Math.max(8, Math.min(vh - height - 8, hover.row.top + hover.row.height / 2 - height / 2)) : hover.row.bottom + height + 8 <= vh ? hover.row.bottom + 6 : Math.max(8, hover.row.top - height - 6)
       popup = createPortal(

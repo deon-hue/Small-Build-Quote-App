@@ -8,6 +8,7 @@ import {
 } from '@/lib/job-costs'
 import { buildThings, findDuplicates, type DupCost, type DupMatch } from '@/lib/duplicate-docs'
 import DocumentReviewModal from './DocumentReviewModal'
+import { usePlanPreview, type PreviewFile } from './PlanFilePreview'
 import type { InboxDocument, Job } from '@/lib/types'
 import { useApp } from '@/contexts/AppContext'
 import { fmtDate, jobDisplayTitle } from '@/lib/utils'
@@ -132,6 +133,13 @@ export default function DocumentInbox({ jobs }: Props) {
     await sb.from('job_documents').update({ status: 'archived' }).eq('id', doc.id)
     setDocs(prev => prev.map(d => d.id === doc.id ? { ...d, status: 'archived' } : d))
   }
+
+  // a look at a document without opening it: rest the mouse on 👁, or click it for a big one
+  const preview = usePlanPreview(true, { failNote: 'Press Open to see the document.', buttonClass: 'btn-sm btn-outline', hoverWidth: 560, hoverHeight: 720 })
+  const previewOf = (d: InboxDocument): PreviewFile => ({
+    key: d.id, name: d.fileName, mime: d.mimeType, size: d.fileSize,
+    load: async () => (await sb.storage.from('job-documents').download(d.storagePath)).data,
+  })
 
   // double-ups: each document against every other document (archived too), bill and job cost
   const things = useMemo(() => buildThings(docs, bills, costs), [docs, bills, costs])
@@ -284,6 +292,7 @@ export default function DocumentInbox({ jobs }: Props) {
                     ? <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: '#f1f5f9', color: '#64748b' }}>🗄 Archived</span>
                     : <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: '#fef3c7', color: '#92400e' }}>Unallocated</span>}
                   {doc.jobId && doc.xeroBillId && <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 99, background: '#ede9fe', color: '#5b21b6' }}>✓ Xero</span>}
+                  <span {...preview.rowProps(previewOf(doc))} style={{ display: 'inline-flex' }}>{preview.eyeButton(previewOf(doc))}</span>
                   <button className="btn-sm btn-outline" onClick={() => setOpenDoc(doc)}>Open</button>
                   {doc.status !== 'archived' && (
                     <button className="btn-sm btn-outline" onClick={() => archiveDoc(doc)} title="Archive" style={{ color: '#64748b' }}>🗄</button>
@@ -295,6 +304,8 @@ export default function DocumentInbox({ jobs }: Props) {
           </div>
         )}
       </div>
+
+      {preview.popup}
 
       {openDoc && userId && (
         <DocumentReviewModal
