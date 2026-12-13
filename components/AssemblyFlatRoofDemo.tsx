@@ -1435,8 +1435,9 @@ export function LabourSuggestionPanel({ suggestions, includeFitting, onIncludeFi
           : <span style={{ fontSize: 10, color: '#16a34a' }}>updates as you change the {subject}</span>}
       </div>
       <div style={{ fontSize: 12, color: '#334155', marginTop: 4, lineHeight: 1.5 }}>
+        {total === 0 ? 'No labour of your own is suggested: add a trade below if you want to price some.' : <>
         <strong>{total} hours</strong> in all:{' '}
-        {byTrade.map((t, i) => <span key={t.k}>{i > 0 ? ', ' : ''}{LABOUR_TRADE_LABEL[t.k].toLowerCase()} {t.hours}h</span>)}.
+        {byTrade.map((t, i) => <span key={t.k}>{i > 0 ? ', ' : ''}{LABOUR_TRADE_LABEL[t.k].toLowerCase()} {t.hours}h</span>)}.</>}
       </div>
       {unmatched.length > 0 && (
         <div style={{ fontSize: 11, color: '#b45309', marginTop: 4, lineHeight: 1.45 }}>

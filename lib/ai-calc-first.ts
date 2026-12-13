@@ -14,6 +14,11 @@ export const OLD_TO_CALC: Record<string, string[]> = {
   'plaster-external-render': ['plaster-render'],
   'plaster-insulation': ['plaster-insul-wall'],
   'plaster-floor-levelling': ['fs-floor-overlay', 'fs-screeded-floor'],
+  // Site setup: scaffold has its own calculator; hoarding, welfare and access are one (skips are priced by Waste & Skips)
+  'site_scaffold': ['site-scaffold-calc'],
+  'site_hoarding': ['site-setup-calc'],
+  'site_welfare': ['site-setup-calc'],
+  'site_access': ['site-setup-calc'],
   // Structural frame
   'sf-steelwork': ['sf-steel-calc'],
   'sf-openings': ['sf-openings-calc'],

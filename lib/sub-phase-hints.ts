@@ -44,6 +44,8 @@ const HINTS: Record<string, string> = {
   site_hoarding: 'site fencing, hoarding, security and signage',
   site_welfare: 'welfare unit, temporary electric and water, initial site clearance',
   site_access: 'skips, floor and surface protection, temporary access road',
+  'site-scaffold-calc': 'scaffolding for the job: a scaffold along a wall, round a chimney, a mobile tower, an internal crash deck, roof edge protection or a temporary roof, with the weeks of hire, ladder or stair access, loading bay, netting, brick guards and the council licence. Use this for any scaffold work',
+  'site-setup-calc': 'setting up the site: mesh fencing or timber hoarding, gates, signs, alarm, site toilet, welfare cabin, storage container, temporary power, water and lighting, floor protection, dust screens, temporary doors, weather sheeting, track mats, parking permits and the first site clearance. Not skips (Waste & Skips) or scaffold (Scaffolding)',
   site_disposal_waste: 'rubbish removal and disposal from site',
   // Plastering and boarding
   'plaster-rooms': 'all the internal plastering and boarding priced room by room: skim coats, two-coat plaster to masonry, plasterboard dabbed or fixed and skimmed, taped and jointed board, ceilings, beads, coving and access hatches. Not vaulted ceilings, external render, partitions or floor screeds',

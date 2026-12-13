@@ -71,6 +71,8 @@ export const BUILT_ASSEMBLY_CANONICAL_IDS = new Set<string>([
   'join-furniture-calc',
   'join-secondfix-calc',
   'sf-openings-calc',
+  'site-scaffold-calc',
+  'site-setup-calc',
   'sf-steel-calc',
 ])
 
