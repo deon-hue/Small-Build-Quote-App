@@ -15,7 +15,7 @@ import { viewForQuote } from '@/lib/client-quote-view'
 import { quoteDates, longDate } from '@/lib/quote-dates'
 import { saveSentCopy, listSentCopies } from '@/lib/quote-sent-copies'
 import { createClient } from '@/lib/supabase/client'
-import { followUpMessage, type FollowUp } from '@/lib/quote-follow-up'
+import { followUpMessage, FOLLOW_UP_STYLES, type FollowUp } from '@/lib/quote-follow-up'
 import MovableBox from './MovableBox'
 
 interface Props {
@@ -38,13 +38,15 @@ export default function FollowUpModal({ quote, history, canRecord, onClose, onSe
   const [toEmail, setToEmail] = useState(history[0]?.to || quote.customer.email || '')
   // the starting words follow what we know until they are typed over
   const [typed, setTyped] = useState<string | null>(null)
+  const [styleId, setStyleId] = useState(FOLLOW_UP_STYLES[0].id)
+  const style = FOLLOW_UP_STYLES.find(x => x.id === styleId) ?? FOLLOW_UP_STYLES[0]
   const [sentOn, setSentOn] = useState<Date | null>(null)
   const [attach, setAttach] = useState(true)
   const [busy, setBusy] = useState<'pdf' | 'sending' | null>(null)
   const [done, setDone] = useState<{ recorded: boolean } | null>(null)
   const [error, setError] = useState('')
-  const message = typed ?? followUpMessage({ customerName: quote.customer.name, address: quote.customer.address, sentOn })
   const dates = quoteDates(quote)
+  const message = typed ?? followUpMessage({ customerName: quote.customer.name, address: quote.customer.address, sentOn, validUntil: dates.validUntil, style: styleId })
 
   useEffect(() => {
     let live = true
@@ -76,6 +78,7 @@ export default function FollowUpModal({ quote, history, canRecord, onClose, onSe
       const payload: NotifyClientPayload = {
         type: 'quote_followup',
         quoteId: quote.id,
+        followUpTopic: style.topic,
         clientName: quote.customer.name || 'Customer',
         clientEmail: to,
         clientId: recipient?.id,
@@ -141,6 +144,19 @@ export default function FollowUpModal({ quote, history, canRecord, onClose, onSe
                   ))}
                 </div>
               )}
+
+              <div>
+                <span style={label}>What kind of follow-up?</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {FOLLOW_UP_STYLES.map(x => (
+                    <button key={x.id} type="button" className={x.id === styleId ? 'btn-sm btn-primary' : 'btn-sm btn-outline'} style={{ fontSize: 12 }}
+                      onClick={() => { if (x.id === styleId) return; if (typed !== null && !confirm('Change to this kind of follow-up? Your own changes to the message will be replaced.')) return; setStyleId(x.id); setTyped(null) }}>
+                      {x.icon} {x.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 5 }}>{style.hint}</div>
+              </div>
 
               <div>
                 <label style={label}>Send to (email)</label>

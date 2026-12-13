@@ -50,6 +50,8 @@ export interface NotifyClientPayload {
 
   // quote_followup: the quote being chased, so the follow-up can be noted against it once the email has gone (message and the quote_sent fields are shared)
   quoteId?: string
+  /** what the follow-up's subject says (a kind of follow-up); blank = the usual */
+  followUpTopic?: string
 
   // Recipient
   clientName:   string
@@ -429,7 +431,7 @@ function buildEmailSubject(payload: NotifyClientPayload): string {
     return `${company}: Your quotation${ref}${addr}`
   }
   if (payload.type === 'quote_followup') {
-    return followUpSubject({ companyName: payload.companyName, quoteRef: payload.quoteRef, address: payload.jobAddress })
+    return followUpSubject({ companyName: payload.companyName, quoteRef: payload.quoteRef, address: payload.jobAddress, topic: payload.followUpTopic })
   }
   if (payload.type === 'variation_sent') {
     const ref = payload.variationRef ? ` (${clean(payload.variationRef)})` : ''

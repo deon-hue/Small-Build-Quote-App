@@ -2,7 +2,7 @@
  * Following up a quote: the starting words, the marker on Saved Quotes and the email.
  * Run with:   npx tsx __tests__/quote-follow-up.test.ts
  */
-import { followUpsFromRows, followUpsFor, followUpLabel, greetingName, followUpMessage, followUpSubject } from '../lib/quote-follow-up'
+import { followUpsFromRows, followUpsFor, followUpLabel, greetingName, followUpMessage, followUpSubject, FOLLOW_UP_STYLES } from '../lib/quote-follow-up'
 import { buildFollowUpEmail } from '../lib/quote-follow-up-email'
 let ok = 0, bad = 0
 const t = (n: string, c: boolean, x?: unknown) => { c ? ok++ : (bad++, console.log('FAIL', n, x ?? '')) }
@@ -45,6 +45,27 @@ t('has the portal button', html.includes('https://x/portal'))
 const plain = buildFollowUpEmail({ company: 'S', jobType: 'J', message: 'Hello', attached: false })
 t('no attachment, no notice', !plain.includes('attached again'))
 t('no link, no button', !plain.includes('View your quote online'))
+
+// kinds of follow-up
+const until = new Date(2026, 11, 31)
+const base = { customerName: 'Joe Bloggs', address: '5 Oak Road, Chalfont', sentOn: new Date(2026, 10, 3), validUntil: until }
+t('six kinds, usual first', FOLLOW_UP_STYLES.length === 6 && FOLLOW_UP_STYLES[0].id === 'checkin')
+t('ids are unique', new Set(FOLLOW_UP_STYLES.map(x => x.id)).size === FOLLOW_UP_STYLES.length)
+t('no style = the usual words', followUpMessage(base) === followUpMessage({ ...base, style: 'checkin' }))
+for (const x of FOLLOW_UP_STYLES) {
+  const w = followUpMessage({ ...base, style: x.id })
+  t(x.id + ' greets by first name', w.startsWith('Hi Joe,\n\n'), w)
+  t(x.id + ' has a topic that is one line', x.topic.length > 0 && x.topic.length <= 80 && !/[\r\n]/.test(x.topic))
+  t(x.id + ' works with nothing known', followUpMessage({ customerName: '', style: x.id }).startsWith('Hi there,'))
+  t(x.id + ' has no placeholder text', !/undefined|null|[{}]/.test(w), w)
+}
+t('spoke asks them to approve', followUpMessage({ ...base, style: 'spoke' }).includes('approve'))
+t('expiring says the date', followUpMessage({ ...base, style: 'expiring' }).includes('until 31 December'))
+t('expiring with no date', followUpMessage({ customerName: 'Joe', style: 'expiring' }).includes('for a limited time'))
+t('unknown style falls back to the usual', followUpMessage({ ...base, style: 'nonsense' }) === followUpMessage(base))
+t('topic changes the subject', followUpSubject({ companyName: 'SB', quoteRef: 'QT-1', topic: 'Please approve your quotation' }) === 'SB: Please approve your quotation (QT-1)')
+t('a topic is one line and capped', !/\n/.test(followUpSubject({ topic: 'a\nb'.repeat(60) })) && followUpSubject({ topic: 'x'.repeat(200) }).length < 120)
+t('blank topic is the usual subject', followUpSubject({ topic: '  ' }) === 'Your Builder: Following up on your quotation')
 
 console.log(`${ok} passed, ${bad} failed`)
 if (bad) process.exit(1)
