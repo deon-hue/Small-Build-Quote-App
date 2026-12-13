@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T21:30:00+00:00',
+    title: 'Two new calculators under Site Setup: Scaffolding, and Site Setup',
+    detail: 'Scaffolding prices each scaffold from its size or from your scaffolder\'s quote, with extra weeks of hire and the council licence. Site Setup prices fencing and hoarding, welfare, temporary services, protection and access for the weeks the job runs. They replace the old flat price lines, and the AI quote can price them. All prices are samples to check. Open Back Office once so they appear.',
+  },
+  {
     at: '2026-12-13T20:30:00+00:00',
     title: 'The scope warning shows you the lines it means',
     detail: 'When the scope seems to include something it also says is not included, the warning now shows both lines in full with the matching words highlighted, and Show me jumps to each one. Two kinds of false warning are fixed: a line that only mentions the engineer against excluding their fees, and a longer exclusion split into the single word removal.',
