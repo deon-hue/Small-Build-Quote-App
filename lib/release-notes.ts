@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T15:00:00+00:00',
+    title: 'A quote is valid for 30 days from the day you send it',
+    detail: 'The expiry date used to count from the day a quote was first saved. It now counts from the day you send it, and the Send Quote window has a Valid until box you can change. On Saved Quotes, a sent quote has Change date to give the client longer. Quotes you sent before this keep their old date until you change it.',
+  },
+  {
     at: '2026-12-13T12:00:00+00:00',
     title: 'Choose the kind of follow-up on a sent quote',
     detail: 'The Follow up button on a sent quote now offers ready-written messages: just checking in, we have spoken so please approve, any questions or changes, the quote runs out soon, holding a start date, and a last gentle nudge. Each sets its own subject line, and you can change the words before sending.',
