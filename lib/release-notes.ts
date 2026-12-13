@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T23:45:00+00:00',
+    title: 'Documents inbox: look at an invoice without opening it',
+    detail: 'Each document has a 👁 button: rest the mouse on it for a quick look, or click it for a large one. A PDF shows its first page.',
+  },
+  {
     at: '2026-12-13T23:30:00+00:00',
     title: 'Documents inbox: duplicate warnings',
     detail: 'A document that looks like one already entered is marked "Likely duplicate" or "Possible duplicate", including ones already sent to Xero and ones on your Bills. A Duplicates button lists them all. Opening a document shows what it matches (Xero is checked too), and Publish to Xero asks before sending a suspect one. "Not a duplicate" stops the warning.',
@@ -95,7 +100,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     detail: 'Subcontractors have a Share our details tile with a QR code that opens your enquiry form, which now shows your website and phone number. A lead sent in through their code is tied to them: on the lead you can type a bonus and tick it paid, the job card says who brought it in, and they see the people they have brought in (first name and progress only) with their bonus. The app does not pay anyone. Needs the database file sub-referrals.sql to be run, and the enquiry form switched on.',
   },
   {
-    at: '2026-12-07T23:45:00+00:00',
+    at: '2026-12-07T23:30:00+00:00',
     title: 'A number on the subcontractor app icon when you message them',
     detail: 'When you query a timesheet, the subcontractor\'s phone shows a notification, and on an iPhone a number on the app icon for how many messages are waiting (Android shows its own dot). They need to have pressed Turn on alerts in their app.',
   },
@@ -240,7 +245,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     detail: 'The new ◳ 3D view button (also on a room, the Symbols panel and the Wall view) shows one room in 3D, with its walls, floor, doors, windows, stairs and symbols as simple shaded shapes. Press on the little plan to choose where you stand, drag the picture to look round, walk with the arrow keys or mouse wheel, and set your eye height and how wide the view is. Next viewpoint jumps between good spots, and if you step outside the room the wall in the way disappears. Save or copy the picture for an image generator. It is a simple model to show the layout, and it changes no prices.',
   },
   {
-    at: '2026-12-01T23:45:00+00:00',
+    at: '2026-12-01T23:30:00+00:00',
     title: 'Take-off: staircase symbols',
     detail: 'The Symbols list has a new Stairs group: straight, quarter turn with a landing or winders, half turn with a landing or winders, and spiral. Pick a placed staircase to change its length and width, number of steps, floor to floor height, width of the flights, handrail (timber spindles, glass, metal rods or none), open treads and which way is up, or drag the round handles to stretch it. It shows in the Wall view too. Stairs are drawings only; the Staircase calculator prices them.',
   },
