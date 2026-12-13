@@ -54,7 +54,7 @@ export default function SectionTemplates({ userId }: { userId: string }) {
 
   return (
     <LinkedTemplatesView
-      phases={phases} subPhases={subPhases} taskCounts={taskCounts} templates={templates} jobTypes={JOB_TYPES} standardNames={JOB_TYPES.filter(j => j !== 'Other')} missingTable={missingTable}
+      phases={phases} subPhases={subPhases} taskCounts={taskCounts} templates={templates} standardNames={JOB_TYPES.filter(j => j !== 'Other')} missingTable={missingTable}
       onCreate={async t => {
         const { template } = await createQuoteTemplate(createClient(), userId, t)
         if (template) setTemplates(prev => [...prev, template].sort((a, b) => a.name.localeCompare(b.name)))

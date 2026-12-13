@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, Suspense } from 'react'
 import NumInput from '@/components/NumInput'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useApp } from '@/contexts/AppContext'
-import { fmt, resolveJobColor, JOB_COLORS, jobDisplayTitle, findLinkedQuote, jobNumber, STAGE_BADGE, STAGE_LABEL, JOB_TYPES, jobProgress } from '@/lib/utils'
+import { fmt, resolveJobColor, JOB_COLORS, jobDisplayTitle, findLinkedQuote, jobNumber, STAGE_BADGE, STAGE_LABEL, jobTypeOptions, jobProgress } from '@/lib/utils'
 import type { Job, Quote } from '@/lib/types'
 import { quoteBudget } from '@/lib/job-costs'
 import { unseenByJob } from '@/lib/note-attention'
@@ -435,7 +435,7 @@ function JobsPageInner() {
                 <div className="fg">
                   <label>Job Type</label>
                   <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
-                    {JOB_TYPES.map(t => <option key={t}>{t}</option>)}
+                    {jobTypeOptions(form.type).map(t => <option key={t}>{t}</option>)}
                   </select>
                 </div>
               </div>

@@ -17,7 +17,6 @@ interface Props {
   subPhases: TplSubPhase[]
   taskCounts: Record<string, number>
   templates: QuoteTemplate[]
-  jobTypes: string[]
   /** names of the standard job types: these templates are always there, so they cannot be deleted (empty them instead) */
   standardNames?: string[]
   /** the SQL file has not been run yet */
@@ -30,7 +29,7 @@ interface Props {
 const btn: React.CSSProperties = { padding: '6px 14px', border: '1px solid #d1d5db', borderRadius: 6, fontSize: 13, background: '#fff', color: '#374151', cursor: 'pointer' }
 const field: React.CSSProperties = { padding: '6px 10px', border: '1px solid #d1d5db', borderRadius: 6, fontSize: 13, background: '#fff' }
 
-export default function LinkedTemplatesView({ phases, subPhases, taskCounts, templates, jobTypes, standardNames = [], missingTable, onCreate, onSave, onDelete }: Props) {
+export default function LinkedTemplatesView({ phases, subPhases, taskCounts, templates, standardNames = [], missingTable, onCreate, onSave, onDelete }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draft, setDraft] = useState<QuoteTemplate | null>(null)
   // every change saves itself; saves go one after another so that the last one wins
@@ -44,7 +43,6 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
   const [open, setOpen] = useState<Set<string>>(new Set())   // main phases are collapsed until opened
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
-  const [newBase, setNewBase] = useState(jobTypes[0] ?? 'Other')
   const [newFrom, setNewFrom] = useState('')
 
   // open a template: copy it into a draft to edit
@@ -107,7 +105,7 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
     if (!newName.trim()) { setMessage({ text: 'Give the template a name first.', ok: false }); return }
     setBusy(true)
     const from = templates.find(t => t.id === newFrom)
-    const t = await onCreate({ name: newName.trim(), baseJobType: from?.baseJobType ?? newBase, subPhaseIds: from?.subPhaseIds ?? [] })
+    const t = await onCreate({ name: newName.trim(), baseJobType: newName.trim(), subPhaseIds: from?.subPhaseIds ?? [] })
     setBusy(false)
     if (!t) { setMessage({ text: 'Could not create the template. Please try again.', ok: false }); return }
     setCreating(false); setNewName(''); setNewFrom(''); setSelectedId(t.id); setOpen(new Set()); setSearch(''); setAdding(!t.subPhaseIds.length)
@@ -156,7 +154,7 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
             return (
               <div key={t.id} onClick={() => pick(t.id)} style={{ padding: '9px 14px', cursor: 'pointer', borderBottom: '1px solid #f1f5f9', background: on ? '#e8f4f8' : '#fff', borderLeft: on ? '3px solid #4a90a4' : '3px solid transparent' }}>
                 <div style={{ fontSize: 13, fontWeight: on ? 700 : 500, color: on ? '#1a5f7a' : '#1e293b' }}>{t.name}</div>
-                <div style={{ fontSize: 11, color: '#94a3b8' }}>{t.baseJobType} · {n} sub-phase{n === 1 ? '' : 's'}</div>
+                <div style={{ fontSize: 11, color: '#94a3b8' }}>{n} sub-phase{n === 1 ? '' : 's'}</div>
               </div>
             )
           })}
@@ -170,11 +168,6 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
                   <option value="">Start empty</option>
                   {templates.map(t => <option key={t.id} value={t.id}>Copy of “{t.name}”</option>)}
                 </select>
-                {!newFrom && (
-                  <select style={field} value={newBase} onChange={e => setNewBase(e.target.value)} title="The kind of job this is for">
-                    {jobTypes.map(j => <option key={j}>{j}</option>)}
-                  </select>
-                )}
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button style={{ ...btn, flex: 1, background: '#4a90a4', color: '#fff', border: 'none', fontWeight: 600 }} disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create'}</button>
                   <button style={btn} onClick={() => { setCreating(false); setNewName(''); setNewFrom('') }}>Cancel</button>
@@ -198,9 +191,6 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
             <div className="card" style={{ marginBottom: 14, padding: '14px 16px' }}>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                 <input aria-label="Template name" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} style={{ ...field, flex: 1, minWidth: 200, fontSize: 16, fontWeight: 700 }} />
-                <select value={draft.baseJobType} onChange={e => edit({ baseJobType: e.target.value })} style={field} title="The kind of job this template is for">
-                  {Array.from(new Set([...jobTypes, draft.baseJobType])).map(j => <option key={j}>{j}</option>)}
-                </select>
                 <span role="status" style={{ fontSize: 12.5, fontWeight: 600, color: saveState === 'failed' ? '#b91c1c' : saveState === 'saved' ? '#166534' : '#64748b', whiteSpace: 'nowrap' }}>
                   {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : saveState === 'failed' ? 'Not saved' : 'Changes save themselves'}
                 </span>
@@ -208,7 +198,7 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
               </div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
                 {pickedCount} sub-phase{pickedCount === 1 ? '' : 's'} in {mainPhasesUsed} main phase{mainPhasesUsed === 1 ? '' : 's'}. Prices, tasks and calculators come from Phases & Tasks, so changing them there updates this template.
-                {draft.subPhaseIds.length === 0 && ' This one is empty, so quotes for it use the usual phases for this job type until you fill it in.'}
+                {draft.subPhaseIds.length === 0 && ' This one is empty, so a quote from it starts blank until you fill it in.'}
               </div>
             </div>
 
