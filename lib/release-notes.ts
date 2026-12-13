@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T18:30:00+00:00',
+    title: 'Job Templates show only what is in them',
+    detail: 'A template now lists only the phases it uses, with + Add phases to put more in. A new template starts empty. Changes save themselves. Fixed: clicking a part-ticked main phase box ticked everything under it instead of taking it out.',
+  },
+  {
     at: '2026-12-13T17:00:00+00:00',
     title: 'Quote from Template uses your own job templates',
     detail: 'Manual Quote is now Quote from Template. Its list shows your templates from Back Office > Job Templates, plus Blank quote, and loads only the phases ticked in the template. A template with nothing ticked starts a blank quote. In Job Templates, In this template lists what is in it with a Remove button, and you add more underneath.',

@@ -41,11 +41,11 @@ export function cleanIds(ids: unknown): string[] {
   return out
 }
 
-/** Tick or untick a whole set of sub-phases (a main phase's "select all"): all on if any are off, otherwise all off. */
+/** A main phase's tick box: if ANY of its sub-phases are in, take them all out; otherwise put them all in. (A part-ticked box used to fill the rest in,
+ *  so clicking it to remove a phase added more.) */
 export function toggleGroup(current: string[], groupIds: string[]): string[] {
   const have = new Set(current)
-  const allOn = groupIds.length > 0 && groupIds.every(id => have.has(id))
-  if (allOn) return current.filter(id => !groupIds.includes(id))
+  if (groupIds.some(id => have.has(id))) return current.filter(id => !groupIds.includes(id))
   return cleanIds([...current, ...groupIds])
 }
 
