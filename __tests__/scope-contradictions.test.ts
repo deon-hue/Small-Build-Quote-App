@@ -73,5 +73,19 @@ t('skips excluded but described', items('Strip out the bathroom and load into sk
 t('strip out then fit new is still the works', items('Strip out the old units and fit new kitchen units.\n\nNot included: kitchen units').includes('kitchen units'))
 t('preparing for tiling is not tiling', items('Prime the walls ready for tiling.\n\nNot included: tiling').length === 0)
 
+// Deon's quote QT-1242 (2026-12-13): two false alarms
+const e = `Excavate and construct new strip foundations to perimeter of extension. (Assumed: trench fill strip foundations, depth to be confirmed by structural engineer and building control.)
+Demolish existing rear elevation wall to form opening for new extension. Remove all arisings from site.
+
+Not included: Structural engineer's fees, asbestos survey and removal`
+t('referring to the engineer is not paying their fees, and a split "removal" is not an item', scopeContradictions(e).length === 0, scopeContradictions(e))
+t('"to the engineer\'s design" is a reference too', items("Supply and install steel beam to structural engineer's design.\n\nNot included: structural engineer's fees").length === 0)
+t('providing what is excluded still clashes', items("Structural engineer's calculations and drawings included.\n\nNot included: structural engineer's fees").length === 1)
+t('asbestos removal still clashes when the works remove asbestos', items('Remove the asbestos garage roof.\n\nNot included: asbestos survey and removal').join() === 'asbestos removal', scopeContradictions('Remove the asbestos garage roof.\n\nNot included: asbestos survey and removal'))
+t('a lone removal first takes its thing from what follows', findExclusions('Not included: diversion or removal of drains').items.join('|') === 'diversion of drains|removal of drains', findExclusions('Not included: diversion or removal of drains').items)
+t('removal with its thing still clashes', items('Remove the existing asbestos sheets.\n\nNot included: removal of asbestos').length === 1)
+const hit = scopeContradictions(a)[0]
+t('both lines and the matching words are reported', hit.exclusion === 'Not included: scaffold, decorating' && hit.works.includes('scaffolding') && hit.words.join() === 'scaffold', hit)
+
 console.log(`${ok} passed, ${bad} failed`)
 if (bad) process.exit(1)
