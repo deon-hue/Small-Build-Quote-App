@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-13T17:00:00+00:00',
+    title: 'Quote from Template uses your own job templates',
+    detail: 'Manual Quote is now Quote from Template. Its list shows your templates from Back Office > Job Templates, plus Blank quote, and loads only the phases ticked in the template. A template with nothing ticked starts a blank quote. In Job Templates, In this template lists what is in it with a Remove button, and you add more underneath.',
+  },
+  {
     at: '2026-12-13T15:00:00+00:00',
     title: 'A quote is valid for 30 days from the day you send it',
     detail: 'The expiry date used to count from the day a quote was first saved. It now counts from the day you send it, and the Send Quote window has a Valid until box you can change. On Saved Quotes, a sent quote has Change date to give the client longer. Quotes you sent before this keep their old date until you change it.',
