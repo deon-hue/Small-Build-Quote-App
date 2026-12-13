@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cleanIds, pickTemplateRows, toggleGroup, toggleOne, type QuoteTemplate } from '@/lib/quote-templates'
 
 export interface TplPhase { id: string; name: string }
-export interface TplSubPhase { id: string; name: string; phase_id: string }
+export interface TplSubPhase { id: string; name: string; phase_id: string; /** priced by a calculator, or an old price list that quotes swap for a calculator */ kind?: 'calculator' | 'old' }
 
 interface Props {
   /** active main phases, in Phases & Tasks order */
@@ -37,7 +37,6 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
   const [search, setSearch] = useState('')
-  const [onlyPicked, setOnlyPicked] = useState(false)
   const [open, setOpen] = useState<Set<string>>(new Set())   // main phases are collapsed until opened
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
@@ -66,16 +65,22 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
   const pickedCount = subPhases.filter(s => picked.has(s.id)).length
 
   const needle = search.trim().toLowerCase()
-  const visibleSubs = (p: TplPhase) => (subsByPhase.get(p.id) ?? []).filter(s =>
-    (!onlyPicked || picked.has(s.id)) && (!needle || s.name.toLowerCase().includes(needle) || p.name.toLowerCase().includes(needle)))
+  const visibleSubs = (p: TplPhase) => (subsByPhase.get(p.id) ?? []).filter(s => !needle || s.name.toLowerCase().includes(needle) || p.name.toLowerCase().includes(needle))
+  // what is in the template now, by main phase, in Phases & Tasks order
+  const inTemplate = phases.map(p => ({ phase: p, subs: (subsByPhase.get(p.id) ?? []).filter(s => picked.has(s.id)) })).filter(g => g.subs.length > 0)
+  const takeOut = (ids: string[]) => edit({ subPhaseIds: (draft?.subPhaseIds ?? []).filter(id => !ids.includes(id)) })
+  /** what to say about a sub-phase: how it is priced */
+  const priced = (s: TplSubPhase) => s.kind === 'calculator' ? 'calculator' : s.kind === 'old' ? 'old list: quotes use the calculator'
+    : taskCounts[s.id] ? `${taskCounts[s.id]} task${taskCounts[s.id] === 1 ? '' : 's'}` : 'no tasks yet'
+  const pricedColour = (s: TplSubPhase) => s.kind === 'calculator' || taskCounts[s.id] ? '#64748b' : '#b45309'
 
   function edit(next: Partial<QuoteTemplate>) { setDraft(d => d ? { ...d, ...next } : d); setDirty(true); setMessage(null) }
   function togglePhaseOpen(id: string) { setOpen(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n }) }
-  const searching = needle.length > 0 || onlyPicked
+  const searching = needle.length > 0
 
   function pick(id: string) {
     if (dirty && !confirm('You have unsaved changes to this template. Discard them?')) return
-    setSelectedId(id); setSearch(''); setOnlyPicked(false); setOpen(new Set()); setMessage(null)
+    setSelectedId(id); setSearch(''); setOpen(new Set()); setMessage(null)
   }
 
   async function create() {
@@ -203,11 +208,30 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
               </div>
             )}
 
+            <div className="card" style={{ marginBottom: 14, padding: 0, overflow: 'hidden' }} data-testid="in-template">
+              <div style={{ padding: '10px 14px', borderBottom: '1px solid #e2e8f0', fontWeight: 700, fontSize: 13 }}>In this template</div>
+              {inTemplate.length === 0 && <div style={{ padding: '14px', fontSize: 12.5, color: '#64748b' }}>Nothing yet. Tick what it needs under Add phases below.</div>}
+              {inTemplate.map(g => (
+                <div key={g.phase.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 14px', background: '#f8fafc' }}>
+                    <span style={{ flex: 1, fontSize: 12.5, fontWeight: 700, color: '#475569' }}>{g.phase.name}</span>
+                    {g.subs.length > 1 && <button type="button" style={{ ...btn, fontSize: 11.5, padding: '2px 8px', color: '#64748b' }} onClick={() => takeOut(g.subs.map(s => s.id))}>Remove all {g.subs.length}</button>}
+                  </div>
+                  {g.subs.map(s => (
+                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 14px 6px 26px' }}>
+                      <span style={{ flex: 1, fontSize: 13 }}>{s.name}</span>
+                      <span style={{ fontSize: 11.5, color: pricedColour(s) }}>{priced(s)}</span>
+                      <button type="button" aria-label={'Remove ' + s.name} style={{ ...btn, fontSize: 11.5, padding: '3px 10px', color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => takeOut([s.id])}>Remove</button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <div style={{ padding: '8px 14px', fontSize: 11.5, color: '#64748b' }}>To change a phase&apos;s prices or tasks, edit it in Phases & Tasks: that changes it in every template.</div>
+            </div>
+
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>Add phases</div>
             <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search sub-phases…" style={{ ...field, width: 220 }} />
-              <label style={{ fontSize: 12.5, color: '#475569', display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
-                <input type="checkbox" checked={onlyPicked} onChange={e => setOnlyPicked(e.target.checked)} /> Only the ones in this template
-              </label>
               <span style={{ flex: 1 }} />
               <button style={btn} onClick={() => setOpen(new Set(phases.map(p => p.id)))}>▾▾ Expand all</button>
               <button style={btn} onClick={() => setOpen(new Set())}>▸▸ Collapse all</button>
@@ -235,12 +259,11 @@ export default function LinkedTemplatesView({ phases, subPhases, taskCounts, tem
                   {isOpen && (
                     <div style={{ border: '1px solid #e2e8f0', borderTop: 'none', borderRadius: '0 0 8px 8px', background: '#fff' }}>
                       {subs.length === 0 ? <div style={{ padding: '10px 14px', fontSize: 12.5, color: '#94a3b8' }}>No sub-phases here.</div> : subs.map((s, i) => {
-                        const n = taskCounts[s.id] ?? 0
                         return (
                           <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', cursor: 'pointer', borderBottom: i < subs.length - 1 ? '1px solid #f1f5f9' : 'none', background: picked.has(s.id) ? '#f7fbef' : '#fff' }}>
                             <input type="checkbox" checked={picked.has(s.id)} onChange={() => edit({ subPhaseIds: toggleOne(draft.subPhaseIds, s.id) })} style={{ width: 16, height: 16, flexShrink: 0 }} />
                             <span style={{ flex: 1, fontSize: 13, fontWeight: picked.has(s.id) ? 600 : 400 }}>{s.name}</span>
-                            <span style={{ fontSize: 11.5, color: n ? '#64748b' : '#b45309' }}>{n ? `${n} task${n === 1 ? '' : 's'}` : 'no tasks yet'}</span>
+                            <span style={{ fontSize: 11.5, color: pricedColour(s) }}>{priced(s)}</span>
                           </label>
                         )
                       })}

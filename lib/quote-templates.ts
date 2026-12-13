@@ -28,6 +28,11 @@ export function missingStandardNames(templates: { name: string }[], jobTypes: re
   return jobTypes.filter(j => j !== 'Other' && !have.has(j.toLowerCase()))
 }
 
+/** For the job list on a quote: templates with something in them first, the ones with nothing ticked yet apart. Each keeps the order given. */
+export function splitTemplates<T extends { subPhaseIds: string[] }>(templates: T[]): { filled: T[]; empty: T[] } {
+  return { filled: templates.filter(t => t.subPhaseIds.length > 0), empty: templates.filter(t => t.subPhaseIds.length === 0) }
+}
+
 /** Ids with duplicates and blanks removed, original order kept. */
 export function cleanIds(ids: unknown): string[] {
   if (!Array.isArray(ids)) return []

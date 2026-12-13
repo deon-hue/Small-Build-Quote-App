@@ -44,7 +44,8 @@ import { DEFAULT_DEMO_SUBPHASES, calcDemoSellingPrice, DEMO_UNIT_LABELS, type De
 import { ALL_PHASE_SUBPHASES, calcPhaseTaskSellingPrice } from '@/lib/phase-tasks'
 import { sumByCategory } from '@/lib/material-recipes'
 import { createClient } from '@/lib/supabase/client'
-import { fetchQuoteTemplates, pickTemplateRows } from '@/lib/quote-templates'
+import { fetchQuoteTemplates, pickTemplateRows , type QuoteTemplate } from '@/lib/quote-templates'
+import TemplateOptions from '@/components/TemplateOptions'
 import { swapForCalculators, withoutReplacedRows } from '@/lib/ai-calc-first'
 import { BUILT_ASSEMBLY_CANONICAL_IDS } from '@/lib/built-assembly-ids'
 import { assemblyLinesToItems, profitPctOf } from '@/lib/assembly-quote-items'
@@ -63,7 +64,7 @@ import { prepSpecWithWallTilingAreas, ufhSpecWithPrepMembrane } from '@/lib/tili
 import { planTakeoffMerge, applyTakeoffMerge, levelSuffix, type MergeChoice } from '@/lib/takeoff-merge'
 import { listTakeoffsForQuote, type TakeoffSummary } from '@/lib/takeoff-sync'
 import type { QuoteLink } from '@/lib/takeoff-link'
-import { fetchWallTypesWithLayers, wallTypesToMakeups, fetchQuoteDefaults, fetchAllQuoteDefaults, upsertTask, fetchLabourTrades, fetchProducts, fetchPlantItems, fetchPhases, fetchSubPhases, fetchTasks } from '@/lib/back-office-queries'
+import { fetchWallTypesWithLayers, wallTypesToMakeups, fetchAllQuoteDefaults, upsertTask, fetchLabourTrades, fetchProducts, fetchPlantItems, fetchPhases, fetchSubPhases, fetchTasks } from '@/lib/back-office-queries'
 import type { BOLabourTrade, BOProduct, BOPlantItem, BOPhase, BOSubPhase, BOTask } from '@/lib/back-office-types'
 import type { FloorMakeup } from '@/lib/takeoff-types'
 import ScopeEditor from '@/components/ScopeEditor'
@@ -386,7 +387,11 @@ export default function NewQuotePage() {
   const [buildingEstimate, setBuildingEstimate] = useState(false)
   // Quick Quote pricing (only used when quoteSource === 'quick')
   const [quickItems, setQuickItems] = useState<QuoteMiscItem[]>([])
-  const [loadingBO, setLoadingBO] = useState(false)   // true while fetching BO defaults for manual quotes
+  const [loadingBO, setLoadingBO] = useState(false)   // true while a template's phases are being fetched
+  // Quote from template: the company's templates (for the drop-down), the one these lines came from, and a note when it gave nothing
+  const [quoteTemplates, setQuoteTemplates] = useState<QuoteTemplate[]>([])
+  const [chosenTemplate, setChosenTemplate] = useState('')
+  const [templateNote, setTemplateNote] = useState('')
   const [estimateUsedDB, setEstimateUsedDB] = useState(false)
   const [showScopeHelp, setShowScopeHelp] = useState(false)
   const scopeHelpModal = useDraggableModal()
@@ -743,35 +748,6 @@ export default function NewQuotePage() {
     return built
   }
 
-  // ── Load from Back Office (primary path for manual quotes) ───────────────────
-  // Fetches live bo_phases → bo_sub_phases → bo_tasks for the selected job type
-  // and builds QuotePhase[] with itemStatus:'bo-default' and boTaskId stamped.
-  // Falls back to loadTemplate() if no BO data exists.
-  async function loadFromBackOffice(type: string) {
-    setLoadingBO(true)
-    try {
-      const sb = createClient()
-      const { data: { user } } = await sb.auth.getUser()
-      if (!user) { loadTemplateStamped(type); return }
-
-      const defaults = await fetchQuoteDefaults(sb, user.id, type)
-      if (!defaults.length) {
-        console.warn('[loadFromBackOffice] No BO defaults found for', type, '— falling back to template')
-        loadTemplateStamped(type)
-        return
-      }
-
-      const built = phasesFromBORows(defaults)
-      console.log('[loadFromBackOffice] Loaded', built.length, 'sub-phases from Back Office for', type)
-      setPhases(built)
-    } catch (err) {
-      console.error('[loadFromBackOffice] Error:', err)
-      loadTemplateStamped(type)
-    } finally {
-      setLoadingBO(false)
-    }
-  }
-
   async function openLibrary() {
     setShowLibrary(true)
     if (libraryData.length) return  // already loaded
@@ -828,56 +804,38 @@ export default function NewQuotePage() {
     setShowLibrary(false)
   }
 
-  /** A template from Back Office > Job Templates ("My templates"): its sub-phases, in Phases & Tasks order, with the prices from Phases & Tasks. */
-  async function loadFromTemplate(templateId: string, baseType: string) {
-    setLoadingBO(true)
+  /** A template from Back Office > Job Templates: exactly its sub-phases, in Phases & Tasks order, with the tasks and prices from Phases & Tasks.
+   *  An empty template gives an empty quote; nothing else is ever loaded in its place. */
+  async function loadFromTemplate(templateId: string) {
+    setLoadingBO(true); setChosenTemplate(templateId); setTemplateNote('')
     try {
       const sb = createClient()
       const { data: { user } } = await sb.auth.getUser()
-      if (!user) { loadTemplateStamped(baseType); return }
+      if (!user) throw new Error('not signed in')
       const [{ templates }, all] = await Promise.all([fetchQuoteTemplates(sb), fetchAllQuoteDefaults(sb, user.id)])
+      setQuoteTemplates(templates)
       const tpl = templates.find(t => t.id === templateId)
-      if (!tpl) { alert('That template could not be found, so the standard ' + baseType + ' phases were loaded instead.'); await loadFromBackOffice(baseType); return }
+      if (!tpl) { setPhases([]); setTemplateNote('That template could not be found. Pick another from the list, or add phases with + Add Phase.'); return }
       const picked = pickTemplateRows(all, tpl.subPhaseIds)
-      const rows = swapForCalculators(picked.rows, all), missingIds = picked.missingIds   // an old price list in a template loads as its calculator
-      if (!tpl.subPhaseIds.length) {
-        // a template nobody has filled in yet (a standard job type to start with): quote it the way that job type has always been quoted
-        if (baseType === 'Other') setPhases([]); else await loadFromBackOffice(baseType)
-        return
-      }
-      if (!rows.length) { alert('None of the sub-phases in the template "' + tpl.name + '" exist in Phases & Tasks any more. Update it in Back Office > Job Templates.'); setPhases([]); return }
+      const rows = swapForCalculators(picked.rows, all)   // an old price list in a template loads as its calculator
       setPhases(phasesFromBORows(rows))
-      if (missingIds.length) console.warn('[loadFromTemplate]', missingIds.length, 'sub-phase(s) in the template no longer exist in Phases & Tasks')
+      if (!tpl.subPhaseIds.length) setTemplateNote('The template "' + tpl.name + '" is empty, so this quote starts blank. Tick its sub-phases in Back Office > Job Templates, or add phases here with + Add Phase.')
+      else if (!rows.length) setTemplateNote('None of the sub-phases in the template "' + tpl.name + '" are in Phases & Tasks any more. Update it in Back Office > Job Templates.')
+      if (picked.missingIds.length) console.warn('[loadFromTemplate]', picked.missingIds.length, 'sub-phase(s) in the template no longer exist in Phases & Tasks')
     } catch (err) {
       console.error('[loadFromTemplate] Error:', err)
-      loadTemplateStamped(baseType)
+      setChosenTemplate('')
+      alert('The template could not be loaded. Check your connection and pick it again.')
     } finally {
       setLoadingBO(false)
     }
   }
 
-  /** Fallback: load hardcoded template but stamp itemStatus:'manual' so badges always show */
-  function loadTemplateStamped(type: string) {
-    const tpl = getTemplate(type)
-    setPhases(tpl.map(p => {
-      const estimatorItems = p.estimatorItems?.map(itemFromTemplate) ?? []
-      let typedItems: Omit<QuoteItem, 'id'>[] = p.items
-      if (estimatorItems.length > 0) {
-        const agg = estimatorAggregates(estimatorItems, [])
-        typedItems = p.items.map(qi => {
-          if (qi.itemType === 'labour')         return { ...qi, labour:         agg.labour }
-          if (qi.itemType === 'materials')      return { ...qi, materials:      agg.materials }
-          if (qi.itemType === 'plant')          return { ...qi, plantHire:      agg.plant }
-          if (qi.itemType === 'subcontractors') return { ...qi, subcontractors: agg.subcontractors }
-          if (qi.itemType === 'other')          return { ...qi, other:          agg.other }
-          return qi
-        })
-      }
-      const ph = makePhase(p.phase, typedItems, p.parentPhase || undefined, estimatorItems)
-      return { ...ph, source: 'manual' as const, itemStatus: 'manual' as const }
-    }))
-    setLoadingBO(false)
-  }
+  // the list for the template drop-down, also for a saved quote opened to edit
+  useEffect(() => {
+    if (quoteSource !== 'manual') return
+    fetchQuoteTemplates(createClient()).then(r => setQuoteTemplates(r.templates)).catch(() => {})
+  }, [quoteSource])
 
   // ── Save a sub-phase's costs back to BO default tasks ────────────────────────
   async function handleSaveToBO(phase: QuotePhase) {
@@ -962,6 +920,7 @@ export default function NewQuotePage() {
   }
 
   function loadQuoteForEdit(q: Quote) {
+    setChosenTemplate(''); setTemplateNote('')
     setCustName(q.customer.name || '')
     setCustAddr(q.customer.address || '')
     setCustEmail(q.customer.email || '')
@@ -1021,10 +980,13 @@ export default function NewQuotePage() {
     setPhases(prev => prev.map((p, idx) => idx === 0 ? { ...p, items: [], miscItems: next } : p))
   }
 
-  function onJobTypeChange(type: string) {
-    setJobType(type)
-    if (phases.length && !confirm('Load the ' + type + ' template? This replaces current lines.')) return
-    loadTemplate(type)
+  /** Another template picked from the drop-down at the top of the quote */
+  function onTemplateChange(id: string) {
+    const t = quoteTemplates.find(x => x.id === id)
+    if (!t) return
+    if (phases.length && !confirm('Load the template "' + t.name + '"? This replaces current lines.')) return
+    setJobType(t.baseJobType)
+    loadFromTemplate(t.id)
   }
 
   // ── Landing wizard selection ───────────────────────────────────────────────
@@ -1033,16 +995,15 @@ export default function NewQuotePage() {
     if (mode === 'ai') {
       // Go to the dedicated AI Scope screen first
       setStep('ai-scope')
-    } else if (mode === 'manual' && selectedJobType) {
-      setJobType(selectedJobType)
-      setStep('workspace')
+    } else if (mode === 'manual') {
+      setStep('workspace'); setTemplateNote('')
       if (templateId) {
-        loadFromTemplate(templateId, selectedJobType)   // one of "My templates"
-      } else if (selectedJobType === 'Other') {
-        // "Other" starts blank — user builds from scratch
-        setPhases([])
+        if (selectedJobType) setJobType(selectedJobType)
+        loadFromTemplate(templateId)
       } else {
-        loadFromBackOffice(selectedJobType)  // async — BO defaults first, template fallback
+        // a blank quote; a lead's kind of job is kept
+        if (!new URLSearchParams(window.location.search).get('jobType')) setJobType('Other')
+        setChosenTemplate(''); setPhases([])
       }
     } else if (mode === 'takeoff') {
       // Navigate to the Takeoff tool — user draws plans there, then
@@ -1860,7 +1821,7 @@ export default function NewQuotePage() {
       }
       setCustName(''); setCustAddr(''); setCustEmail(''); setCustPhone('')
       setScope(''); setPhotoChange(undefined); setAttachments([])
-      loadTemplate(jobType)
+      startAgain()
     } finally {
       setSaving(false)
     }
@@ -1924,7 +1885,12 @@ export default function NewQuotePage() {
     setPaymentPlan(undefined)
     setCustName(''); setCustAddr(''); setCustEmail(''); setCustPhone('')
     setScope(''); setPhotoChange(undefined); setAttachments([])
-    loadTemplate(jobType)
+    startAgain()
+  }
+
+  /** An empty New Quote: the screen where you choose how to build it */
+  function startAgain() {
+    setPhases([]); setChosenTemplate(''); setTemplateNote(''); setQuoteSource(null); setStep('landing')
   }
 
   async function handlePhotoFile(file: File) {
@@ -2204,17 +2170,20 @@ export default function NewQuotePage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               {quoteSource === 'manual' && !editingId && (
                 <button
-                  onClick={() => { if (!phases.length || confirm('Go back to selection? Current lines will be cleared.')) { setPhases([]); setStep('landing'); setQuoteSource(null) } }}
+                  onClick={() => { if (!phases.length || confirm('Go back to selection? Current lines will be cleared.')) startAgain() }}
                   style={{ background: 'none', border: 'none', fontSize: 12, color: 'var(--muted)', cursor: 'pointer', padding: '0 4px' }}
                 >← Change</button>
               )}
               {quoteSource === 'manual' && (
                 <select
-                  value={jobType}
-                  onChange={e => onJobTypeChange(e.target.value)}
+                  aria-label="Load a template"
+                  value={chosenTemplate}
+                  onChange={e => onTemplateChange(e.target.value)}
+                  disabled={isLockedQuote || loadingBO}
                   style={{ padding: '6px 10px', border: '1.5px solid var(--border)', borderRadius: 6, fontSize: 13, fontWeight: 600, background: 'white', minWidth: 180 }}
                 >
-                  {JOB_TYPES.map(t => <option key={t}>{t}</option>)}
+                  <option value="" disabled>{loadingBO ? 'Loading…' : 'Load a template…'}</option>
+                  <TemplateOptions templates={quoteTemplates} />
                 </select>
               )}
               {quoteSource === 'ai' && (
@@ -2520,7 +2489,7 @@ export default function NewQuotePage() {
                 onChange={setPhases}
                 onAIGenerate={generatePhases}
                 aiGenerating={generatingPhases}
-                onLoadTemplate={loadTemplate}
+                emptyNote={templateNote}
                 jobType={jobType}
                 onSaveToBO={handleSaveToBO}
                 labourTrades={labourTrades}
