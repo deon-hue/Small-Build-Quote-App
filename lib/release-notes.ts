@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-16T12:00:00+00:00',
+    title: 'Demolition: chimney breast removal calculator',
+    detail: 'Price taking out a chimney breast floor by floor, with what holds the chimney above (steel beam or gallows brackets), or the stack taken down and the roof made good, plus rubble, making good, engineer and Building Control. All rates and hours are samples to check. Open Back Office once to see it under Demolition.',
+  },
+  {
     at: '2026-12-13T23:45:00+00:00',
     title: 'Documents inbox: look at an invoice without opening it',
     detail: 'Each document has a 👁 button: rest the mouse on it for a quick look, or click it for a large one. A PDF shows its first page.',
