@@ -64,6 +64,7 @@ import AssemblyDrainItemsDemo from '@/components/AssemblyDrainItemsDemo'
 import type { PlacedDrain } from '@/lib/drain-points'
 import AssemblyWallRemovalDemo from '@/components/AssemblyWallRemovalDemo'
 import AssemblyStripOutDemo from '@/components/AssemblyStripOutDemo'
+import AssemblyChimneyRemovalDemo from '@/components/AssemblyChimneyRemovalDemo'
 import AssemblyWasteDemo from '@/components/AssemblyWasteDemo'
 import AssemblyExternalDemoDemo from '@/components/AssemblyExternalDemoDemo'
 import AssemblyRenderHackoffDemo from '@/components/AssemblyRenderHackoffDemo'
@@ -85,7 +86,7 @@ import type { PlanRoomInfo } from '@/lib/rooms-from-walls'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import type { CalcSize } from '@/lib/calc-size'
 
-export type AssemblyIcon = 'stud-wall' | 'metal-stud-wall' | 'block-wall' | 'cavity-wall' | 'timber-frame-wall' | 'dwarf-wall' | 'sleeper-wall' | 'flat-roof' | 'parapet-wall' | 'roof-covering' | 'gutters' | 'rooflights' | 'fascia-soffit' | 'strip-foundation' | 'raft-foundation' | 'pad-foundation' | 'piled-foundation' | 'underpinning' | 'electrics' | 'decoration' | 'plaster-rooms' | 'render' | 'render-hackoff' | 'wall-insulation' | 'screed-floor' | 'floor-overlay' | 'concrete-slab' | 'block-beam' | 'timber-floor' | 'insulated-concrete' | 'plumbing' | 'heating' | 'ufh' | 'pipework' | 'drainage' | 'drain-chambers' | 'soakaway' | 'services' | 'wall-removal' | 'strip-out' | 'waste-skips' | 'external-demo' | 'tile-floor' | 'tile-wall' | 'tile-prep' | 'tile-ufh' | 'windows-doors' | 'skirting' | 'flooring' | 'stairs' | 'kitchen-fit' | 'furniture' | 'second-fix' | 'struct-opening' | 'steel-member' | 'scaffold' | 'site-setup'
+export type AssemblyIcon = 'stud-wall' | 'metal-stud-wall' | 'block-wall' | 'cavity-wall' | 'timber-frame-wall' | 'dwarf-wall' | 'sleeper-wall' | 'flat-roof' | 'parapet-wall' | 'roof-covering' | 'gutters' | 'rooflights' | 'fascia-soffit' | 'strip-foundation' | 'raft-foundation' | 'pad-foundation' | 'piled-foundation' | 'underpinning' | 'electrics' | 'decoration' | 'plaster-rooms' | 'render' | 'render-hackoff' | 'wall-insulation' | 'screed-floor' | 'floor-overlay' | 'concrete-slab' | 'block-beam' | 'timber-floor' | 'insulated-concrete' | 'plumbing' | 'heating' | 'ufh' | 'pipework' | 'drainage' | 'drain-chambers' | 'soakaway' | 'services' | 'wall-removal' | 'chimney' | 'strip-out' | 'waste-skips' | 'external-demo' | 'tile-floor' | 'tile-wall' | 'tile-prep' | 'tile-ufh' | 'windows-doors' | 'skirting' | 'flooring' | 'stairs' | 'kitchen-fit' | 'furniture' | 'second-fix' | 'struct-opening' | 'steel-member' | 'scaffold' | 'site-setup'
 
 /** Fired when a calculator's "Save & Price" is used from inside a real quote — absent in
  * the Back Office preview context, which has no quote to save into. */
@@ -203,6 +204,7 @@ const RAW_BUILT_ASSEMBLIES: Record<string, BuiltAssemblyEntry> = {
   'drain-soakaway': { icon: 'soakaway', render: opts => <AssemblySoakawayDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'drain-services': { icon: 'services', render: opts => <AssemblyServicesDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'demo-wall-removal-calc': { icon: 'wall-removal', render: opts => <AssemblyWallRemovalDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} externalLengthMm={opts?.externalLengthMm} /> },
+  'demo-chimney-calc': { icon: 'chimney', render: opts => <AssemblyChimneyRemovalDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'demo-strip-out-calc': { icon: 'strip-out', render: opts => <AssemblyStripOutDemo planRooms={opts?.planRooms} onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'demo-waste-skips-calc': { icon: 'waste-skips', render: opts => <AssemblyWasteDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
   'demo-external-calc': { icon: 'external-demo', render: opts => <AssemblyExternalDemoDemo onSave={opts?.onSave} labourTrades={opts?.labourTrades} /> },
@@ -654,6 +656,17 @@ export function AssemblyIconGlyph({ icon, size = 24 }: { icon: AssemblyIcon; siz
           <rect x="2" y="3" width="20" height="18" stroke="#78716c" strokeWidth="1.5" />
           <rect x="7" y="8" width="10" height="13" stroke="#dc2626" strokeWidth="1.4" strokeDasharray="2.5 2" />
           <rect x="5.5" y="5" width="13" height="3" stroke="#475569" strokeWidth="1.6" />
+          <path d="M3 21h18" stroke="#78716c" strokeWidth="1.4" />
+        </svg>
+      )
+    case 'chimney':
+      // A house roof with a chimney stack, the breast below coming out.
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M2 12l10-6 10 6" stroke="#78716c" strokeWidth="1.5" strokeLinejoin="round" />
+          <rect x="14" y="2.5" width="4" height="7" fill="#d6a68a" stroke="#7c4a2d" strokeWidth="1.2" />
+          <rect x="8.5" y="11" width="7" height="10" stroke="#dc2626" strokeWidth="1.4" strokeDasharray="2.5 2" />
+          <path d="M7 11h10" stroke="#475569" strokeWidth="2" />
           <path d="M3 21h18" stroke="#78716c" strokeWidth="1.4" />
         </svg>
       )

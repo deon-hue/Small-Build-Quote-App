@@ -717,6 +717,16 @@ export const DEFAULT_DEMO_SUBPHASES: DemoSubphase[] = [
     tasks: [],
     calculatorId: 'demo-wall-removal-calc',
   },
+  // Priced by the Chimney Breast Removal calculator (lib/chimney-removal-units.ts): no tasks of its own. It takes over from the old 'Break out chimney breast' task above, which stopped being offered when
+  // the Wall Removal calculator replaced Structural Demolition.
+  {
+    id: 'chimney-calc',
+    name: 'Chimney Breast Removal (calculator)',
+    markupPct: 25,
+    warnings: ['Removing a chimney breast is structural work: what is left above must be properly held, with an engineer and Building Control.'],
+    tasks: [],
+    calculatorId: 'demo-chimney-calc',
+  },
   // Priced by the Strip-Out by Room calculator (lib/strip-out-units.ts): no tasks of its own.
   {
     id: 'strip-out-calc',
