@@ -26,6 +26,7 @@ import PlantPicker        from '@/components/PlantPicker'
 import PhaseReviewModal   from '@/components/PhaseReviewModal'
 import { BUILT_ASSEMBLY_CANON_IDS, AssemblyIconGlyph, type AssemblySaveResult } from '@/lib/built-assemblies'
 import type { ElectricsSavedState } from '@/lib/electrics-units'
+import ElectricalScheduleButton from '@/components/ElectricalScheduleButton'
 import { MaterialsListButtons } from '@/components/assembly-ui'
 import { SharedWallAreasProvider } from '@/components/TilingShareContext'
 import { sharedWallRoomsFrom, sharedPrepFloorsFrom } from '@/lib/tiling-share'
@@ -1737,6 +1738,10 @@ function SubPhaseBlock({ p, markup, jobType = '', isLocked, collapsed, toggle, o
               </div>
               {p.assemblyLines && p.assemblyLines.length > 0 && (
                 <MaterialsListButtons lines={p.assemblyLines} title={p.phase} location={p.roomLabel} description={p.taskName} />
+              )}
+              {p.electricsState && (
+                <ElectricalScheduleButton sources={[{ state: p.electricsState, marginPct: phaseMarkup(p, markup) }]}
+                  style={{ padding: '6px 10px', background: '#fff', border: '1px solid #c4b5fd', borderRadius: 6, color: '#6d28d9', fontSize: 12, fontWeight: 700, cursor: 'pointer', flexShrink: 0 }} />
               )}
               <button
                 onClick={() => setShowAssemblyCalc(true)}
