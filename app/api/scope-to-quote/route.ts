@@ -31,7 +31,7 @@ export const maxDuration = 300
 const CALC_OBJECT_ASK_IDS = new Set([
   'plumb-install', 'plumb-heating-plant', 'plumb-ufh', 'plumb-pipework',
   'drain-runs', 'drain-chambers-gullies', 'drain-soakaway', 'drain-services',
-  'demo-wall-removal-calc', 'demo-strip-out-calc', 'demo-waste-skips-calc', 'demo-external-calc', 'demo-outbuildings-calc', 'demo-external-works-calc', 'demo-render-hackoff-calc',
+  'demo-wall-removal-calc', 'demo-strip-out-calc', 'demo-waste-skips-calc', 'demo-external-calc', 'demo-outbuildings-calc', 'demo-external-works-calc', 'demo-render-hackoff-calc', 'demo-chimney-calc',
   'plaster-rooms', 'plaster-render', 'plaster-render-hackoff', 'plaster-insul-wall',
   'tile-floor-rooms', 'tile-wall-rooms', 'tile-prep-rooms', 'tile-ufh-electric',
   'deco-internal-walls',

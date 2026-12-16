@@ -8,6 +8,7 @@ import { STRIP_BY_ID, STRIP_ROOM_BY_ID, STRIP_ITEMS, usualStripItems, type Strip
 import { WASTE_KINDS, type WasteItem, type WasteKind } from './waste-units'
 import { OUT_KINDS, HARD_KINDS, type ExtItem, type ExtType, type OutKind, type HardKind } from './external-demo-units'
 import { HACK_KINDS, newHackWall, type HackWall, type HackKind } from './render-hackoff-units'
+import { newChimney, type ChimneyItem, type ChimneyAbove } from './chimney-removal-units'
 import { isObj, whole, between, str } from './ai-spec'
 
 let seq = 0
@@ -44,6 +45,46 @@ export function wallRemovalFromScope(spec: unknown): AiWallRemoval | null {
   }
   const services = whole(spec.services, 0, 30) ?? 0
   return { kind, lengthM, heightM: h ?? 2.4, thicknessMm, structural, services, assumed }
+}
+
+// ── Chimney breast removal ──
+
+export interface AiChimney {
+  items: ChimneyItem[]
+  /** what the scope did not say, so the calculator's standard was used: for the review note */
+  assumed: string[]
+}
+
+export function chimneyFromScope(spec: unknown): AiChimney | null {
+  if (!isObj(spec)) return null
+  const items: ChimneyItem[] = []
+  const assumed: string[] = []
+  const list = Array.isArray(spec.chimneys) ? spec.chimneys.slice(0, 10) : []
+  for (const raw of list) {
+    if (!isObj(raw)) continue
+    const x = newChimney('ai-chim-' + ++seq, `CB${items.length + 1}`)
+    x.where = str(raw.where, 40)
+    const name = x.where || x.ref
+    x.count = whole(raw.count, 1, 10) ?? 1
+    const above: ChimneyAbove | null = raw.above === 'beam' || raw.above === 'brackets' || raw.above === 'stack' || raw.above === 'none' ? raw.above : null
+    x.above = above ?? 'beam'
+    if (!above) assumed.push(`what happens above ${name} (taken as the chimney staying, held on a steel beam)`)
+    const floors = Array.isArray(raw.floors) ? raw.floors : null
+    const has = (f: string) => !!floors && floors.includes(f)
+    x.ground = has('ground'); x.first = has('first'); x.second = has('second'); x.loft = has('loft')
+    // an empty list means the stack only; anything else that names no floor is taken as the ground floor, and said
+    if (!x.ground && !x.first && !x.second && !x.loft && !(x.above === 'stack' && floors && floors.length === 0)) {
+      x.ground = true
+      assumed.push(`which floors ${name} comes out on (taken as the ground floor)`)
+    }
+    x.widthM = between(raw.widthM, 0.3, 4) ?? x.widthM
+    x.depthMm = between(raw.depthMm, 100, 1200) ?? x.depthMm
+    x.fireplace = raw.fireplace === true
+    x.gas = raw.gas === true
+    x.scaffold = x.above === 'stack' && raw.scaffold === true
+    items.push(x)
+  }
+  return items.length === 0 ? null : { items, assumed }
 }
 
 // ── Strip-out by room ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -258,6 +299,7 @@ export function demolitionPromptGuide(): string {
   const hards = (Object.keys(HARD_KINDS) as HardKind[]).map(k => `${k} = ${HARD_KINDS[k].label.split(' (')[0].toLowerCase()}`).join('; ')
   return `For a demolition calculator line, add "calc": {…} with the shape for THAT line only, describing ONLY the work the scope mentions (never invent a length, area, volume or count; if the scope has none for that line, leave "calc" out):
   - "Wall Removal / Knock-Through (calculator)": "calc": {"kind": "<wall kind>", "lengthM": <width of the opening or length of wall taken out, m>, "heightM": <m>, "thicknessMm": <mm>, "structural": true|false, "services": <sockets, pipes or cables in the wall to move>}. ONE wall only (the main one). "lengthM" is required: if the scope states no length, leave "calc" out. Leave out "kind", "heightM", "thicknessMm" and "structural" unless stated ("structural" is true only if the scope says load-bearing or an RSJ/steel beam goes in, false only if it says it is not load-bearing). Kinds: ${walls}. Use this line for knocking through or removing a wall, instead of the general structural-demolition task lines.
+  - "Chimney Breast Removal (calculator)": "calc": {"chimneys": [{"where": "Living room", "count": 1, "floors": ["ground","first","second","loft"], "above": "beam"|"brackets"|"stack"|"none", "widthM": <m>, "depthMm": <mm>, "fireplace": true|false, "gas": true|false, "scaffold": true|false}]}. One entry per chimney breast or stack the scope says is removed. "floors": only the floors the scope says it comes out on (an empty list [] ONLY when just the stack above the roof comes down). "above": "stack" if the stack is taken down too, "beam" or "brackets" if the scope says how the chimney left above is held, "none" if it was already removed above. Leave out anything not stated. Use this line for any chimney removal, not the wall removal line.
   - "Strip-Out by Room (calculator)": "calc": {"rooms": [{"name": "Kitchen", "kind": "<room kind>", "areaM2": <m²>, "heightM": <m>, "items": {"<item id>": <count>}}], "asbestosSurveys": <count>}. One entry per room the scope names to strip out, using its own name. "kind" is one of: ${rooms}. "items": only what the scope states, with the quantity in the unit shown, using exactly these ids: ${items}. If the scope names a room but not what comes out, LEAVE "items" OUT and the calculator uses the usual items for that kind of room. Leave out "areaM2" unless stated. Use this line for stripping out rooms (kitchens, bathrooms, floors, ceilings, wall finishes), instead of the general strip-out task lines. It already includes the skips for those rooms.
   - "Waste & Skips (calculator)": "calc": {"items": [{"name": "Rubble", "kind": "<kind>", "volumeM3": <m³>}], "useGrab": true, "hazardous": <count>, "roadSkips": <count>, "roadWeeks": <weeks>}. An item ONLY where the scope states a volume of waste. Kinds: ${wastes}. Use this line only for waste the scope gives separately; do not add it for rooms already in the strip-out line. "hazardous" only if asbestos or similar is mentioned; "roadSkips" only if skips go on the road.
   - "Outbuildings & External (calculator)": "calc": {"machine": true, "useGrab": false, "items": [{"type": "outbuilding"|"hard"|"wall"|"fence", "name": "Garden shed", "outKind": "<kind>", "hardKind": "<kind>", "areaM2": <m²>, "lengthM": <m>, "heightM": <m>, "thicknessMm": <mm>, "breakBase": true|false}]}. Use "areaM2" for an outbuilding or hard surface and "lengthM" for a wall or fence; an item ONLY where the scope states its size. Outbuilding kinds: ${outs}. Hard surface kinds: ${hards}. "breakBase" is false only if the scope says the base stays.

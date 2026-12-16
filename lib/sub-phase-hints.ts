@@ -96,6 +96,7 @@ const HINTS: Record<string, string> = {
   'drain-services': 'new utility connections: water, gas, electricity and telecoms supplies to the building, with the trench, duct, meter box and the utility company charge',
   // Demolition (calculators)
   'demo-wall-removal-calc': 'taking out or knocking through a wall, or forming a wider opening in one: stud, block, brick or thick walls, with the props, steel beam, rubble and making good when it is load-bearing',
+  'demo-chimney-calc': 'removing a chimney breast or taking down a chimney stack: which floors it comes out on, the beam or gallows brackets holding the chimney left above or the stack taken down and the roof made good, props, rubble, making good, engineer and Building Control. Use this for any chimney removal, not the wall removal line',
   'demo-strip-out-calc': 'stripping out rooms back to the shell, room by room: floor coverings, ceilings, wall finishes and tiles, kitchens, bathrooms, doors, skirting and radiators, with disconnection and the skips for those rooms',
   'demo-waste-skips-calc': 'waste and skips on their own, where the scope gives volumes of waste to clear: skips, grab lorries and hazardous waste. The strip-out calculator already includes the skips for the rooms it strips',
   'demo-external-calc': 'the older single line for demolishing outbuildings and external structures together (prefer the separate Outbuildings and External Works lines)',

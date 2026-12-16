@@ -57,6 +57,7 @@ export const BUILT_ASSEMBLY_CANONICAL_IDS = new Set<string>([
   'demo-outbuildings-calc',
   'demo-external-works-calc',
   'demo-render-hackoff-calc',
+  'demo-chimney-calc',
   'tile-floor-rooms',
   'tile-wall-rooms',
   'tile-prep-rooms',

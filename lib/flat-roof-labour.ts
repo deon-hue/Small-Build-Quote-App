@@ -752,6 +752,35 @@ export function suggestWallRemovalLabour(g: {
   return [demo, props, beam, pads, plaster, floor].filter((x): x is LabourSuggestion => x !== null)
 }
 
+/** The labour for taking out chimney breasts and stacks (Demolition → Chimney Breast Removal): a labourer takes the masonry down by hand and carries it out, a bricklayer sets the beam or brackets and makes good
+ * the wall, a plasterer plasters and patches the ceiling, a carpenter props and patches the floor, a roofer makes good where a stack comes down. `uplift` is the job's access uplift in %. Rough estimates. */
+export function suggestChimneyLabour(g: {
+  breastM3: number; stackM3: number; stacks: number; beams: number; brackets: number; propLm: number; brickM2: number; plasterM2: number; floorM2: number; ceilingM2: number; fireplaces: number; dust: boolean; uplift: number
+}): LabourSuggestion[] {
+  const f = 1 + g.uplift / 100
+  const demo = line('chim-demo', 'labourer', 'Take down the chimney masonry by hand, carry it out and load the skip', [
+    { qty: g.dust ? 1 : 0, unit: 'job', what: 'dust protection', rate: 0.75 * f },
+    { qty: g.fireplaces, unit: 'fireplace', what: 'taken out', rate: 2 * f },
+    { qty: g.breastM3, unit: 'm³', what: 'breast taken down', rate: 8 * f },
+    { qty: g.stackM3, unit: 'm³', what: 'stack taken down', rate: 8 * f },
+    { qty: g.stacks, unit: 'stack', what: 'lowered from the roof', rate: 6 * f },
+    { qty: g.beams, unit: 'beam', what: 'lifted in', rate: 2 * f },
+  ])
+  const support = line('chim-support', 'bricklayer', 'Set the beam and padstones or brackets under the chimney above', [
+    { qty: g.beams, unit: 'beam', what: 'on padstones', rate: 6 * f },
+    { qty: g.brackets, unit: 'pair', what: 'gallows brackets', rate: 4 * f },
+  ])
+  const brick = line('chim-brick', 'bricklayer', 'Make good the brickwork where the chimney stood', [{ qty: g.brickM2, unit: 'm²', what: 'wall made good', rate: 0.7 * f }])
+  const props = line('chim-props', 'carpenter', 'Put up the props and needles, and take them down again', [{ qty: g.propLm, unit: 'lm', what: 'propped', rate: 1.5 * f }])
+  const floor = line('chim-floor', 'carpenter', 'Patch the floors where the chimney stood', [{ qty: g.floorM2, unit: 'm²', what: 'floor patched', rate: 1.2 * f }])
+  const plaster = line('chim-plaster', 'renderer', 'Plaster the wall and patch the ceilings', [
+    { qty: g.plasterM2, unit: 'm²', what: 'wall plastered', rate: 0.9 * f },
+    { qty: g.ceilingM2, unit: 'm²', what: 'ceiling patched', rate: 1.5 * f },
+  ])
+  const roof = line('chim-roof', 'roofer', 'Take off the flashings and make good the roof where the stack was', [{ qty: g.stacks, unit: 'stack', what: 'roof made good', rate: 8 * f }])
+  return [demo, support, brick, props, floor, plaster, roof].filter((x): x is LabourSuggestion => x !== null)
+}
+
 /** The labour for a strip-out by room (Demolition → Strip-Out by Room): a labourer takes out each room's items (the hours for each unit come from the calculator's own table and are passed in), one task for each room. Rough
  * estimates, as everywhere here. */
 export function suggestStripOutLabour(rooms: { id: string; name: string; parts: { qty: number; unit: string; what: string; rate: number }[] }[]): LabourSuggestion[] {

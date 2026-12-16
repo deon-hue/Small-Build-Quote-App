@@ -6,7 +6,9 @@
 import type { AssemblyLayerDef } from '@/lib/assembly-calc'
 import type { BOLabourTrade } from '@/lib/back-office-types'
 import { planDigger, diggerLayers } from '@/lib/digger-on-site'
-import { suggestWallRemovalLabour, suggestStripOutLabour, suggestWasteLabour, suggestExternalDemoLabour } from '@/lib/flat-roof-labour'
+import { suggestWallRemovalLabour, suggestStripOutLabour, suggestWasteLabour, suggestExternalDemoLabour, suggestChimneyLabour } from '@/lib/flat-roof-labour'
+import { calculateChimneyRemoval, floorsOf } from '@/lib/chimney-removal-units'
+import { describeChimneyRemoval, describeChimneyRemovalShort } from '@/lib/chimney-removal-description'
 import { costFromBasics } from '@/components/assembly-basics-pricing'
 import type { PricedCalc } from '@/components/ai-drainage-pricing'
 import { calculateWallRemoval, WALL_KINDS } from '@/lib/wall-removal-units'
@@ -17,7 +19,7 @@ import { calculateWaste, WASTE_KINDS, type WasteKind } from '@/lib/waste-units'
 import { describeWaste, describeWasteShort } from '@/lib/waste-description'
 import { calculateExternalDemo, OUT_KINDS, type ExtItem, type OutKind, type HardKind } from '@/lib/external-demo-units'
 import { describeExternalDemo, describeExternalDemoShort } from '@/lib/external-demo-description'
-import { wallRemovalFromScope, stripOutFromScope, wasteFromScope, externalDemoFromScope, renderHackoffFromScope } from '@/lib/demolition-ai'
+import { wallRemovalFromScope, chimneyFromScope, stripOutFromScope, wasteFromScope, externalDemoFromScope, renderHackoffFromScope } from '@/lib/demolition-ai'
 import { calculateRenderHackoff, DEFAULT_HACK_SITUATIONS, KIND_WORDS } from '@/lib/render-hackoff-units'
 import { describeRenderHackoff, describeRenderHackoffShort } from '@/lib/render-hackoff-description'
 import { suggestRenderHackoffLabour } from '@/lib/flat-roof-labour'
@@ -27,7 +29,7 @@ import { WALL_WORDS } from '@/components/AssemblyWallRemovalDemo'
 import { unitWord } from '@/components/AssemblyStripOutDemo'
 
 // plaster-render-hackoff is the Plastering & Boarding listing of the same render hack-off calculator, priced here
-export const DEMOLITION_AI_IDS = new Set(['demo-wall-removal-calc', 'demo-strip-out-calc', 'demo-waste-skips-calc', 'demo-external-calc', 'demo-outbuildings-calc', 'demo-external-works-calc', 'demo-render-hackoff-calc', 'plaster-render-hackoff'])
+export const DEMOLITION_AI_IDS = new Set(['demo-wall-removal-calc', 'demo-strip-out-calc', 'demo-waste-skips-calc', 'demo-external-calc', 'demo-outbuildings-calc', 'demo-external-works-calc', 'demo-render-hackoff-calc', 'plaster-render-hackoff', 'demo-chimney-calc'])
 
 /** which things each of the external demolition lines takes */
 const EXT_SCOPE_OF: Record<string, ExtScope> = { 'demo-external-calc': 'all', 'demo-outbuildings-calc': 'outbuildings', 'demo-external-works-calc': 'external' }
@@ -67,6 +69,19 @@ export function priceDemolitionCalcFromScope(o: { canonicalId: string; spec: unk
           name: 'Wall removal', qty: 1, location: '', description: describeWallRemovalShort(d), detail: describeWallRemoval(d), lines,
           calcState: { id: 'demo-wall-removal-calc', values: { AssemblyWallRemovalDemo: { kind: ai.kind, lengthM: ai.lengthM, heightM: ai.heightM, thicknessMm: ai.thicknessMm, structural: ai.structural, services: ai.services } } },
           note: `Priced by the wall removal calculator as ${ai.lengthM}m of ${WALL_WORDS[ai.kind]}${isStructural ? `, load-bearing, with props for a week, an indicative ${r.beamLabel} steel beam, padstones, boxing in, an engineer's fee and a Building Control sum` : ''}, with the calculator's standard settings and sample rates.${ai.assumed.length > 0 ? ` The scope did not say ${ai.assumed.join('; ')}: the calculator's standard was used.` : ''} The structural engineer designs the real beam, so check it. One wall is priced: if the scope has more than one opening, open the calculator and set its Qty or price the others separately.`,
+        }
+      }
+      case 'demo-chimney-calc': {
+        const ai = chimneyFromScope(o.spec)
+        if (!ai) return null
+        const r = calculateChimneyRemoval({ items: ai.items, engineer: true, buildingControl: true, dust: true, situation: 'empty' })
+        const lines = costFromBasics({ layers: asLayers(r.lines), suggestions: suggestChimneyLabour(r.work), labourTrades: o.labourTrades })
+        const d = { items: ai.items, engineer: true, buildingControl: true, dust: true, skips: r.skips }
+        const what = ai.items.map(x => `${x.where || x.ref}: ${floorsOf(x).join(', ') || 'stack only'}, ${x.above === 'beam' ? 'held on a steel beam' : x.above === 'brackets' ? 'held on gallows brackets' : x.above === 'stack' ? 'stack taken down' : 'nothing to hold above'}`).join('; ')
+        return {
+          name: 'Chimney breast removal', qty: 1, location: '', description: describeChimneyRemovalShort(d), detail: describeChimneyRemoval(d), lines,
+          calcState: { id: 'demo-chimney-calc', values: { AssemblyChimneyRemovalDemo: { items: ai.items } } },
+          note: `Priced by the chimney removal calculator (${what}) with an engineer, a Building Control sum, the calculator's standard sizes and sample rates.${ai.assumed.length > 0 ? ` The scope did not say ${ai.assumed.join('; ')}.` : ''} A Party Wall notice is not priced. Open the calculator to check the floors and what holds the chimney above.`,
         }
       }
       case 'demo-strip-out-calc': {
