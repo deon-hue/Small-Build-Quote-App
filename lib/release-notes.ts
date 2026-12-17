@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-17T12:00:00+00:00',
+    title: 'Electrical schedule: a printable list of the electrics included, room by room',
+    detail: 'On a job card and on a quote\'s electrics line there is a ⚡ Electrical schedule button. It prints (or saves as PDF) a sheet for the electrician and the client: each room with what the quote includes, blank columns for what was actually fitted and any extra or less, consumer unit and fees, a place for changes agreed on site, signatures, and a price for each extra. You can leave the prices off. No cost prices are ever shown. Prices use the rates in the quote\'s electrics calculator.',
+  },
+  {
     at: '2026-12-16T12:00:00+00:00',
     title: 'Demolition: chimney breast removal calculator',
     detail: 'Price taking out a chimney breast floor by floor, with what holds the chimney above (steel beam or gallows brackets), or the stack taken down and the roof made good, plus rubble, making good, engineer and Building Control. All rates and hours are samples to check. Open Back Office once to see it under Demolition.',
