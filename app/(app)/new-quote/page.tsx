@@ -31,6 +31,7 @@ import QuotePreviewModal from '@/components/QuotePreviewModal'
 import ScopeChat from '@/components/ScopeChat'
 import EstimatorBreakdown from '@/components/EstimatorBreakdown'
 import TakeoffBreakdownView from '@/components/TakeoffBreakdownView'
+import { ScheduleHeaderProvider } from '@/components/ElectricalScheduleButton'
 import QuoteWorkspace from '@/components/QuoteWorkspace'
 import QuoteLandingWizard, { type QuoteCreationMode } from '@/components/QuoteLandingWizard'
 import AIScopeWorkspace from '@/components/AIScopeWorkspace'
@@ -325,7 +326,7 @@ async function backupQuoteBeforeReplace(quoteId: string): Promise<void> {
 }
 
 export default function NewQuotePage() {
-  const { quotes, clients, addQuote, updateQuote, upsertClientFromQuote, getTemplate, loading, setPageTitle, loadQuotePhoto } = useApp()
+  const { quotes, clients, addQuote, updateQuote, upsertClientFromQuote, getTemplate, loading, setPageTitle, loadQuotePhoto, settings } = useApp()
   const router = useRouter()
 
   const [custName, setCustName] = useState('')
@@ -2480,28 +2481,30 @@ export default function NewQuotePage() {
                 </div>
               )}
               <VaultedCeilingReminder phases={phases} />
-              <QuoteWorkspace
-                customerDiscountExVat={discount}
-                phases={phases}
-                markup={markup}
-                vatOn={vatOn}
-                isLocked={isLockedQuote}
-                onChange={setPhases}
-                onAIGenerate={generatePhases}
-                aiGenerating={generatingPhases}
-                emptyNote={templateNote}
-                jobType={jobType}
-                onSaveToBO={handleSaveToBO}
-                labourTrades={labourTrades}
-                boProducts={boProducts}
-                boPlantItems={boPlantItems}
-                boPhases={boPhases}
-                boSubPhases={boSubPhases}
-                boTasks={boTasks}
-                quoteSource={quoteSource ?? undefined}
-                quoteRefs={[editingId ?? undefined, quotes.find(q => q.id === editingId)?.ref]}
-                onOpenLibrary={openLibrary}
-              />
+              <ScheduleHeaderProvider value={{ company: settings.name, client: custName, address: custAddr, quoteRef: quotes.find(q => q.id === editingId)?.ref, vat: vatOn }}>
+                <QuoteWorkspace
+                  customerDiscountExVat={discount}
+                  phases={phases}
+                  markup={markup}
+                  vatOn={vatOn}
+                  isLocked={isLockedQuote}
+                  onChange={setPhases}
+                  onAIGenerate={generatePhases}
+                  aiGenerating={generatingPhases}
+                  emptyNote={templateNote}
+                  jobType={jobType}
+                  onSaveToBO={handleSaveToBO}
+                  labourTrades={labourTrades}
+                  boProducts={boProducts}
+                  boPlantItems={boPlantItems}
+                  boPhases={boPhases}
+                  boSubPhases={boSubPhases}
+                  boTasks={boTasks}
+                  quoteSource={quoteSource ?? undefined}
+                  quoteRefs={[editingId ?? undefined, quotes.find(q => q.id === editingId)?.ref]}
+                  onOpenLibrary={openLibrary}
+                />
+              </ScheduleHeaderProvider>
             </>
           )}
         </div>

@@ -15,6 +15,8 @@ import JobDocumentsModal from '@/components/JobDocumentsModal'
 import JobOrdersModal from '@/components/JobOrdersModal'
 import JobSelectionsModal from '@/components/JobSelectionsModal'
 import RoofCutListModal from '@/components/RoofCutListModal'
+import ElectricalScheduleButton from '@/components/ElectricalScheduleButton'
+import { scheduleSourcesFromPhases } from '@/lib/electrics-schedule'
 import { builderCutListStore } from '@/lib/roof-cut-store'
 import { formFromCalcState } from '@/lib/roof-cut-form'
 import { createClient } from '@/lib/supabase/client'
@@ -309,6 +311,10 @@ function JobsPageInner() {
             <button className="btn-sm btn-outline" onClick={() => setOrdersJob(j)} title="Order a skip, portaloo, plant or materials, send it to the supplier, and track the expected cost">📦 Orders</button>
             <button className="btn-sm btn-outline" onClick={() => setSelectionsJob(j)} title="What your client has chosen for their home (skirting, lights, taps…), from their portal">🎨 Selections{newSelections[j.id] ? <span style={{ marginLeft: 6, background: '#16a34a', color: '#fff', borderRadius: 10, fontSize: 10, fontWeight: 700, padding: '1px 6px' }}>{newSelections[j.id]} new</span> : null}</button>
             <button className="btn-sm btn-outline" onClick={() => setCutJob(j)} title="Once the wall plates are on: type in the measured sizes and get the rafter cutting list, framing plan and timber to order">📐 Roof cutting list</button>
+            {linkedQuote && (
+              <ElectricalScheduleButton className="btn-sm btn-outline" sources={scheduleSourcesFromPhases(linkedQuote.phases, linkedQuote.markup)}
+                header={{ company: settings.name, client: j.client, address: j.address, quoteRef: linkedQuote.ref, vat: linkedQuote.vatIncluded }} />
+            )}
             <button className="btn-sm btn-outline jb-pay" onClick={() => setRequestsJob(j)} title="Payment requests and received payments">
               💳 Payments{jobPayments.filter(p => p.jobId === j.id).length > 0 ? ` (${jobPayments.filter(p => p.jobId === j.id).length})` : ''}
             </button>
