@@ -1444,6 +1444,36 @@ function ClientsPageInner() {
                     </span>
                   </span>
                 </label>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 12.5, marginBottom: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={formPortalSettings.electricsSchedule === true}
+                    onChange={e => setFormPortalSettings(s => ({ ...s, electricsSchedule: e.target.checked, ...(e.target.checked ? {} : { electricsPrices: false }) }))}
+                    style={{ width: 14, height: 14, flexShrink: 0, cursor: 'pointer', marginTop: 2 }}
+                  />
+                  <span>
+                    <strong>Can change the electrical schedule on site</strong>
+                    <span style={{ display: 'block', color: 'var(--muted)', fontSize: 11.5 }}>
+                      Their portal gets an Electrical schedule tile: on a job on site they see what the quote includes room by room, tap + or − for extras or less, and send it. The app drafts a variation for you to check; nothing goes to the client until you send it. No prices unless you tick the box below.
+                    </span>
+                  </span>
+                </label>
+                {formPortalSettings.electricsSchedule === true && (
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 12.5, marginBottom: 14, marginLeft: 22 }}>
+                    <input
+                      type="checkbox"
+                      checked={formPortalSettings.electricsPrices === true}
+                      onChange={e => setFormPortalSettings(s => ({ ...s, electricsPrices: e.target.checked }))}
+                      style={{ width: 14, height: 14, flexShrink: 0, cursor: 'pointer', marginTop: 2 }}
+                    />
+                    <span>
+                      <strong>Can see the client's price for each extra</strong>
+                      <span style={{ display: 'block', color: 'var(--muted)', fontSize: 11.5 }}>
+                        Shows the price the client pays for one more of each thing (your margin and VAT included, never your cost), so they can tell the client on the spot.
+                      </span>
+                    </span>
+                  </label>
+                )}
                 <div className="row2" style={{ marginBottom: 10 }}>
                   <div className="fg">
                     <label>Day Rate (£)</label>
