@@ -447,6 +447,10 @@ export interface ClientPortalSettings {
   showCompanyCalendar: boolean
   /** Subcontractors only: they can use the Roof cutting list in their portal, on the jobs on site. OFF unless ticked. */
   roofCutLists?: boolean
+  /** Subcontractors only: they can change the electrical schedule on site (tap + or - against what the quote includes) and the app drafts a variation for the office. OFF unless ticked. */
+  electricsSchedule?: boolean
+  /** Subcontractors only, with the above: they also see the client's price for one more of each thing. OFF unless ticked. */
+  electricsPrices?: boolean
 }
 
 export const DEFAULT_CLIENT_PORTAL_SETTINGS: ClientPortalSettings = {
