@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-18T12:00:00+00:00',
+    title: 'Electricians can change the electrical schedule on site, as a draft variation',
+    detail: 'A subcontractor you allow has an Electrical schedule tile in their portal. They pick a job on site, see what the quote includes room by room, tap + or − for extras or items left out, add a note and send it. You get a draft variation on the job and a phone alert; nothing goes to the client until you send it. To allow someone, tick "Can change the electrical schedule on site" on their contact card. A second tick lets them see the price to the client for each extra. Your costs and margin are never shown to them. Rooms priced by the day are not listed.',
+  },
+  {
     at: '2026-12-17T12:00:00+00:00',
     title: 'Electrical schedule: a printable list of the electrics included, room by room',
     detail: 'On a job card and on a quote\'s electrics line there is a ⚡ Electrical schedule button. It prints (or saves as PDF) a sheet for the electrician and the client: each room with what the quote includes, blank columns for what was actually fitted and any extra or less, consumer unit and fees, a place for changes agreed on site, signatures, and a price for each extra. You can leave the prices off. No cost prices are ever shown. Prices use the rates in the quote\'s electrics calculator.',
