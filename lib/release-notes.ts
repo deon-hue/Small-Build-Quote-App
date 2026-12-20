@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-20T18:00:00+00:00',
+    title: 'Jobs: keep each job\'s WhatsApp group chat on the job',
+    detail: 'Each job card has a WhatsApp button. On your phone, open the group and choose Export chat (with media), then add that export to the job. The messages show by date with their photos, can be searched and downloaded as a spreadsheet, and adding a later export adds only the new messages. Your client cannot see it.',
+  },
+  {
     at: '2026-12-20T12:00:00+00:00',
     title: 'Documents: find the Xero account quickly',
     detail: 'When you open a document, the Xero account box can be searched by name or number. The top of the list shows the accounts used before for that supplier, your favourites (press the star beside an account) and the ones your recent bills go to most. All accounts are still listed underneath. Stars are saved on the computer you are using.',
