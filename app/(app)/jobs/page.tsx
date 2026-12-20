@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/client'
 import JobNotesModal from '@/components/JobNotesModal'
 import { useJobReferrals } from '@/components/useJobReferrals'
 import JobAttachmentsModal from '@/components/JobAttachmentsModal'
+import JobWhatsAppModal from '@/components/JobWhatsAppModal'
 import PaymentRequestsModal from '@/components/PaymentRequestsModal'
 import QuotePreviewModal from '@/components/QuotePreviewModal'
 import QuoteCommentsModal from '@/components/QuoteCommentsModal'
@@ -76,6 +77,7 @@ function JobsPageInner() {
   // price requests made from a calculator's materials list before there is a job
   const [showRequests, setShowRequests] = useState(false)
   const [attachmentsJob, setAttachmentsJob] = useState<Job | null>(null)
+  const [whatsAppJob, setWhatsAppJob] = useState<Job | null>(null)
   const [requestsJob, setRequestsJob] = useState<Job | null>(null)
   const [viewQuote, setViewQuote] = useState<Quote | null>(null)
   const [commentsQuote, setCommentsQuote] = useState<Quote | null>(null)
@@ -298,6 +300,7 @@ function JobsPageInner() {
               {sentVarCount > 0 ? ` · ${sentVarCount} pending` : ''}
             </button>
             <button className="btn-sm btn-outline jb-files" onClick={() => setAttachmentsJob(j)} title="Plans, photos and documents for this job. Tick the ones your client can see">📎 Files</button>
+            <button className="btn-sm btn-outline jb-wa" onClick={() => setWhatsAppJob(j)} title="This job's WhatsApp group chat, added from your phone's Export chat">💬 WhatsApp</button>
             {linkedQuote && (
               <button className="btn-sm btn-outline jb-qa" onClick={() => setCommentsQuote(linkedQuote)} title="Questions and replies for this job's quote">💬 Quote Q&amp;A</button>
             )}
@@ -561,6 +564,10 @@ function JobsPageInner() {
       {/* Attachments modal */}
       {attachmentsJob && (
         <JobAttachmentsModal job={attachmentsJob} onClose={() => setAttachmentsJob(null)} />
+      )}
+
+      {whatsAppJob && (
+        <JobWhatsAppModal jobId={whatsAppJob.id} title={jobDisplayTitle(whatsAppJob)} onClose={() => setWhatsAppJob(null)} />
       )}
 
       {/* Payment Requests modal */}
