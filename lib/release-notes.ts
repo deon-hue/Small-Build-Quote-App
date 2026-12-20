@@ -10,6 +10,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    at: '2026-12-20T12:00:00+00:00',
+    title: 'Documents: find the Xero account quickly',
+    detail: 'When you open a document, the Xero account box can be searched by name or number. The top of the list shows the accounts used before for that supplier, your favourites (press the star beside an account) and the ones your recent bills go to most. All accounts are still listed underneath. Stars are saved on the computer you are using.',
+  },
+  {
     at: '2026-12-18T12:00:00+00:00',
     title: 'Electricians can change the electrical schedule on site, as a draft variation',
     detail: 'A subcontractor you allow has an Electrical schedule tile in their portal. They pick a job on site, see what the quote includes room by room, tap + or − for extras or items left out, add a note and send it. You get a draft variation on the job and a phone alert; nothing goes to the client until you send it. To allow someone, tick "Can change the electrical schedule on site" on their contact card. A second tick lets them see the price to the client for each extra. Your costs and margin are never shown to them. Rooms priced by the day are not listed.',

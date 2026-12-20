@@ -11,6 +11,7 @@ import type { InboxDocument, JobCostCategory, PaymentStatus, BillLineItem, Varia
 import type { ExtractedCostLine } from '@/lib/doc-extract/types'
 import { useRouter } from 'next/navigation'
 import DocumentPreviewPane from './DocumentPreviewPane'
+import XeroAccountPicker, { noteAccountUsed } from './XeroAccountPicker'
 import { findDuplicates, thingsFromXero, type DupThing, type DupMatch } from '@/lib/duplicate-docs'
 import { fmtDate } from '@/lib/utils'
 import { NewClientModal } from './NewClientModal'
@@ -373,6 +374,7 @@ export default function DocumentReviewModal({ doc, jobs, userId, onClose: onClos
           setXeroError(d.error || 'Failed to publish to Xero')
           if (d.statusLocked) setXeroStatusLocked(true)
         } else {
+          noteAccountUsed(supplier, xeroAccount)
           if (!billCreated && d.xeroBillId) await buildAndAddBill(d.xeroBillId)
           await sb.from('job_documents').update({ status: 'archived' }).eq('id', doc.id)
           onSaved()
@@ -534,12 +536,7 @@ export default function DocumentReviewModal({ doc, jobs, userId, onClose: onClos
                 </Field>
                 {xeroAccounts.length > 0 && (
                   <Field label="Xero account">
-                    <select style={inp} value={xeroAccount} onChange={e => setXeroAccount(e.target.value)}>
-                      <option value="">— use category defaults —</option>
-                      {xeroAccounts.map(a => (
-                        <option key={a.code} value={a.code}>{a.code} — {a.name}</option>
-                      ))}
-                    </select>
+                    <XeroAccountPicker accounts={xeroAccounts} value={xeroAccount} onChange={setXeroAccount} supplier={supplier} style={inp} />
                   </Field>
                 )}
               </div>
